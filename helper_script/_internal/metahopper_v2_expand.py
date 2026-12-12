@@ -13,7 +13,7 @@ from helper_script import metahopper_binning as b
 from helper_script._internal.core import Pools, stream_mapping, downsample_pool
 from helper_script._internal import taxbin as tb
 from helper_script._internal.metahopper_state import digest, output_lock
-from helper_script._internal.metahopper_v2 import load_config, sequence_sha, valid_record, archive_directory
+from helper_script._internal.metahopper_v2 import load_config, valid_record, archive_directory
 from helper_script._internal import metahopper_v2_quality as quality
 
 MODES = ('conservative', 'normal', 'bold')
@@ -35,14 +35,58 @@ def parse_fasta_text(text):
     return records
 
 
+def read_curation_text(source):
+    """Read the standalone report's TSV, or a saved V2 curation JSON."""
+    text = Path(source).read_text(encoding='utf-8-sig')
+    if text.lstrip().startswith('{'):
+        return json.loads(text)
+    lines = text.splitlines()
+    if (len(lines) < 3 or lines[0] != '# metahopper-v2-curation\t1' or
+        not lines[1].startswith('# metadata\t') or lines[2] != 'contig\tbin'):
+        raise ValueError('Unrecognized curation file; export bin assignments (.tsv) from the V2 report')
+    manifest = json.loads(lines[1][len('# metadata\t'):])
+    if not isinstance(manifest, dict): raise ValueError('Invalid curation metadata')
+    assignments = {}
+    for line in lines[3:]:
+        if not line: continue
+        fields = line.split('\t')
+        if len(fields) != 2 or not all(fields): raise ValueError('Invalid curation row; expected contig and bin')
+        cid, label = fields
+        if cid in assignments: raise ValueError('Duplicate curation contig: ' + cid)
+        assignments[cid] = label
+    return dict(manifest, assignments=assignments)
+
+
+def validate_curation_identity(manifest, registry):
+    if (not isinstance(manifest, dict) or manifest.get('schema') != 'metahopper-v2-selection-1' or
+        manifest.get('catalogue_sha256') != registry['catalogue_sha256'] or
+        manifest.get('candidate_signature') != registry['signature']):
+        raise ValueError('Curation file belongs to a different V2 catalogue')
+    baseline = manifest.get('baseline')
+    if baseline is not None and (not isinstance(baseline, str) or len(baseline) > 200 or any(c in baseline for c in '\t\r\n')):
+        raise ValueError('Invalid curation baseline')
+
+
 def import_selection(source, registry, calls):
     """Never extract arbitrary archive members. Validate every selected sequence and owner."""
-    source = Path(source); catalogue = dict(b.fasta(registry['catalogue']))
+    source = Path(source)
+    if b.sha(registry['catalogue']) != registry['catalogue_sha256']: raise ValueError('Candidate catalogue changed')
+    catalogue = dict(b.fasta(registry['catalogue']))
     candidates, manifest = [], None
     if source.is_dir():
         for path in sorted(source.iterdir()):
             if path.is_file() and path.suffix.lower() in ('.fasta', '.fna', '.fa'):
                 candidates.append((path.stem, list(b.fasta(path)), None))
+    elif not zipfile.is_zipfile(source):
+        manifest = read_curation_text(source); validate_curation_identity(manifest, registry)
+        assignments = manifest.get('assignments')
+        if not isinstance(assignments, dict) or not assignments: raise ValueError('No curated assignments in curation file')
+        grouped = {}
+        for cid, label in assignments.items():
+            if cid not in catalogue: raise ValueError('Unknown curated contig: ' + cid)
+            if not isinstance(label, str): raise ValueError('Invalid curated bin label')
+            grouped.setdefault(label, []).append((cid, catalogue[cid]))
+        candidates = [(label, records, None) for label, records in grouped.items()]
     else:
         with zipfile.ZipFile(source) as archive:
             names = archive.namelist()
@@ -52,9 +96,7 @@ def import_selection(source, registry, calls):
                 if name.is_absolute() or '..' in name.parts or '\\' in info.filename or (info.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Unsafe curated ZIP member')
             manifest = json.loads(archive.read('selection.json'))
-            if (manifest.get('schema') != 'metahopper-v2-selection-1' or
-                manifest.get('catalogue_sha256') != registry['catalogue_sha256'] or
-                manifest.get('candidate_signature') != registry['signature']): raise ValueError('Curated ZIP belongs to a different V2 catalogue')
+            validate_curation_identity(manifest, registry)
             used = set()
             for row in manifest['bins']:
                 filename = row['file']
@@ -294,7 +336,7 @@ def run(args):
 def cli(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('-i','--input',required=True,type=Path,help='Completed V2 candidate run')
-    p.add_argument('--bins',required=True,type=Path,help='Exported curated ZIP or directory of unchanged catalogue-contig FASTAs')
+    p.add_argument('--bins',required=True,type=Path,help='Exported curation TSV/JSON; legacy curated ZIP or unchanged FASTA directory also accepted')
     p.add_argument('-o','--out',required=True,type=Path);p.add_argument('-c','--config')
     p.add_argument('-t','--threads',type=int,default=16);p.add_argument('--memory',type=int,default=64)
     p.add_argument('--modes',nargs='+',choices=MODES,default=list(MODES))

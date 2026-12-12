@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import sys
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -94,7 +95,7 @@ class V2Tests(unittest.TestCase):
             v2.cli(argv)
         return json.loads((self.output/'candidate_bins.json').read_text())
 
-    def test_default_all_backends_profiles_quality_two_tabs_and_portable_report(self):
+    def test_default_all_backends_profiles_quality_and_standalone_report(self):
         before=b.sha(Path(legacy.__file__))
         registry=self.prepare_v2()
         sets={r['set'] for r in registry['bins']}
@@ -104,9 +105,12 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(assessed,sets-{'taxonomy_'+r for r in v2.RANKS if r!='genus'})
         html=(self.output/'metahopper_report.html').read_text();self.assertIn('id="binsTab"',html);self.assertIn('id="plotTab"',html)
         self.assertNotIn('Annotations</button>',html)
-        with zipfile.ZipFile(self.output/'metahopper_portable.zip') as archive:
-            self.assertIn('companion/catalogue.fasta',archive.namelist());self.assertIn('quality/quality.tsv',archive.namelist())
-            self.assertFalse(any(n.endswith(('.bam','.fq.gz')) for n in archive.namelist()))
+        self.assertFalse((self.output/'companion').exists());self.assertFalse((self.output/'metahopper_portable.zip').exists())
+        self.assertNotIn('companion/',html);self.assertNotIn('id="fasta"',html)
+        self.assertNotIn('<script src=',html);self.assertNotIn('fetch(',html)
+        self.assertNotIn('ACGT'*100,html)
+        detached=self.root/'shared';detached.mkdir();shutil.copyfile(self.output/'metahopper_report.html',detached/'report.html')
+        self.assertEqual(len(list(detached.iterdir())),1)
         self.assertEqual(b.sha(Path(legacy.__file__)),before)
         quality_time=(self.output/'quality/quality.tsv').stat().st_mtime_ns
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
@@ -152,6 +156,43 @@ class V2Tests(unittest.TestCase):
             archive.writestr('selection.json',json.dumps(manifest));archive.writestr('bins/bin_0001.fasta',self.catalogue.read_text())
         return path
 
+    def selection_text(self,registry,path,assignments=None):
+        # Run the report's real JS exporter and feed its bytes to the actual backend importer.
+        script=Path(legacy.__file__).parent/'helper_script/_internal/metahopper_v2.js'
+        data=dict(catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],points=[dict(id=c) for c in self.records])
+        payload=dict(data=data,assignments=assignments if assignments is not None else {c:'Curated Alpha' for c in self.records})
+        code="const fs=require('node:fs'),v=require(process.argv[1]),p=JSON.parse(fs.readFileSync(0,'utf8'));process.stdout.write(v.exportText(p.data,p.assignments,'taxonomy_genus'));"
+        output=subprocess.run(['node','-e',code,str(script)],input=json.dumps(payload),text=True,capture_output=True,check=True).stdout
+        path.write_text(output);return path
+
+    def test_js_text_export_backend_import_and_saved_json_resolve_server_sequences(self):
+        registry=self.prepare_v2(['none']);calls={r['contig']:r for r in self.calls}
+        labels={cid:('Curated α' if i==0 else 'Curated β') for i,cid in enumerate(self.records)}
+        source=self.selection_text(registry,self.root/'selection.tsv',labels)
+        selected=expansion.import_selection(source,registry,calls)
+        self.assertEqual([r['label'] for r in selected],['Curated α','Curated β'])
+        self.assertEqual(dict(record for r in selected for record in r['records']),self.records)
+        manifest=expansion.read_curation_text(source)
+        saved=self.root/'curation.json';saved.write_text(json.dumps(manifest))
+        self.assertEqual(expansion.import_selection(saved,registry,calls),selected)
+        source.write_bytes(('\ufeff'+source.read_text().replace('\n','\r\n')).encode('utf-8'))
+        self.assertEqual(expansion.import_selection(source,registry,calls),selected)
+
+    def test_text_import_rejects_duplicate_unknown_wrong_run_and_empty_assignments(self):
+        registry=self.prepare_v2(['none']);calls={r['contig']:r for r in self.calls}
+        source=self.selection_text(registry,self.root/'selection.tsv');text=source.read_text();cid=next(iter(self.records))
+        for changed,reason in [
+            (text+cid+'\tCurated Alpha\n','Duplicate'),
+            (text.replace(cid,'unknown'),'Unknown curated contig'),
+            (text.replace(registry['signature'],'other-run'),'different V2'),
+            ('\n'.join(text.splitlines()[:3])+'\n','No curated assignments'),
+            (text.replace('contig\tbin','contig\twrong'),'Unrecognized'),
+        ]:
+            source.write_text(changed)
+            with self.assertRaisesRegex(ValueError,reason):expansion.import_selection(source,registry,calls)
+        source.write_text(text);Path(registry['catalogue']).write_text('>changed\nACGT\n')
+        with self.assertRaisesRegex(ValueError,'catalogue changed'):expansion.import_selection(source,registry,calls)
+
     def test_selection_rejects_wrong_run_overlap_modified_sequences_and_zip_paths(self):
         registry=self.prepare_v2(['none']);calls={r['contig']:r for r in self.calls}
         source=self.selection_zip(registry,self.root/'selection.zip')
@@ -166,7 +207,7 @@ class V2Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'differs'):expansion.import_selection(directory,registry,calls)
 
     def test_expansion_modes_inherit_seed_quality_guard_and_annotation_exact_chosen_fasta(self):
-        registry=self.prepare_v2(['none']);source=self.selection_zip(registry,self.root/'selection.zip');out=self.root/'expanded'
+        registry=self.prepare_v2(['none']);source=self.selection_text(registry,self.root/'selection.tsv');out=self.root/'expanded'
         config=json.loads(self.config.read_text());config['tools']['minimap2']=[sys.executable,str(self.qtool),'minimap2'];b.atomic_json(self.config,config)
         def mapping(runner,reference,reads,threads,label,strict=False,contig_bins=None,pools=None,**kwargs):
             if pools:
