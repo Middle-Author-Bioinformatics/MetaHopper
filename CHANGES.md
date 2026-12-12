@@ -1,3 +1,13 @@
+## V2 standalone curation report (2.0.0-dev2)
+
+- Share one HTML file with all bin/scatter data, styles and scripts embedded.
+  Remove the V2 companion FASTA picker and browser FASTA/ZIP exporter.
+- Export/reload a small contig-to-bin TSV bound to the source run. Accept that
+  TSV or saved curation JSON in the expansion helper, retrieve verified sequences
+  from the backend catalogue, and build seed FASTAs before recruitment/analysis.
+- Keep earlier V2 FASTA ZIP/directory inputs compatible and V1 unchanged.
+  Final FASTA/results ZIP generation remains a backend step.
+
 ## V2 experimental entry point (2.0.0-dev1)
 
 - Add `MetaHopperV2.py` alongside the unchanged V1 pipeline. Reuse initial stages,

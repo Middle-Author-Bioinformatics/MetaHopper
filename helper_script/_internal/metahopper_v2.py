@@ -1,7 +1,6 @@
 """Curation-first orchestration. The V1 entry point and scientific stages stay intact."""
 from __future__ import annotations
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,7 +13,7 @@ from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_state import digest, output_lock
 from helper_script._internal import metahopper_v2_quality as quality
 
-VERSION = '2.0.0-dev1'
+VERSION = '2.0.0-dev2'
 RANKS = ('phylum', 'class', 'order', 'family', 'genus', 'species')
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 
@@ -25,10 +24,6 @@ def load_config(path):
     for key in ('diamond_db', 'taxdump', 'phyloflash_db', 'bakta_db', 'annotation_metadata', 'pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config'):
         if config.get(key): config[key] = str((path.parent / Path(os.path.expandvars(config[key])).expanduser()).resolve())
     return config
-
-
-def sequence_sha(sequence):
-    return hashlib.sha256(sequence.upper().encode('ascii')).hexdigest()
 
 
 def valid_record(path, signature):
@@ -167,7 +162,7 @@ def run(args, extra):
     for method in methods: b.check_method(tools, method)
     root.mkdir(parents=True, exist_ok=True)
     with output_lock(root):
-        saved.update(status='running', config=str(Path(config_path).resolve()), threads=threads, memory=memory, binning=methods, device=device, seed=seed)
+        saved.update(version=VERSION, status='running', config=str(Path(config_path).resolve()), threads=threads, memory=memory, binning=methods, device=device, seed=seed)
         b.atomic_json(root / 'v2_run.json', saved)
         try:
             initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(RANKS)
@@ -214,7 +209,7 @@ def run(args, extra):
         finally:
             b.atomic_json(root / 'v2_run.json', saved)
     print('V2 candidate report: ' + str(root / 'metahopper_report.html'), flush=True)
-    print('Export curated bins, then run helper_script/metahopper_expand.py.', flush=True)
+    print('Export bin assignments (.tsv), then run helper_script/metahopper_expand.py with --bins FILE.tsv.', flush=True)
 
 
 def cli(argv=None):

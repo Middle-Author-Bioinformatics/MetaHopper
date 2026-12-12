@@ -1,7 +1,6 @@
 /* MetaHopper V2: curation assignments always refer to one immutable catalogue. */
 'use strict';
 const V2 = (() => {
-  const enc = new TextEncoder();
   function validateSelection(selection, data) {
     if (selection.schema !== 'metahopper-v2-selection-1' || selection.catalogue_sha256 !== data.catalogue_sha256 ||
         selection.candidate_signature !== data.candidate_signature) throw Error('Curation belongs to a different candidate catalogue.');
@@ -34,82 +33,29 @@ const V2 = (() => {
     }
     return inside;
   }
-  let crcTable;
-  function crc32(bytes) {
-    if (!crcTable) crcTable = Array.from({length:256}, (_,n) => {
-      let c=n; for(let k=0;k<8;k++) c=(c&1)?0xedb88320^(c>>>1):c>>>1; return c>>>0;
-    });
-    let c=0xffffffff; for(const v of bytes) c=crcTable[(c^v)&255]^(c>>>8); return (c^0xffffffff)>>>0;
-  }
-  function zip(files) {
-    if(files.length>65535) throw Error('Too many files for browser ZIP export.');
-    const parts=[], central=[]; let offset=0, centralSize=0;
-    for(const [name,content] of files) {
-      const filename=enc.encode(name), bytes=typeof content==='string'?enc.encode(content):content;
-      if(bytes.length>=0xffffffff || offset+bytes.length+filename.length+30>=0xffffffff) throw Error('Browser ZIP limit exceeded. Export smaller bin sets.');
-      const crc=crc32(bytes), head=new Uint8Array(30), view=new DataView(head.buffer);
-      view.setUint32(0,0x04034b50,true);view.setUint16(4,20,true);view.setUint16(6,0x800,true);
-      view.setUint32(14,crc,true);view.setUint32(18,bytes.length,true);view.setUint32(22,bytes.length,true);view.setUint16(26,filename.length,true);
-      parts.push(head,filename,bytes);
-      const c=new Uint8Array(46), cv=new DataView(c.buffer);
-      cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x800,true);
-      cv.setUint32(16,crc,true);cv.setUint32(20,bytes.length,true);cv.setUint32(24,bytes.length,true);cv.setUint16(28,filename.length,true);cv.setUint32(42,offset,true);
-      central.push(c,filename);centralSize+=c.length+filename.length;offset+=head.length+filename.length+bytes.length;
-    }
-    if(offset+centralSize>=0xffffffff) throw Error('Browser ZIP limit exceeded.');
-    const end=new Uint8Array(22), ev=new DataView(end.buffer);
-    ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);
-    return new Blob([...parts,...central,end],{type:'application/zip'});
-  }
-  async function sequences(file, wanted, points, progress=()=>{}) {
-    const output=new Map(), index=new Map(points.map(p=>[p.id,p])), seen=new Set();
-    let cid=null, chunks=[], buffer='', scanned=0;
-    const finish=async()=>{
-      if(cid===null || !wanted.has(cid)) return;
-      const sequence=chunks.join('').toUpperCase(), point=index.get(cid);
-      if(!point || sequence.length!==point.length) throw Error('Companion sequence length differs: '+cid);
-      if(!globalThis.crypto?.subtle) throw Error('Sequence verification requires a current browser with Web Crypto support.');
-      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(sequence))),v=>v.toString(16).padStart(2,'0')).join('');
-      if(hash!==point.sha256) throw Error('Companion sequence differs: '+cid);
-      output.set(cid,sequence);
-    };
-    const line=async text=>{
-      text=text.trim(); if(!text)return;
-      if(text.startsWith('>')) {
-        await finish();cid=text.slice(1).split(/\s/)[0];chunks=[];
-        if(seen.has(cid))throw Error('Duplicate companion FASTA identifier: '+cid);seen.add(cid);
-      } else {
-        if(cid===null)throw Error('Invalid FASTA: sequence before header.');
-        if(wanted.has(cid))chunks.push(text);
-      }
-    };
-    const reader=file.stream().getReader(), decoder=new TextDecoder();
-    try {
-      while(true) {
-        const chunk=await reader.read();if(chunk.done)break;
-        scanned+=chunk.value.length;progress(scanned);buffer+=decoder.decode(chunk.value,{stream:true});
-        const lines=buffer.split('\n');buffer=lines.pop();for(const text of lines)await line(text);
-      }
-      buffer+=decoder.decode();if(buffer)await line(buffer);await finish();
-    } finally { reader.releaseLock(); }
-    if(output.size!==wanted.size)throw Error('Companion FASTA is missing selected contigs.');
-    return output;
-  }
-  async function exportFiles(data, assignments, baseline, fasta, progress) {
+  function exportText(data, assignments, baseline) {
     if(!Object.keys(assignments).length)throw Error('No curated bins to export.');
-    const manifest=selection(data,assignments,baseline), bins=groups(assignments);
-    const seqs=await sequences(fasta,new Set(Object.keys(assignments)),data.points,progress), files=[];
-    manifest.bins=[];manifest.excluded_contigs=data.points.length-seqs.size;
-    let membership='contig\tbin\tlabel\n';
-    bins.forEach(([label,members],i)=>{
-      const id='bin_'+String(i+1).padStart(4,'0'), filename='bins/'+id+'.fasta';
-      files.push([filename,members.map(cid=>'>'+cid+'\n'+seqs.get(cid)+'\n').join('')]);
-      manifest.bins.push({id,label,file:filename,members});
-      membership+=members.map(cid=>cid+'\t'+id+'\t'+label+'\n').join('');
-    });
-    files.push(['selection.json',JSON.stringify(manifest,null,2)],['membership.tsv',membership]);return files;
+    const manifest=selection(data,assignments,baseline);
+    const {assignments:members,...metadata}=manifest;
+    let text='# metahopper-v2-curation\t1\n# metadata\t'+JSON.stringify(metadata)+'\ncontig\tbin\n';
+    for(const [label,ids] of groups(members))for(const cid of ids.sort())text+=cid+'\t'+label+'\n';
+    return text;
   }
-  return {validateSelection,selection,groups,inPolygon,crc32,zip,sequences,exportFiles};
+  function parseText(text) {
+    text=text.replace(/^\uFEFF/,'');
+    if(text.trimStart().startsWith('{'))return JSON.parse(text);
+    const lines=text.replace(/\r\n/g,'\n').split('\n');
+    if(lines[0]!=='# metahopper-v2-curation\t1'||!lines[1]?.startsWith('# metadata\t')||lines[2]!=='contig\tbin')throw Error('Unrecognized curation file. Export bin assignments from the V2 report.');
+    const manifest=JSON.parse(lines[1].slice('# metadata\t'.length)),assignments=Object.create(null);
+    for(const line of lines.slice(3)){
+      if(!line)continue;
+      const fields=line.split('\t');
+      if(fields.length!==2||!fields[0]||!fields[1]||Object.hasOwn(assignments,fields[0]))throw Error('Invalid or duplicate curation row.');
+      assignments[fields[0]]=fields[1];
+    }
+    return {...manifest,assignments};
+  }
+  return {validateSelection,selection,groups,inPolygon,exportText,parseText};
 })();
 if(typeof module!=='undefined')module.exports=V2;
 if(typeof document!=='undefined')(() => {
@@ -137,7 +83,6 @@ if(typeof document!=='undefined')(() => {
       const tr=document.createElement('tr'),q=b.quality;
       const length=b.members.reduce((n,c)=>n+byId.get(c).length,0);
       for(const value of [b.label,b.members.length,fmt(length),fmt(q.N50),fmt(q.GC_percent),fmt(q.completeness_percent),fmt(q.contamination_percent)]){const td=document.createElement('td');if(tr.children.length===0){const button=document.createElement('button');button.textContent=value;button.onclick=()=>{selected=new Set(b.members);$('label').value=b.label;$('color').value=b.set;$('plotTab').onclick();};td.append(button);}else td.textContent=value;tr.append(td);}
-      const td=document.createElement('td'),link=document.createElement('a');link.href=b.download;link.download=b.set+'_'+b.label.replace(/[^\w.-]+/g,'_')+'.fasta';link.textContent='FASTA';td.append(link);tr.append(td);
       const note=document.createElement('td');note.textContent=b.quality_note||'QUAST + CheckM';tr.append(note);return tr;
     }));
   }
@@ -176,14 +121,18 @@ if(typeof document!=='undefined')(() => {
   canvas.addEventListener('wheel',e=>{if(!$('wheel').checked)return;e.preventDefault();const[x,y]=position(e);zoom(e.deltaY>0?1.18:1/1.18,Math.max(0,Math.min(1,(x-58)/(canvas.clientWidth-78))),Math.max(0,Math.min(1,(495-y)/475)));},{passive:false});
   $('binsTab').onclick=()=>{$('binsPanel').hidden=false;$('plotPanel').hidden=true;$('binsTab').classList.add('active');$('plotTab').classList.remove('active');};
   $('plotTab').onclick=()=>{$('binsPanel').hidden=true;$('plotPanel').hidden=false;$('plotTab').classList.add('active');$('binsTab').classList.remove('active');fit();};
-  $('start').onclick=()=>{if(started&&!confirm('Replace the current curated assignments with this candidate set? Save curation first to retain it.'))return;assignments=Object.create(null);for(const b of data.bins)if(b.set===$('set').value)for(const cid of b.members)assignments[cid]=b.label;baseline=$('set').value;started=true;history=[];$('color').value='curated';summary();draw();status('Curation started. You can move contigs between bins, merge bins by label, or remove assignments.');};
+  $('start').onclick=()=>{if(started&&!confirm('Replace the current curated assignments with this candidate set? Export assignments first to retain them.'))return;assignments=Object.create(null);for(const b of data.bins)if(b.set===$('set').value)for(const cid of b.members)assignments[cid]=b.label;baseline=$('set').value;started=true;history=[];$('color').value='curated';summary();draw();status('Curation started. You can move contigs between bins, merge bins by label, or remove assignments.');};
   $('assign').onclick=()=>{const label=$('label').value.trim();if(!started)return status('Start curation from a candidate set first.');if(!selected.size)return status('Select contigs first.');if(!label||label.length>200||/[\t\r\n]/.test(label))return status('Enter a bin label without tabs or newlines.');remember();for(const cid of selected)assignments[cid]=label;$('color').value='curated';draw();};
   $('unassign').onclick=()=>{if(!started||!selected.size)return;remember();for(const cid of selected)delete assignments[cid];draw();};
   $('undo').onclick=()=>{if(history.length){assignments=Object.assign(Object.create(null),history.pop());draw();summary();}};
   $('clear').onclick=()=>{selected.clear();draw();};$('zoomIn').onclick=()=>zoom(.7);$('zoomOut').onclick=()=>zoom(1/.7);$('fit').onclick=fit;
   $('set').onchange=table;$('search').oninput=table;for(const id of ['x','y','logX','logY'])$(id).onchange=fit;for(const id of ['size','power'])$(id).onchange=draw;$('color').onchange=()=>{if($('x').value in qualityFields||$('y').value in qualityFields)fit();else draw();};
-  $('save').onclick=()=>{if(!started)return status('Start curation first.');download('metahopper_curation.json',new Blob([JSON.stringify(V2.selection(data,assignments,baseline),null,2)],{type:'application/json'}));};
-  $('load').onchange=async()=>{try{const file=$('load').files[0];if(!file)return;const saved=JSON.parse(await file.text());assignments=V2.validateSelection(saved,data);baseline=saved.baseline||'Imported curation';started=true;history=[];$('color').value='curated';summary();draw();status('Curation restored.');}catch(e){status(e.message);}};
-  $('export').onclick=async()=>{const button=$('export');try{if(!started)throw Error('Start curation first.');const file=$('fasta').files[0];if(!file)throw Error('Select companion/catalogue.fasta first.');button.disabled=true;const files=await V2.exportFiles(data,{...assignments},baseline,file,n=>status('Reading and verifying companion FASTA: '+Math.round(n/1048576)+' MB'));download('metahopper_curated_bins.zip',V2.zip(files));status(data.phase==='expanded'?'Exported the complete curated final bin set.':'Exported the complete curated bin set. Run metahopper_expand.py with this ZIP and the original V2 run.');}catch(e){status(e.message);}finally{button.disabled=false;}};
+  $('load').onchange=async()=>{try{const file=$('load').files[0];if(!file)return;const saved=V2.parseText(await file.text());assignments=V2.validateSelection(saved,data);baseline=saved.baseline||'Imported curation';started=true;history=[];$('color').value='curated';summary();draw();status('Curation restored.');}catch(e){status(e.message);}};
+  $('export').onclick=()=>{try{
+    if(!started)throw Error('Start curation first.');
+    const text=V2.exportText(data,assignments,baseline);
+    download('metahopper_curated_bins.tsv',new Blob([text],{type:'text/tab-separated-values;charset=utf-8'}));
+    status(data.phase==='expanded'?'Exported assignments for this expanded catalogue. Final FASTAs are in the backend final-results ZIP.':'Exported the complete curated bin assignments. Give this TSV and the original V2 run directory to metahopper_expand.py.');
+  }catch(e){status(e.message);}};
   window.addEventListener('resize',draw);table();summary();
 })();
