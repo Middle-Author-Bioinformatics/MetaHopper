@@ -234,9 +234,11 @@ def collect(args, report):
     tiara = tool_prefix('tiara')
     tiara[-1] = str(Path(tiara[-1]).with_name('tiara-test'))
     report.command('Tiara bundled test', tiara)
-    phylo_args = ['-check_env']
+    phylo_args = []
     if 'phyloflash_db' in paths:
         phylo_args += ['-dbhome', str(paths['phyloflash_db'])]
+    # phyloFlash executes -check_env while parsing options: DBHOME must precede it.
+    phylo_args.append('-check_env')
     report.command('phyloFlash dependencies', tool_prefix('phyloFlash.pl') + phylo_args)
     report.command('Unicycler version', tool_prefix('unicycler') + ['--version'])
     checkm = tool_prefix('checkm')

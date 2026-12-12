@@ -5,7 +5,9 @@ guarded reassembly candidates and interactive reports for manual review.
 Optional modules add CheckM quality estimates, Bakta annotation, HMM pathway
 evidence and comparative gene-content matrices.
 
-This guide covers MetaHopper **1.226**. See the [version history](releases.md).
+The main guide covers MetaHopper **1.226**. The separate experimental
+[V2 curation-first workflow](v2.md) preserves that entry point and adds candidate
+binning, quality assessment, manual export and post-curation expansion. See the [version history](releases.md).
 
 | I want to… | Start here |
 | --- | --- |

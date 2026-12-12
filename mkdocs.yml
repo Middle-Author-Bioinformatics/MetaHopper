@@ -31,6 +31,7 @@ nav:
           - Read QC: read-qc.md
           - Host subtraction: host-filtering.md
           - Guarded reassembly: reassembly.md
+  - V2 curation-first workflow: v2.md
   - Results:
       - Files and interpretation: results.md
       - Secondary genome binning: secondary-binning.md

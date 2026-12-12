@@ -10,6 +10,12 @@ graphs, selected-node sequence export, and optional quality/function analysis.
 A taxonomic bin can contain multiple genomes or strains. Bin labels and
 annotations do not establish a pure, complete genome.
 
+**V2 experimental workflow:** use [`MetaHopperV2.py`](MetaHopperV2.py) to generate
+and evaluate taxonomic, multi-preset MetaBAT2, COMEbin and TaxVAMB candidates,
+curate them in a two-tab local report, then expand and annotate the exported bin
+set with `helper_script/metahopper_expand.py`. The existing V1 entry point is
+unchanged. See the [V2 guide](docs/v2.md) for dependencies, defaults and commands.
+
 ## Documentation
 
 The [full manual](docs/index.md) is organized for installation, analysis,
