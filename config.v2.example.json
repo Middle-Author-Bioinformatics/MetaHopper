@@ -1,0 +1,97 @@
+{
+  "diamond_db": "/data/databases/nr/nr.dmnd",
+  "taxdump": "/data/databases/taxdump",
+  "phyloflash_db": "/data/databases/phyloflash/144",
+  "diamond_args": [
+    "--evalue",
+    "1e-5",
+    "--max-target-seqs",
+    "25"
+  ],
+  "tools": {
+    "phyloFlash.pl": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "mh-phyloflash",
+      "phyloFlash.pl"
+    ],
+    "unicycler": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "unicycler_env",
+      "unicycler"
+    ],
+    "checkm": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "checkm_env",
+      "checkm"
+    ],
+    "bakta": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "bakta_env",
+      "bakta"
+    ],
+    "tiara": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "mh-tiara",
+      "tiara"
+    ],
+    "quast": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "quast_env",
+      "quast.py"
+    ],
+    "metabat2": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "mh-metabat2",
+      "metabat2"
+    ],
+    "jgi_summarize_bam_contig_depths": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "mh-metabat2",
+      "jgi_summarize_bam_contig_depths"
+    ],
+    "comebin": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "mh-comebin",
+      "run_comebin.sh"
+    ],
+    "vamb": [
+      "conda",
+      "run",
+      "--no-capture-output",
+      "-n",
+      "mh-taxvamb",
+      "vamb"
+    ]
+  },
+  "bakta_db": "/data/databases/bakta/db",
+  "bakta_args": [
+    "--skip-plot"
+  ]
+}

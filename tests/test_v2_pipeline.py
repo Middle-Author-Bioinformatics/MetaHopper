@@ -1,0 +1,245 @@
+"""V2 orchestration contracts with synthetic external tools, not biological accuracy tests."""
+import argparse
+import copy
+import gzip
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import MetaHopper as legacy
+from helper_script import metahopper_binning as b
+from helper_script._internal import metahopper_v2 as v2
+from helper_script._internal import metahopper_v2_expand as expansion
+from helper_script._internal import metahopper_v2_quality as quality
+from helper_script._internal.metahopper_v2_report import report_data, write_report
+from tests.test_secondary_binning import TOOL
+
+QUALITY_TOOL = r'''
+import sys,json
+from pathlib import Path
+name,*a=sys.argv[1:]
+def val(k):return a[a.index(k)+1]
+def fasta(p):
+ records=[]
+ for line in Path(p).read_text().splitlines():
+  if line.startswith('>'):records.append([line[1:].split()[0],''])
+  else:records[-1][1]+=line.strip()
+ return records
+if '--version' in a or '--help' in a or '-h' in a:
+ print('synthetic 1.0 --min-contig --threads --tab_table --reduced_tree');sys.exit(0)
+if name=='checkm':
+ bins=sorted(Path(a[-2]).glob('*.fasta'))
+ Path(val('-f')).write_text('Bin Id\tCompleteness\tContamination\n'+''.join(p.stem+'\t96\t1\n' for p in bins))
+elif name=='quast':
+ records=fasta(a[0]);lengths=sorted([len(s) for c,s in records],reverse=True);total=sum(lengths);acc=0
+ for i,n in enumerate(lengths,1):
+  acc+=n
+  if acc>=total/2:n50,l50=n,i;break
+ d=Path(val('-o'));d.mkdir(parents=True,exist_ok=True)
+ gc=100*sum(s.count('G')+s.count('C') for c,s in records)/total
+ values={'# contigs':len(records),'Total length':total,'Largest contig':max(lengths),'N50':n50,'L50':l50,'GC (%)':gc}
+ (d/'report.tsv').write_text('Assembly\tsynthetic\n'+''.join(k+'\t'+str(v)+'\n' for k,v in values.items()))
+elif name=='unicycler':
+ d=Path(val('-o'));d.mkdir(parents=True);(d/'assembly.fasta').write_text('>native\n'+'ACGT'*15000+'\n')
+elif name=='minimap2':
+ for cid,seq in fasta(a[-1]):print('\t'.join([cid,str(len(seq)),'0',str(len(seq)),'+','native','60000','0',str(len(seq)),str(len(seq)),str(len(seq)),'60']))
+elif name=='prodigal':
+ Path(val('-a')).write_text(''.join('>'+cid+'_1 # 1 # 300 # 1 #\n'+'M'*100+'\n' for cid,seq in fasta(val('-i'))));Path(val('-o')).write_text('##gff-version 3\n')
+else:raise SystemExit('unknown synthetic quality tool')
+'''
+
+
+class V2Tests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
+        self.fixture=self.root/'source';self.fixture.mkdir();self.output=self.root/'V2'
+        for relative in ('final/assembly','final/classification','final/binarena','qc','megahit'):(self.fixture/relative).mkdir(parents=True,exist_ok=True)
+        self.records={'MH_original_Alpha_0000001':'ACGT'*7500,'MH_original_Alpha_0000002':'ACGT'*7500}
+        self.catalogue=self.fixture/'final/assembly/consolidated_contigs.fasta';legacy.write_fasta(self.catalogue,self.records.items())
+        legacy.write_fasta(self.fixture/'megahit/final.contigs.fa',[('native_'+c,s) for c,s in self.records.items()])
+        self.calls=[dict(contig=c,length_bp=len(s),domain='Bacteria',kingdom='Unclassified',phylum='Pseudomonadota',
+                         **{'class':'Gammaproteobacteria'},order='Enterobacterales',family='Testaceae',genus='Alpha',species='Alpha sp.',tiara_class='prokarya') for c,s in self.records.items()]
+        b.table(self.fixture/'final/classification/contig_classification.tsv',self.calls,list(self.calls[0]))
+        b.table(self.fixture/'final/assembly/contig_provenance.tsv',[dict(final_contig=c,source_record='native_'+c,source_type='original',source_bin='Alpha') for c in self.records],['final_contig','source_record','source_type','source_bin'])
+        for rank in v2.RANKS:
+            folder=self.fixture/'final/bins'/rank;folder.mkdir(parents=True);shutil.copyfile(self.catalogue,folder/'Alpha.fasta')
+        b.table(self.fixture/'final/binarena/binarena_input.tsv',[dict(ID=c,length=len(s),GC=50,coverage=10,coding_density=.8,taxon_genus='Alpha') for c,s in self.records.items()],['ID','length','GC','coverage','coding_density','taxon_genus'])
+        for name in ('qc.R1.fq.gz','qc.R2.fq.gz','qc.single.fq.gz'):
+            with gzip.open(self.fixture/'qc'/name,'wt') as handle:handle.write('@r\nACGT\n+\nIIII\n')
+        b.atomic_json(self.fixture/'qc/read_manifest.json',dict(schema='metahopper-reads-2',paired_input=True,unmerged_pairs=1,single_reads=1))
+        b.atomic_json(self.fixture/'run.json',dict(status='completed',arguments=dict(assembly=None,read2='read2')))
+        tool=self.root/'binners.py';tool.write_text(TOOL)
+        qtool=self.root/'quality.py';qtool.write_text(QUALITY_TOOL)
+        self.tools={name:[sys.executable,str(tool),native] for name,native in [('minimap2','minimap2'),('samtools','samtools'),('metabat2','metabat2'),('jgi_summarize_bam_contig_depths','depth'),('vamb','vamb'),('comebin','comebin')]}
+        self.tools.update({name:[sys.executable,str(qtool),name] for name in ('checkm','quast','unicycler','prodigal')})
+        self.qtool=qtool;self.config=self.root/'config.json';b.atomic_json(self.config,dict(tools=self.tools))
+        self.identities={'checkm_root':str(self.root),'synthetic':True}
+
+    def fake_initial(self,args):
+        self.assertTrue(args.skip_reassembly);self.assertFalse(args.checkm);self.assertIsNone(args.annotate);self.assertIsNone(args.pathways)
+        self.assertEqual(args.ranks,list(v2.RANKS));self.assertTrue(args.skip_report);self.assertEqual(args.binning,[])
+        if not Path(args.out).exists():shutil.copytree(self.fixture,args.out)
+        return 0
+
+    def prepare_v2(self,methods=None):
+        argv=['-1',str(self.fixture/'qc/qc.R1.fq.gz'),'-2',str(self.fixture/'qc/qc.R2.fq.gz'),'-o',str(self.output),'-c',str(self.config),'-t','2']
+        if methods is not None:argv+=['--binning',*methods]
+        with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
+            v2.cli(argv)
+        return json.loads((self.output/'candidate_bins.json').read_text())
+
+    def test_default_all_backends_profiles_quality_two_tabs_and_portable_report(self):
+        before=b.sha(Path(legacy.__file__))
+        registry=self.prepare_v2()
+        sets={r['set'] for r in registry['bins']}
+        self.assertEqual(sets,{'taxonomy_'+r for r in v2.RANKS}|{'metabat2_sensitive','metabat2_standard','metabat2_specific','comebin','taxvamb'})
+        metrics=json.loads((self.output/'quality/quality.json').read_text())
+        assessed={r['set'] for r in registry['bins'] if r['id'] in metrics}
+        self.assertEqual(assessed,sets-{'taxonomy_'+r for r in v2.RANKS if r!='genus'})
+        html=(self.output/'metahopper_report.html').read_text();self.assertIn('id="binsTab"',html);self.assertIn('id="plotTab"',html)
+        self.assertNotIn('Annotations</button>',html)
+        with zipfile.ZipFile(self.output/'metahopper_portable.zip') as archive:
+            self.assertIn('companion/catalogue.fasta',archive.namelist());self.assertIn('quality/quality.tsv',archive.namelist())
+            self.assertFalse(any(n.endswith(('.bam','.fq.gz')) for n in archive.namelist()))
+        self.assertEqual(b.sha(Path(legacy.__file__)),before)
+        quality_time=(self.output/'quality/quality.tsv').stat().st_mtime_ns
+        with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
+            v2.cli(['--resume',str(self.output),'-t','3'])
+        self.assertEqual((self.output/'quality/quality.tsv').stat().st_mtime_ns,quality_time)
+        commands=[json.loads(s)['command'] for s in (self.output/'binning/commands.jsonl').read_text().splitlines() if 'command' in json.loads(s)]
+        maxps=[c[c.index('--maxP')+1] for c in commands if '--maxP' in c];self.assertEqual(maxps,['99','95','90'])
+
+    def test_requested_backend_failure_stops_before_report_and_can_resume(self):
+        real=b.execute_method
+        def fail(output,method,*args,**kwargs):
+            if method=='comebin':raise RuntimeError('synthetic requested backend failure')
+            return real(output,method,*args,**kwargs)
+        with patch.object(b,'execute_method',side_effect=fail),self.assertRaisesRegex(SystemExit,'requested backend failure'):
+            self.prepare_v2()
+        self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['status'],'failed')
+        self.assertFalse((self.output/'metahopper_report.html').exists())
+        with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
+            v2.cli(['--resume',str(self.output)])
+        self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['status'],'completed')
+
+    def test_quality_corrupt_cache_and_incomplete_external_output_are_not_success(self):
+        path=self.root/'bin.fasta';legacy.write_fasta(path,[('a','ACGT'*30)])
+        bins=[dict(id='seed',fasta=str(path))];config=dict(tools=self.tools);output=self.root/'quality'
+        scores=quality.assess(bins,output,config,identities=self.identities);self.assertEqual(scores['seed']['num_contigs'],1)
+        (output/'quality.tsv').unlink();quality.assess(bins,output,config,identities=self.identities)
+        self.assertTrue((output/'quality.tsv').exists())
+        (output/'checkm.tsv').write_text('stale')
+        original=legacy.Runner.run
+        def broken(runner,tool,args,label,**kwargs):
+            if tool=='checkm':Path(args[args.index('-f')+1]).write_text('Bin Id\tCompleteness\tContamination\n')
+            else:return original(runner,tool,args,label,**kwargs)
+        with patch.object(legacy.Runner,'run',broken),self.assertRaisesRegex(ValueError,'every submitted'):
+            quality.assess(bins,output,config,identities=self.identities)
+        self.assertEqual(json.loads((output/'quality_manifest.json').read_text())['status'],'failed')
+
+    def selection_zip(self,registry,path,alter=None):
+        members=list(self.records);label='Curated Alpha'
+        manifest=dict(schema='metahopper-v2-selection-1',catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],
+                      baseline='taxonomy_genus',bins=[dict(id='bin_0001',label=label,file='bins/bin_0001.fasta',members=members)],assignments={cid:label for cid in members})
+        if alter:alter(manifest)
+        with zipfile.ZipFile(path,'w') as archive:
+            archive.writestr('selection.json',json.dumps(manifest));archive.writestr('bins/bin_0001.fasta',self.catalogue.read_text())
+        return path
+
+    def test_selection_rejects_wrong_run_overlap_modified_sequences_and_zip_paths(self):
+        registry=self.prepare_v2(['none']);calls={r['contig']:r for r in self.calls}
+        source=self.selection_zip(registry,self.root/'selection.zip')
+        selected=expansion.import_selection(source,registry,calls);self.assertEqual(len(selected[0]['members']),2)
+        wrong=self.selection_zip(registry,self.root/'wrong.zip',lambda m:m.update(candidate_signature='wrong'))
+        with self.assertRaisesRegex(ValueError,'different V2'):expansion.import_selection(wrong,registry,calls)
+        with zipfile.ZipFile(source,'a') as archive:archive.writestr('../outside','x')
+        with self.assertRaisesRegex(ValueError,'Unsafe'):expansion.import_selection(source,registry,calls)
+        directory=self.root/'bins';directory.mkdir();shutil.copyfile(self.catalogue,directory/'Alpha.fasta');shutil.copyfile(self.catalogue,directory/'Duplicate.fasta')
+        with self.assertRaisesRegex(ValueError,'multiple curated owners'):expansion.import_selection(directory,registry,calls)
+        (directory/'Duplicate.fasta').unlink();(directory/'Alpha.fasta').write_text(self.catalogue.read_text().replace('ACGT','TGCA'))
+        with self.assertRaisesRegex(ValueError,'differs'):expansion.import_selection(directory,registry,calls)
+
+    def test_expansion_modes_inherit_seed_quality_guard_and_annotation_exact_chosen_fasta(self):
+        registry=self.prepare_v2(['none']);source=self.selection_zip(registry,self.root/'selection.zip');out=self.root/'expanded'
+        config=json.loads(self.config.read_text());config['tools']['minimap2']=[sys.executable,str(self.qtool),'minimap2'];b.atomic_json(self.config,config)
+        def mapping(runner,reference,reads,threads,label,strict=False,contig_bins=None,pools=None,**kwargs):
+            if pools:
+                self.assertEqual(Path(reference),self.output/'initial/megahit/final.contigs.fa')
+                self.assertEqual(set(contig_bins),{'native_'+c for c in self.records})
+                for bid in set(contig_bins.values()):
+                    for suffix in ('R1','R2'):
+                        with gzip.open(pools.directory/(bid+'.'+suffix+'.fq.gz'),'wt') as h:h.write('@read\nACGT\n+\nIIII\n')
+                        pools.suffix_counts[bid][suffix]=1
+                    pools.counts[bid]=2;pools.bases[bid]=8
+            return {cid:10 for cid,_ in b.fasta(reference)},{}
+        def annotate(root,config,rank,threads):
+            self.assertEqual(rank,'curated');chosen=list((root/'final/bins/curated').glob('*.fasta'));self.assertEqual(len(chosen),1)
+            self.assertEqual(len(list(b.fasta(chosen[0]))),1)
+            folder=root/'final/annotation/curated';folder.mkdir(parents=True,exist_ok=True);(folder/'summary.tsv').write_text('annotated exact selected FASTA\n')
+            return dict(bins=[dict(status='completed')])
+        def pathways(root,config,rank,threads,jobs):
+            folder=root/'final/pathways/curated';folder.mkdir(parents=True,exist_ok=True);(folder/'summary.tsv').write_text('HMM results\n');return dict(status='completed')
+        with patch.object(quality,'preflight',return_value=(config['tools'],self.identities)),patch.object(expansion,'stream_mapping',side_effect=mapping),\
+             patch('helper_script.metahopper_annotate.annotate_run',side_effect=annotate) as annotation,patch('helper_script.metahopper_pathways.run_pathways',side_effect=pathways):
+            argv=['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config),'-t','2']
+            expansion.cli(argv)
+            def assembly_commands():
+                return [r for r in (out/'logs/commands.jsonl').read_text().splitlines() if 'unicycler' in json.loads(r)['command'] and 'label' not in json.loads(r)]
+            before=len(assembly_commands());self.assertEqual(before,3)
+            expansion.cli(argv)
+            self.assertEqual(len(assembly_commands()),before)
+        self.assertEqual(annotation.call_count,2)
+        versions=json.loads((out/'versions.json').read_text());self.assertEqual({r['mode'] for r in versions},{'seed','conservative','normal','bold'})
+        self.assertEqual(len(json.loads((out/'quality/quality.json').read_text())),4)
+        chosen=json.loads((out/'chosen_bins.json').read_text());self.assertEqual(chosen[0]['mode'],'conservative');self.assertEqual(chosen[0]['seed_rank'],'genus')
+        final=list(b.fasta(out/'final/assembly/consolidated_contigs.fasta'));self.assertEqual(len(final),1);self.assertIn('__conservative_',final[0][0])
+        calls=b.read_table(out/'final/classification/contig_classification.tsv',['genus']);self.assertEqual(calls[0]['genus'],'Alpha')
+        with zipfile.ZipFile(out/'metahopper_final_bins.zip') as archive:self.assertIn('final/annotation/curated/summary.tsv',archive.namelist())
+        self.assertEqual(json.loads((out/'expansion_run.json').read_text())['status'],'completed')
+
+    def test_quality_preflight_reads_effective_checkm_registration(self):
+        package=self.root/'checkm';package.mkdir();(package/'__init__.py').write_text('')
+        database=self.root/'registered_db';(database/'hmms').mkdir(parents=True);(database/'hmms/checkm.hmm').write_text('marker data')
+        (package/'DATA_CONFIG').write_text(json.dumps(dict(dataRoot=str(database))))
+        launcher=self.root/'launcher.py'
+        launcher.write_text("import sys;sys.path.insert(0,"+repr(str(self.root))+");"+
+                            "exec(sys.argv[3]) if sys.argv[1]=='python' else print('--tab_table --reduced_tree')")
+        tools=dict(self.tools,checkm=[sys.executable,str(launcher),'checkm'])
+        with patch.dict(os.environ,{},clear=False):
+            os.environ.pop('CHECKM_DATA_PATH',None)
+            _,identities=quality.preflight(dict(tools=tools))
+        self.assertEqual(identities['checkm_root'],str(database))
+        (database/'hmms/checkm.hmm').unlink()
+        with patch.dict(os.environ,{},clear=False):
+            os.environ.pop('CHECKM_DATA_PATH',None)
+            with self.assertRaisesRegex(ValueError,'marker database'):quality.preflight(dict(tools=tools))
+
+    def test_taxonomic_catch_all_is_not_scored_as_a_genus(self):
+        registry=self.prepare_v2(['none']);folder=self.output/'initial/final/bins/genus'
+        records=list(self.records.items());legacy.write_fasta(folder/'Alpha.fasta',records[:1]);legacy.write_fasta(folder/'unclassified_Bacteria.fasta',records[1:])
+        registry=v2.candidate_registry(self.output)
+        catch=next(r for r in registry['bins'] if r['label']=='unclassified_Bacteria')
+        self.assertFalse(catch['evaluate']);self.assertIn('catch-all',catch['quality_note'])
+
+    def test_marker_guard_never_accepts_inflated_or_contaminated_versions(self):
+        seed=dict(id='s',mode='seed');candidate=dict(id='b',mode='bold',gate='accepted')
+        metric=dict(completeness_percent=96,contamination_percent=1,num_contigs=2,N50=1000)
+        bad=dict(metric,contamination_percent=4,num_contigs=1,N50=2000)
+        self.assertEqual(expansion.choose(seed,[candidate],{'s':metric,'b':bad}),seed)
+        candidate['gate']='rejected_length_inflation';self.assertEqual(expansion.choose(seed,[candidate],{'s':metric,'b':dict(metric,num_contigs=1)}),seed)
+
+    def test_report_rejects_stale_scores_and_escapes_bin_labels(self):
+        registry=self.prepare_v2(['none']);row=registry['bins'][0]
+        row['label']='</script><img src=x onerror=alert(1)>'
+        write_report(self.output,registry,{})
+        self.assertNotIn('</script><img', (self.output/'metahopper_report.html').read_text())
+        with self.assertRaisesRegex(ValueError,'Stale quality'):
+            report_data(self.output,registry,{row['id']:dict(input_sha256='wrong')})
+
+if __name__=='__main__':unittest.main()

@@ -1,3 +1,19 @@
+## V2 experimental entry point (2.0.0-dev1)
+
+- Add `MetaHopperV2.py` alongside the unchanged V1 pipeline. Reuse initial stages,
+  generate all taxonomic partitions, three MetaBAT2 presets, COMEbin and TaxVAMB,
+  and evaluate genus/prokaryotic taxonomic bins and every additional bin with
+  QUAST and CheckM before manual curation.
+- Add a two-tab portable Bins/BinaRena report with full-set curation, lasso,
+  zoom/pan, point scaling, undo, saved JSON and verified curated FASTA ZIP export.
+- Add `helper_script/metahopper_expand.py`: validate exported seeds, competitively
+  recruit reads, compare Unicycler modes and marker/retention guards, retain
+  candidate provenance, then annotate chosen FASTAs with Bakta and PathwayGenie.
+- Document additional backend/QUAST setup and separate V2 output directories.
+  External-tool orchestration is tested with synthetic tools; biological accuracy
+  and real neural-backend training remain server-pilot work.
+- Fix phyloFlash diagnostics option order: DBHOME must be parsed before -check_env.
+
 # Unreleased
 
 - Consolidate standalone commands in helper_script/, required runtime modules/assets in helper_script/_internal/, and regression fixtures/tests in tests/. Update pipeline/wrapper calls, imports, CI and docs. Remove retired pipeline snapshots, the unused AI example configuration and the one-off report styling patch; preserve main MetaHopper.py invocation and saved outputs.

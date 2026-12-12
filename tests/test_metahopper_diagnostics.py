@@ -93,6 +93,17 @@ class DiagnosticTests(unittest.TestCase):
         self.assertIn('directory is missing', result.stderr)
         self.assertEqual(registration.read_text(), original)
 
+    def test_phyloflash_database_option_precedes_immediate_environment_check(self):
+        from types import SimpleNamespace
+        args = SimpleNamespace(name='Test', config=self.root / 'config.json', main_env='metahopper-lean')
+        with patch.object(diagnostics, 'read_config', return_value={}), \
+             patch.object(diagnostics, 'check_paths', return_value={'phyloflash_db': self.root}), \
+             patch.object(self.report, 'command') as command:
+            diagnostics.collect(args, self.report)
+        calls = [c.args[1] for c in command.call_args_list if c.args[0] == 'phyloFlash dependencies']
+        self.assertEqual(len(calls), 1)
+        self.assertLess(calls[0].index('-dbhome'), calls[0].index('-check_env'))
+
     def test_runner_writes_summary_and_log_even_when_collection_fails(self):
         with patch.object(diagnostics, 'collect', side_effect=ValueError('broken setup')):
             result = diagnostics.main(['--name', 'Jane Doe', '--output-dir', str(self.root)])
