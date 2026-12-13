@@ -250,6 +250,22 @@ def collect(args, report):
         sibling = Path(executable).parent / 'python' if executable else Path('/nonexistent/python')
         checkm_python = [str(sibling)] if sibling.is_file() else [sys.executable]
     report.command('CheckM database registration', checkm_python + ['-c', CHECKM_PROBE])
+    if getattr(args, 'v2', False):
+        probe = ('import sys;sys.path.insert(0,sys.argv[1]);'
+                 'from helper_script._internal.metahopper_v2 import load_config;'
+                 'from helper_script._internal.metahopper_v2_quality import preflight;'
+                 'from helper_script.metahopper_binning import check_method;'
+                 'config=load_config(sys.argv[2]);preflight(config);'
+                 '[check_method(config.get("tools",{}),m) for m in ("metabat2","comebin","taxvamb")];'
+                 'print("QUAST, CheckM and three binning interfaces passed")')
+        report.command('Curation workflow interfaces', python + ['-c', probe, str(HERE), str(args.config)])
+        for tool, imports in [('comebin', 'import Bio,hnswlib,igraph,leidenalg,numpy,scipy,sklearn,yaml;from biolib.common import make_sure_path_exists;from torch.utils.tensorboard import SummaryWriter;'),
+                              ('vamb', 'import vamb,vambcore,pycoverm,pyhmmer,pyrodigal;')]:
+            prefix = tool_prefix(tool)
+            interpreter = prefix[:-1] + ['python'] if len(prefix) > 1 else [str(Path(shutil.which(prefix[0]) or prefix[0]).parent / 'python')]
+            cpu = imports + 'import torch;assert torch.zeros(1).device.type=="cpu";print("PyTorch",torch.__version__,"CUDA runtime",torch.version.cuda,"CPU execution passed")'
+            report.command(tool + ' CPU dependencies', interpreter + ['-c', cpu])
+
     bakta = tool_prefix('bakta')
     report.command('Bakta version', bakta + ['--version'])
     if 'bakta_db' in paths:
@@ -267,6 +283,7 @@ def main(argv=None):
     parser.add_argument('--name', required=True, help='Your first and last name, in quotes')
     parser.add_argument('-c', '--config', type=Path, default=Path.home() / '.config/metahopper/config.json')
     parser.add_argument('--output-dir', type=Path, default=Path.cwd(), help='Log folder (default: current folder)')
+    parser.add_argument('--v2', action='store_true', help='Also check QUAST, the three curation binners and CPU model dependencies')
     parser.add_argument('--main-env', default='metahopper-lean')
     parser.add_argument('--timeout', type=float, default=180, help='Maximum seconds per command (default: 180)')
     args = parser.parse_args(argv)

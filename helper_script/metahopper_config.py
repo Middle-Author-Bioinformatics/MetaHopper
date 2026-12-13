@@ -8,6 +8,9 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 import json
 import os
+import shutil
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
@@ -18,6 +21,14 @@ ENVIRONMENTS = {
     'unicycler': 'unicycler_env',
     'checkm': 'checkm_env',
     'bakta': 'bakta_env',
+    'quast': 'mh-quast',
+    'metabat2': 'mh-metabat2',
+    'jgi_summarize_bam_contig_depths': 'mh-metabat2',
+    'comebin': 'mh-comebin',
+    'vamb': 'mh-taxvamb',
+    'kraken2': 'mh-kraken2',
+    'kraken2-build': 'mh-kraken2',
+    'kraken2-inspect': 'mh-kraken2',
 }
 
 
@@ -40,7 +51,41 @@ def parse_args(argv=None):
                         help='Bakta database directory (overrides MH_BAKTA).')
     parser.add_argument('--output', default=str(Path.home() / '.config/metahopper/config.json'),
                         help='New configuration file (default: ~/.config/metahopper/config.json).')
+    parser.add_argument('--add-tools', action='store_true',
+                        help='Add missing tool launchers to an existing configuration; preserve custom settings and save a backup.')
     return parser.parse_args(argv)
+
+
+def tool_launchers():
+    executable = {'comebin': 'run_comebin.sh'}
+    return {tool: ['conda', 'run', '--no-capture-output', '-n', env, executable.get(tool, tool)]
+            for tool, env in ENVIRONMENTS.items()}
+
+
+def add_tools(output):
+    config = json.loads(output.read_text())
+    if not isinstance(config, dict) or not isinstance(config.get('tools', {}), dict):
+        raise ValueError('Configuration and tools must be JSON objects')
+    tools = config.setdefault('tools', {})
+    added = [key for key in tool_launchers() if key not in tools]
+    if not added:
+        print('All tool launchers are already present; existing settings preserved.')
+        return
+    backup = output.with_name(output.name + '.before-tools-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'))
+    with backup.open('xb') as target:
+        target.write(output.read_bytes())
+    for key in added:
+        tools[key] = tool_launchers()[key]
+    with tempfile.NamedTemporaryFile('w', dir=output.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+        json.dump(config, handle, indent=2); handle.write('\n')
+    try:
+        shutil.copymode(output, temporary)
+        temporary.replace(output)
+    finally:
+        temporary.unlink(missing_ok=True)
+    print('Added:', ', '.join(added))
+    print('Backup:', backup)
 
 
 def build_config(args):
@@ -70,10 +115,7 @@ def build_config(args):
         **{key: str(path) for key, path in paths.items()},
         'diamond_args': ['--evalue', '1e-5', '--max-target-seqs', '25'],
         'bakta_args': ['--skip-plot'],
-        'tools': {
-            tool: ['conda', 'run', '--no-capture-output', '-n', env, tool]
-            for tool, env in ENVIRONMENTS.items()
-        },
+        'tools': tool_launchers(),
     }
 
 
@@ -81,6 +123,9 @@ def main(argv=None):
     args = parse_args(argv)
     output = absolute_path(args.output)
     try:
+        if args.add_tools:
+            add_tools(output)
+            return 0
         if output.exists() or output.is_symlink():
             raise FileExistsError(f'Configuration already exists: {output}\n'
                                   'Your existing file was preserved. Use it with -c, '

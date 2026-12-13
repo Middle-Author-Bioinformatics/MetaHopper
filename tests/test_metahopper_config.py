@@ -43,7 +43,7 @@ class ConfigSetupTests(unittest.TestCase):
         self.assertEqual(config['tools']['checkm'],
                          ['conda', 'run', '--no-capture-output', '-n', 'checkm_env', 'checkm'])
         self.assertEqual(set(config['tools']),
-                         {'tiara', 'phyloFlash.pl', 'unicycler', 'checkm', 'bakta'})
+                         {'tiara', 'phyloFlash.pl', 'unicycler', 'checkm', 'bakta', 'quast', 'metabat2', 'jgi_summarize_bam_contig_depths', 'comebin', 'vamb', 'kraken2', 'kraken2-build', 'kraken2-inspect'})
 
     def test_missing_databases_report_paths_without_creating_config(self):
         result = self.run_setup()
@@ -60,6 +60,23 @@ class ConfigSetupTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('already exists', result.stderr)
         self.assertEqual(self.output.read_text(), original)
+
+    def test_add_tools_preserves_site_paths_custom_launchers_and_backup(self):
+        self.output.parent.mkdir(parents=True)
+        original = {'diamond_db': '/shared/nr.dmnd', 'custom': 7, 'tools': {'quast': ['/custom/quast']}}
+        self.output.write_text(json.dumps(original))
+        result = self.run_setup('--add-tools')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        current = json.loads(self.output.read_text())
+        self.assertEqual(current['diamond_db'], original['diamond_db'])
+        self.assertEqual(current['tools']['quast'], ['/custom/quast'])
+        self.assertEqual(current['tools']['comebin'][-1], 'run_comebin.sh')
+        backups = list(self.output.parent.glob('config.json.before-tools-*'))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(json.loads(backups[0].read_text()), original)
+        result = self.run_setup('--add-tools')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(list(self.output.parent.glob('config.json.before-tools-*'))), 1)
 
     def test_empty_database_file_is_rejected(self):
         self.prepare_databases()
