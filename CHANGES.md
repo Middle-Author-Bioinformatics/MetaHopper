@@ -1,3 +1,13 @@
+## V2 completed-run import (2.0.0-dev3)
+
+- Add `--from-run` to import completed V1 preliminary assembly, taxonomy, retained
+  membership, coverage and ordination into a separate V2 directory. Reconstruct
+  six rank partitions without repeating QC/MEGAHIT/DIAMOND or touching old results.
+- Keep accepted old reassemblies out of the pre-expansion catalogue; preserve
+  source provenance/hashes and use the original retained reads/full reference for
+  new binning mappings and post-curation expansion. Reject changed/missing source
+  inputs and active source writers; retain V2 resume/cache behavior.
+
 ## V2 standalone curation report (2.0.0-dev2)
 
 - Share one HTML file with all bin/scatter data, styles and scripts embedded.

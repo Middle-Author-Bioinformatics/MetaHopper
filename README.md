@@ -14,7 +14,9 @@ annotations do not establish a pure, complete genome.
 and evaluate taxonomic, multi-preset MetaBAT2, COMEbin and TaxVAMB candidates,
 curate them in a standalone two-tab HTML report, then export a small assignment
 TSV for backend expansion and annotation with `helper_script/metahopper_expand.py`.
-The existing V1 entry point is unchanged. See the [V2 guide](docs/v2.md) for dependencies, defaults and commands.
+Use `--from-run /path/to/completed/V1_run` with a separate output directory to
+reuse preliminary assembly, taxonomy and scatter data. The existing V1 entry
+point is unchanged. See the [V2 guide](docs/v2.md) for dependencies, defaults and commands.
 
 ## Documentation
 

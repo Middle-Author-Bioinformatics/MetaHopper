@@ -12,8 +12,9 @@ import MetaHopper as legacy
 from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_state import digest, output_lock
 from helper_script._internal import metahopper_v2_quality as quality
+from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import
 
-VERSION = '2.0.0-dev2'
+VERSION = '2.0.0-dev3'
 RANKS = ('phylum', 'class', 'order', 'family', 'genus', 'species')
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 
@@ -121,6 +122,7 @@ def parser():
                                 epilog='Additional initial-assembly/taxonomy/QC options are accepted from MetaHopper.py. Expansion: helper_script/metahopper_expand.py.')
     p.add_argument('--version', action='version', version='MetaHopper V2 ' + VERSION)
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2'); p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
+    p.add_argument('--from-run', type=Path, help='Import completed V1 preliminary results read-only; requires a separate empty -o directory')
     p.add_argument('--resume', metavar='V2_RUN'); p.add_argument('-t', '--threads', type=int); p.add_argument('--memory', type=int)
     p.add_argument('--binning', nargs='+', choices=['none', *b.METHODS], help='Default: metabat2 comebin taxvamb; none enables taxonomy-only curation')
     p.add_argument('--binning-device', choices=['cpu', 'cuda']); p.add_argument('--seed', type=int)
@@ -132,18 +134,25 @@ def run(args, extra):
         root = Path(args.resume).expanduser().resolve()
         saved = json.loads((root / 'v2_run.json').read_text())
         if saved.get('schema') != 'metahopper-v2-1': raise ValueError('Not a V2 candidate run')
-        if extra or args.read1 or args.read2 or args.out: raise ValueError('Resume accepts config, resources, binning/device and seed overrides; start a new run for different inputs')
+        if extra or args.read1 or args.read2 or args.out or args.from_run: raise ValueError('Resume accepts configuration and resource overrides; start a new run for different inputs')
         config_path = args.config or saved['config']
-        initial_args = legacy.parse_args(['--resume', str(root / 'initial'), '-c', config_path])
+        source_run = Path(saved['source_run']) if saved.get('source_run') else None
+        initial_args = None if source_run else legacy.parse_args(['--resume', str(root / 'initial'), '-c', config_path])
     else:
-        if not all((args.read1, args.out, args.config)): raise ValueError('-1, -o and -c are required')
+        if not args.out or not args.config or not (args.read1 or args.from_run): raise ValueError('-o and -c plus either -1 or --from-run are required')
         root = Path(args.out).expanduser().resolve(); config_path = str(Path(args.config).expanduser().resolve())
-        if root.exists() and any(root.iterdir()): raise ValueError('Use a new empty V2 output directory, or --resume an existing V2 run')
-        forbidden = {'--checkm', '--annotate', '--pathways', '--bounded-kmer-walk', '--ranks', '--force-overwrite'}
-        if any(token.split('=')[0] in forbidden for token in extra): raise ValueError('V2 controls rank, quality and downstream stages; omit V1 analysis-stage flags')
-        initial_args = legacy.parse_args(['-1', args.read1, '-o', str(root / 'initial'), '-c', config_path,
-                                        *(['-2', args.read2] if args.read2 else []), *extra])
-        saved = dict(schema='metahopper-v2-1', version=VERSION, config=config_path)
+        if root.exists() and any(p.name != 'pipeline.lock' for p in root.iterdir()): raise ValueError('Use a new empty V2 output directory, or --resume an existing V2 run')
+        source_run = args.from_run.expanduser().resolve() if args.from_run else None
+        if source_run:
+            if args.read1 or args.read2 or extra: raise ValueError('--from-run inherits saved QC/taxonomy settings; omit read and initial-analysis options')
+            if root == source_run or root.is_relative_to(source_run) or source_run.is_relative_to(root): raise ValueError('V2 import output must be separate from the source run')
+            initial_args = None
+        else:
+            forbidden = {'--checkm', '--annotate', '--pathways', '--bounded-kmer-walk', '--ranks', '--force-overwrite'}
+            if any(token.split('=')[0] in forbidden for token in extra): raise ValueError('V2 controls rank, quality and downstream stages; omit V1 analysis-stage flags')
+            initial_args = legacy.parse_args(['-1', args.read1, '-o', str(root / 'initial'), '-c', config_path,
+                                            *(['-2', args.read2] if args.read2 else []), *extra])
+        saved = dict(schema='metahopper-v2-1', version=VERSION, config=config_path, source_run=str(source_run) if source_run else None)
     threads = args.threads if args.threads is not None else saved.get('threads', 16)
     memory = args.memory if args.memory is not None else saved.get('memory', 64)
     if threads < 1 or memory < 1: raise ValueError('Threads and memory must be positive')
@@ -161,20 +170,23 @@ def run(args, extra):
     config = dict(config, tools=tools)
     for method in methods: b.check_method(tools, method)
     root.mkdir(parents=True, exist_ok=True)
-    with output_lock(root):
+    with output_lock(root), source_lock(source_run):
         saved.update(version=VERSION, status='running', config=str(Path(config_path).resolve()), threads=threads, memory=memory, binning=methods, device=device, seed=seed)
         b.atomic_json(root / 'v2_run.json', saved)
         try:
-            initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(RANKS)
-            initial_args.reassemble_rank = 'genus'; initial_args.bounded_kmer_walk = False
-            initial_args.skip_reassembly = True; initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
-            initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'; initial_args.binning = []
-            legacy.main(initial_args)
+            if source_run:
+                import_initial(source_run, root / 'initial', RANKS)
+            else:
+                initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(RANKS)
+                initial_args.reassemble_rank = 'genus'; initial_args.bounded_kmer_walk = False
+                initial_args.skip_reassembly = True; initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
+                initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'; initial_args.binning = []
+                legacy.main(initial_args)
             if methods:
                 work = root / 'binning'
                 with b.locked(work):
                     b.prepare(root / 'initial', work, minimum=2500, include_unclassified=True)
-                    b.map_reads(work, tools, [root / 'initial'], threads)
+                    b.map_reads(work, tools, [read_source(root)], threads)
                     if 'metabat2' in methods: metabat_profiles(work, tools, threads, seed)
                     for method in ('comebin', 'taxvamb'):
                         if method in methods:
@@ -201,6 +213,7 @@ def run(args, extra):
                                 else: os.environ['CHECKM_DATA_PATH'] = previous_db
             registry = candidate_registry(root)
             metrics = quality.assess(registry['bins'], root / 'quality', config, threads, memory, identities)
+            if source_run: verify_import(root)
             from helper_script._internal.metahopper_v2_report import write_report
             write_report(root, registry, metrics)
             saved.update(status='completed', phase='awaiting_curation', candidate_signature=registry['signature'])
