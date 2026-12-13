@@ -7,8 +7,13 @@ in a browser, save bins and export `metahopper_saved_bins.tsv`. Return that TSV
 to the backend with the original run directory for expansion. Export before
 closing the report; edits are held in the open page.
 
-Sequences and reads stay on the backend. Graph inspection additionally needs
-the matching GFA on the recipient's computer. After expansion, the backend's
+Sequence files are optional for review. Recipients with the matching FASTA can
+use **Load assembly FASTA** and download saved bins as a ZIP. Graph inspection
+needs the matching GFA; chosen graph paths can be exported as TSV or, when
+sequences and exact overlaps are available, FASTA. Files are read locally and
+never uploaded. Without local sequences, pass the TSV plus the backend FASTA/GFA
+to `helper_script/metahopper_export.py`; see [exports](v2.md#download-saved-bins-as-fastas).
+After expansion, the backend's
 `metahopper_final_bins.zip` contains the chosen bin FASTAs and analysis outputs.
 
 ## One-pass portable ZIP

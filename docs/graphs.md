@@ -1,5 +1,15 @@
 # Assembly graphs and node exports
 
+## Curation report
+
+For **MetaHopperV2.py**, use [local graph inspection and path exports](v2.md#load-an-assembly-graph-locally).
+Orange marks the BinaRena selection, gray marks connecting segments, and a blue
+outline marks your chosen path. These colors do not encode coverage. Matching
+report contigs outside the selection can supply segment depth; intermediate
+segments without a GFA depth tag or matching measured contig show **unavailable**.
+Choose linked segments in order to export a path TSV or an overlap-checked FASTA.
+The instructions below describe the existing **MetaHopper.py** one-pass report.
+
 ## Refresh an existing run
 
 Update the complete checkout, then regenerate the report on the server containing the

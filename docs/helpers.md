@@ -18,6 +18,7 @@ exceptions; do not pass arbitrary FASTAs to a run-based helper.
 | Script in `helper_script/` | Use it for | Input |
 | --- | --- | --- |
 | `metahopper_expand.py` | Expand the bins exported from the curation report, reassess quality and optionally annotate | A completed V2 run plus exported assignment TSV |
+| `metahopper_export.py` | Extract saved bins as a FASTA ZIP, or an overlap-checked graph path as FASTA | A report TSV plus its matching assembly FASTA or GFA |
 | `metahopper_kraken_db.py` | Build the next Kraken2 database version with eukaryotic references | A completed run or reviewed eukaryotic FASTAs, plus a rebuildable mixed database |
 | `metahopper_postprocess.py` | CheckM, Bakta and PathwayGenie on saved final genus bins; `--checkm-only` runs quality assessment alone | One run |
 | `metahopper_annotate.py` | Run or refresh Bakta annotations | One run |
