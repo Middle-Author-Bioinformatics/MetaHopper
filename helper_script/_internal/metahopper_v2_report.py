@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from helper_script import metahopper_binning as b
+from helper_script._internal.metahopper_report_theme import THEME_CSS, THEME_SCRIPT
 
 
 def report_data(root, registry, metrics, features=None):
@@ -30,32 +31,66 @@ def report_data(root, registry, metrics, features=None):
                 backend_status=registry.get('backend_status', []))
 
 
-HTML = '''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MetaHopper V2 · Bin curation</title><style>
-:root{font:15px system-ui;color:#dce6ec;background:#111c25;color-scheme:dark}body{margin:0;padding:24px}h1{margin:0;font-size:26px}p{color:#aebfc9}button,select,input{font:inherit;border:1px solid #435965;background:#1b2c36;color:inherit;padding:8px 12px;border-radius:5px}button{cursor:pointer}button.active{background:#337b80}button:disabled{opacity:.5;cursor:default}nav,.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:15px 0}label{display:flex;gap:6px;align-items:center}section{border:1px solid #344955;border-radius:8px;padding:18px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #344955}a{color:#86d2d4}.tablewrap{overflow:auto;max-height:65vh}canvas{width:100%;height:540px;background:#172832;border:1px solid #435965;touch-action:none}#tooltip{position:fixed;background:#09151e;border:1px solid #86d2d4;white-space:pre-wrap;padding:10px;pointer-events:none;font-size:12px;max-width:450px;z-index:9}.status{color:#9edcd5;white-space:pre-wrap}.hint{font-size:13px}#legend{max-height:90px;overflow:auto;font-size:12px;display:flex;gap:16px;flex-wrap:wrap}.swatch{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}[hidden]{display:none!important}.export{background:#28686d}
-</style><h1>MetaHopper V2</h1><p>Compare candidate bins, curate one bin set, then export it for expansion and annotation.</p>
-<nav><button id="binsTab" class="active">Bins</button><button id="plotTab">BinaRena</button></nav>
+HTML = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MetaHopper · Bins and BinaRena</title><style>
+:root{--bg:#f5f7f8;--card:#fff;--ink:#16222b;--mut:#63757f;--line:#dae3e7;--acc:#136b78;--accs:#e2f0f2;--surface:#f4f7f8;--hover:#f0f6f7;--grid:#e3eaed;--on-acc:#fff;--selection:#e2f0f2}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.45;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}.wrap{max-width:1500px;margin:0 auto;padding:22px}h1{margin:0;font-size:1.6rem;font-weight:660}h2{margin:0 0 12px;font-size:1rem;font-weight:660}.sub,.hint{color:var(--mut);font-size:.84rem}.sub{margin:6px 0 0}.card{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:16px;margin-bottom:16px}.tabs{display:flex;gap:6px;margin:18px 0 14px;flex-wrap:wrap}.tab{padding:8px 15px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:.92rem;font-weight:560;color:var(--mut)}.tab.active,button.p,button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+label{display:block;font-size:.78rem;color:var(--mut);font-weight:560}select,input,button{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}label select,label input{display:block;width:100%;margin-top:4px}button{cursor:pointer;font-weight:580}button:disabled{opacity:.45;cursor:default}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:11px;margin-bottom:13px}.controls{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:10px 0}.controls label{display:flex;align-items:center;gap:6px}.controls label input{width:auto;margin:0}.plotwrap{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:15px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}.stat{border:1px solid var(--line);border-radius:9px;padding:12px}.stat span{display:block;color:var(--mut);font-size:.78rem}.stat strong{font-size:1.25rem}.tablewrap{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;width:100%;font-size:.86rem}th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{background:var(--accs);position:sticky;top:0}th:first-child,td:first-child{text-align:left}th button{border:0;padding:0;background:transparent;font-weight:620}tbody tr:hover{background:var(--hover)}.bin-link{border:0;padding:0;background:transparent;color:var(--acc);text-decoration:underline;text-underline-offset:3px}.quality-note{white-space:normal;text-align:left;min-width:150px}.details-button{padding:3px 8px;font-size:.8rem}
+canvas{display:block;width:100%;height:540px;border:1px solid var(--line);border-radius:8px;background:var(--card);touch-action:none;cursor:crosshair}#tooltip{position:fixed;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 5px 24px #0003;white-space:pre-wrap;padding:10px;pointer-events:none;font-size:12px;max-width:450px;z-index:9}#legend{max-height:150px;overflow:auto;font-size:.78rem;display:flex;gap:8px 15px;flex-wrap:wrap;margin-top:9px;color:var(--mut)}.swatch{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}.status{color:var(--acc);white-space:pre-wrap}.selection-count{font-weight:650;color:var(--acc)}.sidebar{border-left:1px solid var(--line);padding-left:15px}.sidebar button{margin:5px 0}.sidebar input{width:100%}.sidebar .hint{margin-top:5px}.side-actions{display:flex;gap:5px;flex-wrap:wrap}[hidden]{display:none!important}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}@media(max-width:1050px){.plotwrap{grid-template-columns:1fr}.sidebar{border-left:0;border-top:1px solid var(--line);padding:15px 0 0}.wrap{padding:12px}}
+__THEME_CSS__
+</style><script>__THEME_SCRIPT__</script></head><body><div class="wrap">
+<header><h1>MetaHopper</h1><p class="sub">Compare bins, inspect contigs and export your curated bin assignments.</p></header>
+<nav class="tabs"><button id="binsTab" class="tab active">Bins</button><button id="plotTab" class="tab">BinaRena</button></nav>
 <p id="backendStatus" class="status hint" role="status" hidden></p>
-<div class="controls"><label>Candidate set <select id="set"></select></label><label>Find a bin <input id="search" placeholder="Bin name"></label><button id="start">Start curation from this set</button></div>
-<section id="binsPanel"><p id="summary"></p><div class="tablewrap"><table><thead><tr><th>Bin</th><th>Contigs</th><th>Length</th><th>N50</th><th>GC %</th><th>CheckM completeness %</th><th>Contamination %</th><th>Quality scope</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<section id="plotPanel" hidden><div class="controls"><label>X <select id="x"></select></label><label>Y <select id="y"></select></label><label><input id="logX" type="checkbox">log X</label><label><input id="logY" type="checkbox">log Y</label><label>Color <select id="color"></select></label><label>Size <select id="size"></select></label><label>Scale <select id="power"><option value="0">Uniform</option><option value="0.5">Square root</option><option value="1" selected>Linear</option><option value="2">Square</option><option value="3">Cube</option></select></label></div>
-<div class="controls"><button id="zoomIn">Zoom +</button><button id="zoomOut">Zoom −</button><button id="fit">Fit</button><label><input id="wheel" type="checkbox">Scroll to zoom</label><label>Drag <select id="drag"><option value="lasso">Lasso selection</option><option value="pan">Pan</option></select></label><button id="clear">Clear selection</button><span id="selected"></span></div>
-<canvas id="canvas" aria-label="Contig scatter plot"></canvas><p class="hint">Hover for contig information. Click to toggle a point; drag to lasso. Click a bin name in Bins to select all its contigs. Shift adds to a selection. Missing axis values are omitted. Bin quality axes refer to the current candidate color set; edited curated bins require fresh assessment.</p><div id="legend"></div>
-<div class="controls"><label>Curated bin <input id="label" placeholder="Bin label"></label><button id="assign">Move selection to bin</button><button id="unassign">Remove from curated bins</button><button id="undo">Undo</button></div></section>
-<section style="margin-top:16px"><h3>Curated bin set</h3><p id="curatedSummary">Choose a candidate set to start curation.</p><div class="controls"><label>Load assignments <input id="load" type="file" accept=".tsv,.txt,.json"></label><button id="export" class="export">Export bin assignments (.tsv)</button></div><p class="hint">Share this HTML file by itself. Export the complete curated bin assignments as a small text file, then give that file and the original V2 run directory to the backend expansion helper. Sequences stay on the backend; unassigned contigs are excluded.</p><div id="status" class="status" role="status"></div></section><div id="tooltip" hidden></div>
-<script id="data" type="application/json">__DATA__</script><script>__SCRIPT__</script></html>'''
-
+<section class="card"><div class="grid"><label>Bin set<select id="set"></select></label><label>Find a bin<input id="search" type="search" placeholder="Bin name"></label></div><div class="controls"><button id="start" class="p">Start curation from this set</button><button id="resetFilters">Reset filters</button><span class="hint">Click a bin name to select its contigs in BinaRena.</span></div></section>
+<section id="binsPanel" class="card"><div id="binStats" class="stats"></div><p id="summary" class="hint"></p><div class="tablewrap"><table><thead><tr><th><button id="sort_label">Bin</button></th><th><button id="sort_contigs">Contigs</button></th><th><button id="sort_length">Length (bp)</button></th><th><button id="sort_N50">N50</button></th><th><button id="sort_GC_percent">GC %</button></th><th><button id="sort_completeness_percent">Completeness %</button></th><th><button id="sort_contamination_percent">Contamination %</button></th><th>QC</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="binDetails" hidden style="margin-top:18px"><div class="controls"><h2 id="binDetailTitle"></h2><button id="closeBinDetails">Close details</button></div><p id="binDetailSummary" class="hint"></p><label>Find a contig<input id="binContigSearch" type="search" placeholder="Contig ID"></label><p id="binContigCount" class="hint"></p><div class="tablewrap"><table><thead><tr><th>Contig</th><th>Length (bp)</th><th>GC %</th><th>Coverage</th><th>Coding density</th></tr></thead><tbody id="binContigs"></tbody></table></div><button id="showBinPlot" style="margin-top:10px">Show this bin in BinaRena</button></div></section>
+<section id="plotPanel" class="card" hidden><div class="controls"><button id="backToBins">← Back to bins</button><h2 id="plotTitle">Contig explorer</h2></div>
+<div class="grid"><label>X axis<select id="x"></select></label><label>X scale<select id="xs"></select></label><label>Y axis<select id="y"></select></label><label>Y scale<select id="ys"></select></label></div>
+<div class="grid"><label>Colour by<select id="color"></select></label><label>Restrict to bin<select id="binFilter"></select></label><label>Minimum contig length<input id="minLength" type="number" value="0" min="0" step="500"></label></div>
+<div class="grid"><label>Search names<input id="q" type="search" placeholder="Contig ID or bin name"></label><label>Exclude names<input id="exclude" type="search" placeholder="e.g. unclassified; comma-separated = OR"></label><label>Size by<select id="size"></select></label><label>Size scale<select id="power"><option value="0">Uniform</option><option value="0.3333333333333333">Cube root</option><option value="0.5">Square root</option><option value="1" selected>Linear</option><option value="2">Square</option><option value="3">Cube</option></select></label></div>
+<div class="plotwrap"><div><div class="controls"><button id="zoomMode" aria-pressed="false" title="Scroll to zoom; drag to pan"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 6 6" stroke="currentColor" stroke-width="2"/></svg> Zoom</button><button id="fit">Fit plot</button><button id="fitSelected">Fit selection</button><button id="zoomIn" aria-label="Zoom in">＋ Zoom in</button><button id="zoomOut" aria-label="Zoom out">− Zoom out</button><button id="clear">Clear selection</button></div><p id="modeHint" class="hint">Selection mode: drag to lasso; Shift adds to the selection.</p><canvas id="canvas" aria-label="Contig scatter plot"></canvas><div id="legend"></div><p id="shown" class="hint"></p><p class="hint">Name filters hide dots without changing saved bin assignments.</p></div>
+<aside class="sidebar"><h2>Curate bins</h2><p id="selected" class="selection-count"></p><label>Bin name<input id="label" placeholder="e.g. Wolbachia_refined"></label><div class="side-actions"><button id="assign" class="p">Assign selection</button><button id="unassign">Remove assignment</button><button id="undo">Undo</button></div><p class="hint">Start curation from a bin set, then select contigs to move them into a new or existing bin.</p><h2 style="margin-top:20px">Curated bin set</h2><p id="curatedSummary" class="hint"></p><label>Load assignments<input id="load" type="file" accept=".tsv,.txt,.json"></label><button id="export" class="p">Export bin assignments (.tsv)</button><p class="hint">Exports the complete curated set. Give the TSV and the saved run directory to the backend expansion helper.</p></aside></div></section>
+<div id="status" class="status" role="status"></div><p class="hint">Share this HTML file by itself. Sequences remain on the backend.</p></div><div id="tooltip" hidden></div>
+<script id="data" type="application/json">__DATA__</script><script>__SCRIPT__</script></body></html>'''
 
 def write_report(root, registry, metrics, features=None, phase='candidate'):
     root = Path(root); data = report_data(root, registry, metrics, features); data['phase'] = phase
     script = Path(__file__).with_name('metahopper_v2.js').read_text()
     payload = json.dumps(data, separators=(',', ':'), allow_nan=False).replace('<', '\\u003c')
-    text = HTML
+    text = HTML.replace('__THEME_CSS__', THEME_CSS).replace('__THEME_SCRIPT__', THEME_SCRIPT)
     if phase == 'expanded':
-        text = text.replace('Compare candidate bins, curate one bin set, then export it for expansion and annotation.',
-                            'Chosen expanded bins. Review exact-sequence quality scores; final FASTAs are in the backend final-results ZIP.')
-        text = text.replace('then give that file and the original V2 run directory to the backend expansion helper.',
-                            'and retain it with this expanded run. The original-catalogue expansion helper does not accept expanded-contig assignments.')
+        text = text.replace('Compare bins, inspect contigs and export your curated bin assignments.',
+                            'Chosen final bins and their exact-sequence quality scores. Final FASTAs are in the backend ZIP.')
+        text = text.replace('Give the TSV and the saved run directory to the backend expansion helper.',
+                            'Keep this TSV with the expanded run. Expanded-contig assignments cannot be sent back to the original-catalogue expansion helper.')
     text = text.replace('__SCRIPT__', script).replace('__DATA__', payload)
-    (root / 'metahopper_report.html').write_text(text)
+    temporary = root / 'metahopper_report.html.tmp'
+    temporary.write_text(text)
+    temporary.replace(root / 'metahopper_report.html')
     print('Standalone V2 report: ' + str(root / 'metahopper_report.html'), flush=True)
+
+
+def refresh_report(root):
+    """Change presentation only; preserve catalogue identity and exported TSVs."""
+    from helper_script._internal.metahopper_state import output_lock, digest
+    root = Path(root).expanduser().resolve()
+    with output_lock(root):
+        state = json.loads((root / 'v2_run.json').read_text())
+        if state.get('schema') != 'metahopper-v2-1' or state.get('status') != 'completed':
+            raise ValueError('Report refresh requires a completed V2 candidate run')
+        registry = json.loads((root / 'candidate_bins.json').read_text())
+        if digest({k:v for k,v in registry.items() if k != 'signature'}) != registry['signature']:
+            raise ValueError('Candidate catalogue metadata changed')
+        if registry['signature'] != state.get('candidate_signature'):
+            raise ValueError('Candidate catalogue does not match the completed run')
+        if b.sha(b.within(registry['classification'], root)) != registry['classification_sha256']:
+            raise ValueError('Candidate taxonomy changed')
+        for row in registry['bins']:
+            if b.sha(b.within(row['fasta'], root)) != row['input_sha256']:
+                raise ValueError('Candidate FASTA changed: ' + row['id'])
+        quality = root / 'quality'
+        proof = json.loads((quality / 'quality_manifest.json').read_text())
+        if proof.get('status') != 'completed' or b.sha(quality / 'quality.json') != proof['files'].get('quality.json'):
+            raise ValueError('Saved quality results changed or are incomplete')
+        write_report(root, registry, json.loads((quality / 'quality.json').read_text()))

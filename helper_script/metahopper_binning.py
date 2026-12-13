@@ -234,13 +234,17 @@ def run_command(command, logfile, commands_file):
 def read_libraries(roots):
     from helper_script._internal.metahopper_reads import load_qc, load_legacy_paired_qc
     from helper_script._internal.metahopper_host import load_host_reads
+    from helper_script._internal.metahopper_kraken import load_filtered_reads
     result = []
     if len({Path(r).resolve().name for r in roots}) != len(roots): raise ValueError('Coverage sample folder names must be unique')
     for root in roots:
         root = Path(root).resolve(); manifest = completed_run(root)
         host = manifest.get('arguments', {}).get('host')
-        legacy_qc = not host and not (root / 'qc/read_manifest.json').exists()
-        if host:
+        kraken = manifest.get('arguments', {}).get('kraken2_db')
+        legacy_qc = not host and not kraken and not (root / 'qc/read_manifest.json').exists()
+        if kraken:
+            reads = load_filtered_reads(root)
+        elif host:
             reads = load_host_reads(root)
         elif legacy_qc:
             reads = load_legacy_paired_qc(root, paired=bool(manifest.get('arguments', {}).get('read2')))
@@ -253,6 +257,10 @@ def read_libraries(roots):
             stat = path.stat()
             fingerprints.append(dict(path=str(path), size=stat.st_size, mtime_ns=stat.st_mtime_ns))
         library = dict(sample=root.name, run=str(root), reads=reads, files=fingerprints, host_filtered=bool(host))
+        if kraken:
+            library['kraken_filtered'] = True
+            metadata = within(root / 'kraken_filter/summary.json', root)
+            library['kraken_metadata'] = dict(path=str(metadata), sha256=sha(metadata))
         if legacy_qc:
             metadata = within(root / 'qc/fastp.json', root)
             library['legacy_qc_metadata'] = dict(path=str(metadata), sha256=sha(metadata))

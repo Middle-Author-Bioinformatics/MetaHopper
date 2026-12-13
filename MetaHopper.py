@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MetaHopper 1.226: taxonomy partitions, assembly-graph review and optional functional annotation.
+"""MetaHopper 1.227: taxonomy partitions, assembly-graph review and optional functional annotation.
 
 Workflow
   1  phyloFlash SSU survey                     (context only)
@@ -32,7 +32,7 @@ from helper_script._internal import taxbin as tb  # noqa: E402
 from helper_script._internal.metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
 from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc  # noqa: E402
 
-VERSION = '1.226'
+VERSION = '1.227'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 
@@ -105,6 +105,9 @@ def checkpoint_context(args, config):
         'qc': dict(options('qc_min_length', 'no_merge_reads'), tool=tool('fastp'), retention_schema=2),
         'host_filter': dict(options('host_keep_orphans'), reference=fingerprint(getattr(args, 'host', None)),
                             aligner=tool('bowtie2'), builder=tool('bowtie2-build'), schema=1),
+        'kraken_filter': dict(options('kraken2_confidence'),
+                              database=[fingerprint(Path(args.kraken2_db) / name) for name in ('hash.k2d','opts.k2d','taxo.k2d')] if getattr(args, 'kraken2_db', None) else None,
+                              classifier=tool('kraken2'), schema=1),
         'assembly': dict(options('min_contig_len'), tool=tool('megahit') if not args.assembly else None),
         'preliminary_prodigal': {'tool': tool('prodigal')},
         'tiara': dict(options('min_contig_len'), tool=tool('tiara')),
@@ -128,6 +131,8 @@ def checkpoint_context(args, config):
     # Per-bin reuse must also change when host filtering changes, even if a
     # supplied assembly and aggregate coverage/pool counts happen to be equal.
     if getattr(args, 'host', None): contexts['reassembly']['host_filter'] = contexts['host_filter']
+    if getattr(args, 'kraken2_db', None):
+        for name in ('mapping', 'reassembly', 'final'): contexts[name]['kraken_filter'] = contexts['kraken_filter']
     return contexts
 
 
@@ -166,8 +171,15 @@ def audit_reuse(args, config, out):
         except (OSError, ValueError, KeyError, TypeError): host_reads = host_outputs(out)[:-1]
         specs.append(('host_filter', [*reads, host], host_outputs(out), ['qc']))
         reads = host_reads
+    kraken = getattr(args, 'kraken2_db', None)
+    if kraken:
+        from helper_script._internal.metahopper_kraken import filter_outputs, load_filtered_reads
+        try: filtered = list(load_filtered_reads(out))
+        except (OSError, ValueError, KeyError): filtered = filter_outputs(out)[:-1]
+        specs.append(('kraken_filter', [*reads], filter_outputs(out), ['host_filter' if host else 'qc']))
+        reads = filtered
     specs += [('assembly', ([args.assembly] if args.assembly else reads) + [getattr(args, 'assembly_graph', None)],
-               assembly_outputs, [] if args.assembly else ['host_filter' if host else 'qc']),
+               assembly_outputs, [] if args.assembly else ['kraken_filter' if kraken else 'host_filter' if host else 'qc']),
               ('preliminary_prodigal', [assembly], [cdir / 'orfs.faa', cdir / 'orfs.gff'], ['assembly'])]
     if args.prefilter == 'tiara':
         specs.append(('tiara', [assembly], [cdir / 'tiara.tsv'], ['assembly']))
@@ -437,6 +449,11 @@ def validate(args, config):
         raise ValueError('--reassemble-rank must be one of --ranks')
     required = ['fastp', 'prodigal', 'diamond', 'bwa']
     if getattr(args, 'host', None): required += ['bowtie2', 'bowtie2-build']
+    if getattr(args, 'kraken2_db', None):
+        from helper_script._internal.metahopper_kraken import database_identity
+        database_identity(args.kraken2_db)
+        if not 0 <= args.kraken2_confidence <= 1: raise ValueError('--kraken2-confidence must be within 0..1')
+        required.append('kraken2')
     if not args.skip_phyloflash:
         required.append('phyloFlash.pl')
         if not config.get('phyloflash_db') or not Path(config['phyloflash_db']).exists():
@@ -543,6 +560,21 @@ def stage_host_filter(runner, args, out, reads, ck):
     counts = summary['counts']
     note(f'     host subtraction removed {counts["removed_reads"]:,} / {counts["input_reads"]:,} post-QC records ({summary["removed_fraction"]:.1%})')
     ck.done('host_filter', host_outputs(out))
+    return retained
+
+
+def stage_kraken_filter(runner, args, out, reads, ck):
+    database = getattr(args, 'kraken2_db', None)
+    if not database: return reads
+    from helper_script._internal.metahopper_kraken import filter_reads, filter_outputs, load_filtered_reads
+    outputs = filter_outputs(out)
+    if ck.get('kraken_filter', inputs=list(reads), required=outputs): return load_filtered_reads(out)
+    note('2c   Kraken2: remove confidently classified eukaryotic fragments before assembly')
+    retained = filter_reads(runner, database, reads, out, args.threads, args.kraken2_confidence)
+    counts = json.loads(outputs[-1].read_text())['counts']
+    note(f'     Kraken2 removed {counts["removed_reads"]:,} / {counts["input_reads"]:,} reads; '
+         f'retained {counts["retained_reads"]:,}, including {counts["retained_unclassified_reads"]:,} unclassified reads')
+    ck.done('kraken_filter', outputs)
     return retained
 
 
@@ -696,7 +728,7 @@ def main(args):
         if config.get(key):
             p = Path(os.path.expandvars(config[key])).expanduser()
             config[key] = str((config_path.parent / p).resolve())
-    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'references', 'host', 'host_cache_dir'):
+    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'references', 'host', 'host_cache_dir', 'kraken2_db'):
         if getattr(args, key, None): setattr(args, key, str(Path(getattr(args, key)).resolve()))
     validate(args, config)
     out = Path(args.out).resolve()
@@ -739,6 +771,7 @@ def run_pipeline(args, config, out):
         stage_phyloflash(runner, args, config, out, ck)
         reads = stage_qc(runner, args, out, ck)
         reads = stage_host_filter(runner, args, out, reads, ck)
+        reads = stage_kraken_filter(runner, args, out, reads, ck)
         assembly = stage_assembly(runner, args, out, reads, ck)
         seqs = load_sequences(assembly)
         ids = list(seqs); lengths = {c: len(s) for c, s in seqs.items()}
@@ -1353,6 +1386,10 @@ def parse_args(argv=None):
     host.add_argument('--no-host', dest='host', action='store_const', const=None, help='Disable a saved host reference on resume')
     p.add_argument('--host-cache-dir', help='Shared host-index cache directory (default XDG_CACHE_HOME or ~/.cache, under metahopper/host-index)')
     p.add_argument('--host-keep-orphans', action='store_true', help='Keep an unmapped mate as a single read when its partner aligns to the host; default removes the entire host-positive pair')
+    kraken = p.add_mutually_exclusive_group()
+    kraken.add_argument('--kraken2-db', metavar='DIRECTORY', help='Optional mixed Kraken2 database for eukaryotic-read depletion after QC and before MEGAHIT; retain unclassified reads')
+    kraken.add_argument('--no-kraken2', dest='kraken2_db', action='store_const', const=None, help='Disable saved Kraken2 filtering on V1 resume')
+    p.add_argument('--kraken2-confidence', type=float, default=.1, help='Kraken2 confidence for optional eukaryotic filtering (0..1); default 0.1')
     p.add_argument('--resume', metavar='RUN_DIR', help='Continue a run; finished stages are reused')
     p.add_argument('--force-overwrite', action='store_true',
                    help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')

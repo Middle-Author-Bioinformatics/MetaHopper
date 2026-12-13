@@ -50,6 +50,8 @@ def source_context(source):
     for key, path in paths.items():
         if not b.within(path, source).is_file(): raise ValueError('Missing source ' + key + ': ' + str(path))
     libraries = b.read_libraries([source])
+    if libraries[0].get('kraken_metadata'):
+        paths['kraken_metadata'] = Path(libraries[0]['kraken_metadata']['path'])
     if libraries[0].get('legacy_qc_metadata'):
         paths['legacy_qc_metadata'] = Path(libraries[0]['legacy_qc_metadata']['path'])
     if any(row['size'] == 0 for lib in libraries for row in lib['files']): raise ValueError('An imported retained-read file is empty')

@@ -16,19 +16,25 @@ class Element {
  getContext(){return new Proxy({arc:(...args)=>arcs.push(args)}, {get:(o,k)=>o[k]||(()=>{})});}
  getBoundingClientRect(){return {left:0,top:0};}
  setPointerCapture(){}
+ setAttribute(key,value){this[key]=value;}
  click(){this.onclick?.();}
 }
-for(const id of ['binsTab','plotTab','binsPanel','plotPanel','summary','rows','search','start','canvas','tooltip','legend','selected','curatedSummary','assign','unassign','undo','clear','zoomIn','zoomOut','fit','wheel','logX','logY','label','load','export','status','data','backendStatus'])elements.set(id,new Element());
-for(const id of ['set','color','x','y','size','power','drag'])elements.set(id,new Element('select'));
-elements.get('power').value='1';elements.get('drag').value='lasso';elements.get('plotPanel').hidden=true;elements.get('data').textContent=JSON.stringify(data);
+const htmlSource=fs.readFileSync(require('node:path').join(__dirname,'../helper_script/_internal/metahopper_v2_report.py'),'utf8');
+for(const match of htmlSource.matchAll(/id="([^"]+)"/g))elements.set(match[1],new Element());
+for(const match of htmlSource.matchAll(/<select id="([^"]+)"/g))elements.set(match[1],new Element('select'));
+elements.get('power').value='1';elements.get('plotPanel').hidden=true;elements.get('data').textContent=JSON.stringify(data);
 const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})};
 vm.runInNewContext(code,{document,module:{exports:{}},window:{addEventListener(){}},console,Blob,TextEncoder,TextDecoder,DataView,Uint8Array,Map,Set,
   devicePixelRatio:1,innerWidth:1200,innerHeight:900,confirm:()=>true,setTimeout:fn=>fn(),URL:{createObjectURL:blob=>{lastBlob=blob;return 'blob:x';},revokeObjectURL(){}},globalThis:{}});
 const el=id=>elements.get(id),click=id=>el(id).onclick();
 (async()=>{
  assert.equal(el('backendStatus').hidden,false);assert(el('backendStatus').textContent.includes('COMEbin skipped: insufficient marker seeds'));
- assert.equal(el('rows').children.length,2);el('rows').children[0].children[0].children[0].onclick();assert.equal(el('selected').textContent,'1 selected');click('clear');click('start');assert(el('curatedSummary').textContent.includes('2 curated bins'));
+ assert.equal(el('rows').children.length,2);el('rows').children[0].children[0].children[0].onclick();assert.equal(el('selected').textContent,'1 selected');click('clear');click('start');assert(el('curatedSummary').textContent.includes('2 bins'));click('fit');
  click('plotTab');assert.equal(el('plotPanel').hidden,false);assert(arcs.length>=2);
+ assert(V2.nameMatches('k141_123','Unclassified Bacteria','','UNCLASSIFIED')===false);
+ assert(V2.nameMatches('alpha','Beta','gamma, beta','')===true);
+ assert.equal(V2.scale(-4,'sq'),-16);assert.equal(V2.scale(-8,'cbrt'),-2);
+ const beforeZoom=JSON.stringify(arcs.slice(-2));click('zoomMode');el('canvas').wheel({deltaY:-50,clientX:400,clientY:250,preventDefault(){}});assert.notEqual(JSON.stringify(arcs.slice(-2)),beforeZoom);assert.equal(el('zoomMode')['aria-pressed'],'true');click('zoomMode');click('fit');
  const [x,y]=arcs[arcs.length-2];el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});assert.equal(el('selected').textContent,'1 selected');
  el('label').value='Merged';click('assign');click('export');let saved=V2.parseText(await lastBlob.text());assert.equal(saved.assignments.contig_a,'Merged');assert.equal(saved.assignments.contig_b,'Beta');
  click('clear');assert.equal(el('selected').textContent,'0 selected');click('undo');click('export');saved=V2.parseText(await lastBlob.text());assert.equal(saved.assignments.contig_a,'Alpha');
@@ -36,6 +42,13 @@ const el=id=>elements.get(id),click=id=>el(id).onclick();
  const text=await lastBlob.text(),manifest=V2.parseText(text);
  assert(text.startsWith('# metahopper-v2-curation\t1\n'));assert(text.includes('contig\tbin\n'));
  assert.deepEqual({...manifest.assignments},{contig_a:'Alpha',contig_b:'Beta'});
+ el('exclude').value='beta';el('exclude').oninput();assert(el('shown').textContent.startsWith('1 of 2'));
+ click('export');assert.equal(V2.parseText(await lastBlob.text()).assignments.contig_b,'Beta','filtering must preserve curated assignments');
+ el('q').value='beta';el('q').oninput();assert(el('shown').textContent.startsWith('0 of 2'));
+ click('resetFilters');assert(el('shown').textContent.startsWith('2 of 2'));
+ click('binsTab');el('rows').children[1].children[0].children[0].onclick();assert.equal(el('plotPanel').hidden,false);assert.equal(el('selected').textContent,'1 selected');assert(el('plotTitle').textContent.startsWith('Beta'));
+ click('backToBins');el('rows').children[0].children[8].children[0].onclick();assert.equal(el('binDetails').hidden,false);assert.equal(el('binContigs').children[0].children[0].textContent,'contig_a');
+ click('plotTab');click('clear');click('fit');
  assert.equal(manifest.baseline,'taxonomy_genus');assert.equal(lastBlob.type,'text/tab-separated-values;charset=utf-8');
  assert(!text.includes('ACGTACGT'));assert(!text.includes('GGCC'));
  assert.deepEqual(V2.parseText(text.replace(/\n/g,'\r\n')).assignments,manifest.assignments);

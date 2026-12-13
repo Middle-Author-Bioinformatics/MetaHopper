@@ -15,7 +15,7 @@ from helper_script._internal import metahopper_v2_quality as quality
 from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import
 from helper_script._internal.metahopper_v2_comebin import recover_no_seeds, read_skip
 
-VERSION = '2.0.0-dev5'
+VERSION = '2.0.0-dev6'
 RANKS = ('phylum', 'class', 'order', 'family', 'genus', 'species')
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 
@@ -128,12 +128,18 @@ def parser():
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2'); p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
     p.add_argument('--from-run', type=Path, help='Import completed V1 preliminary results read-only; requires a separate empty -o directory')
     p.add_argument('--resume', metavar='V2_RUN'); p.add_argument('-t', '--threads', type=int); p.add_argument('--memory', type=int)
+    p.add_argument('--refresh-report', metavar='V2_RUN', help='Refresh an existing completed candidate HTML from saved results; no analysis tools run')
     p.add_argument('--binning', nargs='+', choices=['none', *b.METHODS], help='Default: metabat2 comebin taxvamb; none enables taxonomy-only curation')
     p.add_argument('--binning-device', choices=['cpu', 'cuda']); p.add_argument('--seed', type=int)
     return p
 
 
 def run(args, extra):
+    if args.refresh_report:
+        if extra or any((args.resume, args.out, args.read1, args.read2, args.from_run, args.binning)):
+            raise ValueError('--refresh-report accepts only the completed V2 run directory')
+        from helper_script._internal.metahopper_v2_report import refresh_report
+        return refresh_report(args.refresh_report)
     if args.resume:
         root = Path(args.resume).expanduser().resolve()
         saved = json.loads((root / 'v2_run.json').read_text())
