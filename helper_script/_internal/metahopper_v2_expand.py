@@ -15,6 +15,7 @@ from helper_script._internal import taxbin as tb
 from helper_script._internal.metahopper_state import digest, output_lock
 from helper_script._internal.metahopper_v2 import load_config, valid_record, archive_directory
 from helper_script._internal import metahopper_v2_quality as quality
+from helper_script._internal.metahopper_v2_import import read_source, preliminary_reference, source_lock, verify_import
 
 MODES = ('conservative', 'normal', 'bold')
 
@@ -163,10 +164,9 @@ def expand_versions(root, out, selected, config, args, context):
     provenance = b.read_table(initial / 'final/assembly/contig_provenance.tsv', ['final_contig', 'source_record', 'source_type'])
     source_of = {r['final_contig']: r['source_record'] for r in provenance if r['source_type'] == 'original'}
     owners = {source_of[c]: row['id'] for row in selected for c in row['members']}
-    args_initial = json.loads((initial / 'run.json').read_text())['arguments']
-    reference = initial / ('assembly/preliminary_contigs.fasta' if args_initial.get('assembly') else 'megahit/final.contigs.fa')
+    reference = preliminary_reference(read_source(root))
     runner = legacy.Runner(config, out, args.memory)
-    reads = b.read_libraries([initial])[0]['reads']
+    reads = b.read_libraries([read_source(root)])[0]['reads']
     try:
         legacy.note('V2: competitive read recruitment against the full preliminary assembly')
         stream_mapping(runner, reference, reads, args.threads, 'curated_recruitment', strict=True, contig_bins=owners, pools=pool)
@@ -256,7 +256,7 @@ def final_outputs(root, out, selected, versions, metrics, calls, config, args):
     b.atomic_json(out / 'chosen_bins.json', chosen)
     # Recompute coverage, coding density and composition on the exact chosen sequences.
     seqs=dict(all_records); runner=legacy.Runner(config,out,args.memory)
-    reads=b.read_libraries([root / 'initial'])[0]['reads']
+    reads=b.read_libraries([read_source(root)])[0]['reads']
     cov,_=stream_mapping(runner, assemblydir / 'consolidated_contigs.fasta', reads, args.threads, 'chosen_coverage', strict=True)
     pdir=out / 'work/final_prodigal';pdir.mkdir(parents=True,exist_ok=True)
     runner.run('prodigal',['-i',assemblydir / 'consolidated_contigs.fasta','-a',pdir / 'proteins.faa','-o',pdir / 'genes.gff','-f','gff','-p','meta','-q'],'chosen_prodigal')
@@ -286,14 +286,15 @@ def run(args):
     selected=import_selection(args.bins.expanduser().resolve(),registry,calls)
     config=load_config(args.config or manifest['config']);tools,identities=quality.preflight(config);config=dict(config,tools=tools)
     identities['unicycler']=b.probe(tools,'unicycler',['--version']);identities['minimap2']=b.probe(tools,'minimap2',['--version'])
-    libraries=b.read_libraries([root / 'initial'])
+    libraries=b.read_libraries([read_source(root)])
     context=dict(candidate_signature=registry['signature'],selection=[{k:v for k,v in r.items() if k!='records'} for r in selected],
                  reads=[r['files'] for r in libraries],tools=identities,
                  tool_prefixes={key:tools.get(key,[key]) for key in ('bwa','unicycler','minimap2','prodigal')},modes=args.modes,
                  min_contig=args.min_contig_len,target_coverage=args.target_coverage,timeout=args.timeout_h)
     signature=digest(context)
     out.mkdir(parents=True,exist_ok=True)
-    with output_lock(out):
+    with output_lock(out), source_lock(read_source(root)):
+        verify_import(root)
         statusfile=out / 'expansion_run.json'
         if statusfile.exists():
             old=json.loads(statusfile.read_text())

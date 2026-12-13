@@ -95,6 +95,87 @@ class V2Tests(unittest.TestCase):
             v2.cli(argv)
         return json.loads((self.output/'candidate_bins.json').read_text())
 
+    def legacy_source(self):
+        # Source final/ contains a replacement; import must use the original preliminary data.
+        (self.fixture/'classification').mkdir();(self.fixture/'binarena').mkdir();(self.fixture/'bins/genus').mkdir(parents=True)
+        original={'native_'+cid:seq for cid,seq in self.records.items()}
+        legacy.write_fasta(self.fixture/'megahit/final.contigs.fa',list(original.items())+[('host','TGCA'*800)])
+        rows=[dict(row,contig='native_'+row['contig']) for row in self.calls]
+        rows.append(dict(rows[0],contig='host',length_bp=3200,domain='Eukaryota',kingdom='Metazoa',genus='Host'))
+        b.table(self.fixture/'classification/contig_classification.tsv',rows,list(rows[0]))
+        b.table(self.fixture/'bins/genus/bin_membership.tsv',[dict(contig=c,bin='Alpha') for c in original],['contig','bin'])
+        b.table(self.fixture/'binarena/binarena_input.tsv',[dict(ID=c,length=len(seq),GC=50,coverage=10,coding_density=.8,pca_4_1=i,taxon_genus='Alpha') for i,(c,seq) in enumerate([*original.items(),('host','TGCA'*800)])],['ID','length','GC','coverage','coding_density','pca_4_1','taxon_genus'])
+        legacy.write_fasta(self.catalogue,[('MH_reassembled_Alpha_0000001','ACGT'*15000)])
+        (self.fixture/'pipeline.lock').write_text('old completed run lock\n')
+        return original
+
+    def imported_v2(self,methods=None):
+        args=['--from-run',str(self.fixture),'-o',str(self.output),'-c',str(self.config),'-t','2']
+        if methods is not None:args+=['--binning',*methods]
+        with patch.object(legacy,'main',side_effect=AssertionError('Import must not rerun the V1 pipeline')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
+            v2.cli(args)
+        return json.loads((self.output/'candidate_bins.json').read_text())
+
+    def test_import_reuses_original_catalogue_all_backends_and_source_is_unchanged(self):
+        original=self.legacy_source()
+        before={p.relative_to(self.fixture).as_posix():(b.sha(p),p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
+        registry=self.imported_v2()
+        self.assertEqual(dict(b.fasta(registry['catalogue'])),original)
+        self.assertNotIn('host',{c for row in registry['bins'] for c in row['members']})
+        self.assertNotIn('MH_reassembled_Alpha_0000001',{c for row in registry['bins'] for c in row['members']})
+        self.assertEqual(len(registry['sets']),11)
+        self.assertFalse((self.output/'initial/qc').exists())
+        features=b.read_table(self.output/'initial/final/binarena/binarena_input.tsv',['ID','pca_4_1'])
+        self.assertEqual([r['pca_4_1'] for r in features],['0','1'])
+        self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['source_run'],str(self.fixture))
+        from helper_script._internal.metahopper_v2_import import verify_import
+        marker=self.output/'initial/import_manifest.json';saved_marker=marker.read_text();marker.unlink()
+        with self.assertRaisesRegex(ValueError,'Missing import manifest'):verify_import(self.output)
+        marker.write_text(saved_marker)
+        mapping=(self.output/'binning/mapping.json').read_bytes()
+        with patch.object(legacy,'main',side_effect=AssertionError('No legacy pipeline on imported resume')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
+            v2.cli(['--resume',str(self.output)])
+        self.assertEqual((self.output/'binning/mapping.json').read_bytes(),mapping)
+        after={p.relative_to(self.fixture).as_posix():(b.sha(p),p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
+        self.assertEqual(before,after)
+
+    def test_import_rejects_changed_source_missing_reads_and_active_source_writer(self):
+        import fcntl
+        self.legacy_source()
+        with (self.fixture/'pipeline.lock').open('r') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            with self.assertRaisesRegex(SystemExit,'Source pipeline is running'):self.imported_v2(['none'])
+        registry=self.imported_v2(['none'])
+        before=b.sha(registry['catalogue'])
+        path=self.fixture/'classification/contig_classification.tsv';path.write_text(path.read_text().replace('Alpha sp.','Changed sp.'))
+        with patch.object(quality,'preflight',return_value=(self.tools,self.identities)),self.assertRaisesRegex(SystemExit,'source/settings changed'):
+            v2.cli(['--resume',str(self.output)])
+        self.assertEqual(b.sha(registry['catalogue']),before)
+        other=self.root/'OtherV2';self.output=other
+        (self.fixture/'qc/read_manifest.json').unlink()
+        with self.assertRaisesRegex(SystemExit,'read_manifest'):self.imported_v2(['none'])
+
+    def test_imported_curated_selection_expands_from_original_full_reference_and_reads(self):
+        original=self.legacy_source();registry=self.imported_v2(['none'])
+        data=dict(schema='metahopper-v2-selection-1',catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],baseline='taxonomy_genus',assignments={c:'Alpha' for c in original})
+        selected=self.root/'imported_selection.json';selected.write_text(json.dumps(data));out=self.root/'expanded_import'
+        config=json.loads(self.config.read_text());config['tools']['minimap2']=[sys.executable,str(self.qtool),'minimap2'];b.atomic_json(self.config,config)
+        def mapping(runner,reference,reads,threads,label,strict=False,contig_bins=None,pools=None,**kwargs):
+            self.assertTrue(all(Path(p).is_relative_to(self.fixture) for p in reads))
+            if pools:
+                self.assertEqual(reference,self.fixture/'megahit/final.contigs.fa')
+                self.assertEqual(set(contig_bins),set(original));self.assertIn('host',dict(b.fasta(reference)))
+                for bid in set(contig_bins.values()):
+                    for suffix in ('R1','R2'):
+                        with gzip.open(pools.directory/(bid+'.'+suffix+'.fq.gz'),'wt') as handle:handle.write('@r\nACGT\n+\nIIII\n')
+                        pools.suffix_counts[bid][suffix]=1
+                    pools.counts[bid]=2;pools.bases[bid]=8
+            return {cid:10 for cid,_ in b.fasta(reference)},{}
+        with patch.object(quality,'preflight',return_value=(config['tools'],self.identities)),patch.object(expansion,'stream_mapping',side_effect=mapping):
+            expansion.cli(['-i',str(self.output),'--bins',str(selected),'-o',str(out),'-c',str(self.config),'--modes','normal','--skip-annotation'])
+        self.assertEqual(json.loads((out/'chosen_bins.json').read_text())[0]['mode'],'normal')
+        self.assertTrue((out/'metahopper_final_bins.zip').exists())
+
     def test_default_all_backends_profiles_quality_and_standalone_report(self):
         before=b.sha(Path(legacy.__file__))
         registry=self.prepare_v2()
