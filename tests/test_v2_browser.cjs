@@ -11,12 +11,13 @@ const data={catalogue_sha256:'catalogue',candidate_signature:'signature',backend
  {id:'set_c',set:'metabat2_standard',label:'Binner Alpha',members:['contig_a'],quality:{}},
  {id:'set_d',set:'metabat2_standard',label:'Binner Beta',members:['contig_b'],quality:{}}]};
 
-function boot(){
- const elements=new Map(),arcs=[],paths=[];let lastBlob,currentPath=[];
+function boot(input=data){
+ const elements=new Map(),arcs=[],paths=[],texts=[];let lastBlob,currentPath=[];
  const context=new Proxy({
    arc:(...args)=>arcs.push(args),beginPath:()=>{currentPath=[];},
    moveTo:(...args)=>currentPath.push(['M',...args]),lineTo:(...args)=>currentPath.push(['L',...args]),
-   closePath:()=>currentPath.push(['Z']),stroke:()=>paths.push([...currentPath])
+   closePath:()=>currentPath.push(['Z']),stroke:()=>paths.push([...currentPath]),
+   measureText:text=>({width:text.length*7}),fillText:(...args)=>texts.push(args)
  },{get:(o,k)=>o[k]||(()=>{})});
  class Element {
   constructor(tag='div'){this.tag=tag;this.style={};this.children=[];this.value='';this.hidden=false;this.disabled=false;this.clientWidth=800;this.classList={add(){},remove(){}};}
@@ -31,12 +32,12 @@ function boot(){
  }
  for(const match of htmlSource.matchAll(/id="([^"]+)"/g))elements.set(match[1],new Element());
  for(const match of htmlSource.matchAll(/<select id="([^"]+)"/g))elements.set(match[1],new Element('select'));
- elements.get('power').value='1';elements.get('plotPanel').hidden=true;elements.get('data').textContent=JSON.stringify(data);
+ elements.get('power').value='1';elements.get('plotPanel').hidden=true;elements.get('data').textContent=JSON.stringify(input);
  const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})};
  vm.runInNewContext(code,{document,module:{exports:{}},window:{addEventListener(){}},console,Blob,TextEncoder,TextDecoder,DataView,Uint8Array,Map,Set,
    devicePixelRatio:1,innerWidth:1200,innerHeight:900,confirm:()=>true,setTimeout:fn=>fn(),URL:{createObjectURL:blob=>{lastBlob=blob;return 'blob:x';},revokeObjectURL(){}},globalThis:{}});
  const el=id=>elements.get(id),click=id=>el(id).click();
- return {el,click,arcs,paths,blob:()=>lastBlob};
+ return {el,click,arcs,paths,texts,blob:()=>lastBlob};
 }
 
 async function exported(app){
@@ -74,6 +75,12 @@ function selectFirst(app){const[x,y]=app.arcs.at(-2);app.el('canvas').onpointerd
  assert.equal(V2.nameMatches('k141_123','Unclassified Bacteria','','UNCLASSIFIED'),false);
  assert.equal(V2.nameMatches('alpha','Beta','gamma, beta',''),true);
  assert.equal(V2.scale(-4,'sq'),-16);assert.equal(V2.scale(-8,'cbrt'),-2);
+ for(const mode of ['lin','cbrt','sqrt','sq','cube','log'])for(const raw of [-2214.9131,-8,0,.0002,1,8,2214.9131]){
+   const scaled=V2.scale(raw,mode);
+   if(mode==='log'&&raw<=0){assert(Number.isNaN(scaled));continue;}
+   assert(Math.abs(V2.inverseScale(scaled,mode)-raw)<Math.max(1,Math.abs(raw))*1e-10,mode+' must round trip raw units');
+ }
+ assert.equal(V2.formatTick(0),'0');assert.equal(V2.formatTick(1e10),'1e10');assert.equal(V2.formatTick(1e-8),'1e-8');
  const beforeZoom=JSON.stringify(arcs.slice(-2));click('zoomMode');canvas.wheel({deltaY:-50,clientX:400,clientY:250,preventDefault(){}});assert.notEqual(JSON.stringify(arcs.slice(-2)),beforeZoom);assert.equal(el('zoomMode')['aria-pressed'],'true');click('zoomMode');click('fit');
  el('exclude').value='beta';el('exclude').oninput();assert(el('shown').textContent.startsWith('1 of 2'));
  assert.equal((await exported(app)).assignments.contig_b,'Beta');
@@ -97,6 +104,31 @@ function selectFirst(app){const[x,y]=app.arcs.at(-2);app.el('canvas').onpointerd
  assert.equal(saved.baseline,'metabat2_standard');assert.deepEqual(saved.assignments,{contig_a:'Binner Alpha',contig_b:'Binner Beta'});
  unchanged.el('set').value='taxonomy_genus';unchanged.click('start');assert.deepEqual((await exported(unchanged)).assignments,{contig_a:'Alpha',contig_b:'Beta'});
 
+ // The reported billion-scale coverage was ~2,215 cubed. Tick labels must stay
+ // in original depth units for every transform, while signed PCA keeps negatives.
+ const coverageData={...data,points:data.points.map((p,i)=>({...p,coverage:i?2214.9131:1.4973,kmer_4_pca1:i?8:-8}))};
+ const sourceValues=JSON.stringify(coverageData.points),scales=boot(coverageData);scales.click('plotTab');
+ for(const id of ['xs','ys']){
+   const choices=scales.el(id).children.flatMap(node=>node.tag==='optgroup'?node.children:[node]);
+   assert.deepEqual(choices.map(node=>node.value),['log','cbrt','sqrt','lin','sq','cube']);
+   assert.deepEqual(scales.el(id).children.filter(node=>node.tag==='optgroup').map(node=>node.label),['Compress large values','Expand large values']);
+   assert.equal(scales.el(id).value,'lin');
+ }
+ for(const mode of ['lin','cbrt','sqrt','sq','cube','log']){
+   scales.el('ys').value=mode;scales.texts.length=0;scales.el('ys').onchange();
+   const titles=scales.texts.slice(0,2).map(item=>item[0]);
+   assert(titles[1].startsWith('Coverage (×)'));if(mode!=='lin')assert(titles[1].includes('scale'));
+   const ticks=scales.texts.slice(2).filter((_,i)=>i%2===1).map(item=>Number(item[0].replace(/,/g,'')));
+   assert.equal(ticks.length,5);assert(ticks.every(value=>Number.isFinite(value)&&value>=0&&value<5000),mode+' must display raw coverage, without negative padding');
+ }
+ scales.el('x').value='kmer_4_pca1';
+ for(const mode of ['lin','cbrt','sqrt','sq','cube']){
+   scales.el('xs').value=mode;scales.texts.length=0;scales.el('xs').onchange();
+   const ticks=scales.texts.slice(2).filter((_,i)=>i%2===0).map(item=>Number(item[0].replace(/,/g,'')));
+   assert(ticks[0]<0&&ticks.at(-1)>0,mode+' must keep signed PCA coordinates');
+ }
+ assert.equal(JSON.stringify(coverageData.points),sourceValues,'display scaling must not change coverage or other saved values');
+
  assert(!saved.text.includes('ACGTACGT'));assert(!saved.text.includes('GGCC'));
  assert.throws(()=>V2.exportText(data,{},'taxonomy_genus'),/No curated bins/);
  const manifest=V2.selection(data,{contig_a:'Alpha'},'taxonomy_genus');
@@ -104,5 +136,5 @@ function selectFirst(app){const[x,y]=app.arcs.at(-2);app.el('canvas').onpointerd
  assert.throws(()=>V2.validateSelection({...manifest,assignments:{unknown:'a'}},data),/Invalid/);
  assert.throws(()=>V2.validateSelection({...manifest,assignments:{contig_a:'bad\tlabel'}},data),/Invalid/);
  assert.equal(V2.inPolygon(1,1,[[0,0],[3,0],[3,3],[0,3]]),true);assert.equal(V2.inPolygon(4,4,[[0,0],[3,0],[3,3],[0,3]]),false);
- console.log('V2 browser: direct assign/remove, complete baseline and undo, closed lasso preview, no upload, TSV export, zoom and bin focus passed');
+ console.log('V2 browser: raw-unit axis ticks, grouped scales, signed PCA, direct assignment/undo, lasso, TSV export and zoom passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

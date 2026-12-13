@@ -1,3 +1,14 @@
+## V2 axis units and scale choices (2.0.0-dev8)
+
+- Fix nonlinear axis ticks: transform dot positions while showing tick values
+  in original units. Coverage stays in × at every scale; axis titles identify
+  nonlinear spacing. Keep saved coverage and hover values unchanged.
+- Fit nonnegative measurements above zero, preserve signed ordination axes,
+  format extreme ticks compactly and reserve label space. Use the same plot
+  geometry for dots, zoom and pan.
+- Group scale controls from compression through linear to expansion, with
+  formulas and a short explanation. Apply the same grouping to point sizes.
+
 ## V2 direct assignment and lasso preview (2.0.0-dev7)
 
 - Enable assigning/removing selected contigs without a separate start-curation

@@ -46,13 +46,26 @@ const V2 = (() => {
     const wanted=terms(include),blocked=terms(exclude);
     return (!wanted.length||wanted.some(term=>text.includes(term)))&&!blocked.some(term=>text.includes(term));
   }
+  const powers={lin:1,cbrt:1/3,sqrt:.5,sq:2,cube:3};
   function scale(value,mode){
     if(!Number.isFinite(value))return NaN;
     if(mode==='log')return value>0?Math.log10(value):NaN;
-    const power={lin:1,cbrt:1/3,sqrt:.5,sq:2,cube:3}[mode]||1;
+    const power=powers[mode]||1;
     return Math.sign(value)*Math.pow(Math.abs(value),power);
   }
-  return {validateSelection,selection,groups,inPolygon,exportText,nameMatches,scale};
+  function inverseScale(value,mode){
+    if(!Number.isFinite(value))return NaN;
+    if(mode==='log')return Math.pow(10,value);
+    return Math.sign(value)*Math.pow(Math.abs(value),1/(powers[mode]||1));
+  }
+  function formatTick(value){
+    if(!Number.isFinite(value))return '—';
+    if(value===0)return '0';
+    const absolute=Math.abs(value);
+    return absolute>=10000||absolute<.001?value.toExponential(2).replace(/\.?0+e/,'e').replace('e+','e'):
+      value.toLocaleString(undefined,{maximumSignificantDigits:4});
+  }
+  return {validateSelection,selection,groups,inPolygon,exportText,nameMatches,scale,inverseScale,formatTick};
 })();
 if(typeof module!=='undefined')module.exports=V2;
 
@@ -71,12 +84,16 @@ if(typeof document!=='undefined')(() => {
   options($('set'),sets.map(s=>[s,friendly(s)]));options($('color'),[...sets.map(s=>[s,friendly(s)]),['curated','Curated bins']]);
   if(sets.includes('taxonomy_genus')){$('set').value='taxonomy_genus';$('color').value='taxonomy_genus';}
   const numeric=[...new Set(points.flatMap(p=>Object.keys(p).filter(k=>typeof p[k]==='number'&&Number.isFinite(p[k]))))].filter(k=>!['retained','gc_outlier','coverage_outlier','joint_outlier','n_cds'].includes(k)).concat(Object.keys(qualityFields));
-  const fieldLabel=k=>({length:'Length',GC:'GC %',coverage:'Coverage',coding_density:'Coding density',bin_completeness:'Bin completeness %',bin_contamination:'Bin contamination %',bin_N50:'Bin N50',bin_contigs:'Bin contig count'}[k]||k);
+  const fieldLabel=k=>({length:'Length',GC:'GC %',coverage:'Coverage (×)',coding_density:'Coding density',bin_completeness:'Bin completeness %',bin_contamination:'Bin contamination %',bin_N50:'Bin N50',bin_contigs:'Bin contig count'}[k]||k);
   for(const id of ['x','y'])options($(id),numeric.map(s=>[s,fieldLabel(s)]));
   $('x').value=numeric.find(s=>/pca.*1/i.test(s))||'GC';$('y').value=numeric.find(s=>/pca.*2/i.test(s))||'coverage';
-  for(const id of ['xs','ys']){options($(id),[['lin','Linear'],['cbrt','Cube root'],['sqrt','Square root'],['sq','Square'],['cube','Cube'],['log','Log10 (positive only)']]);$(id).value='lin';}
+  const scaleGroups=[['Compress large values',[['log','Log10 (positive only)'],['cbrt','Cube root (∛x)'],['sqrt','Square root (√x)']]],
+    ['', [['lin','Linear (x)']]],['Expand large values',[['sq','Square (x²)'],['cube','Cube (x³)']]]];
+  const scaleNames={cbrt:'cube root',sqrt:'square root',sq:'square',cube:'cube',log:'log10'};
+  for(const id of ['xs','ys']){$(id).replaceChildren(...scaleGroups.flatMap(([label,items])=>{const parent=document.createElement(label?'optgroup':'span');options(parent,items);if(label){parent.label=label;return[parent];}return[...parent.children];}));$(id).value='lin';}
   options($('size'),['length','coverage','GC','coding_density'].map(s=>[s,fieldLabel(s)]));
   const canvas=$('canvas'),ctx=canvas.getContext('2d'),tip=$('tooltip');let view={x0:0,x1:1,y0:0,y1:1};
+  let plot={left:68,right:780,top:20,bottom:495,width:712,height:475};
   const fmt=v=>Number.isFinite(v)?v.toLocaleString(undefined,{maximumFractionDigits:2}):'—';
   function status(text){$('status').textContent=text;}
   function download(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
@@ -85,6 +102,10 @@ if(typeof document!=='undefined')(() => {
   function visiblePoints(labels=colorMap()){const bin=binFilters.get($('binFilter').value),members=bin?new Set(bin.members):null,min=Number($('minLength').value)||0;return points.filter(p=>(!members||members.has(p.id))&&p.length>=min&&V2.nameMatches(p.id,labels.get(p.id),$('q').value,$('exclude').value));}
   function metric(p,key){return key in qualityFields?qualityBySet.get($('color').value)?.get(p.id)?.[qualityFields[key]]:p[key];}
   const val=(p,axis)=>V2.scale(metric(p,$(axis).value),$(axis+'s').value);
+  const nonnegative=new Set(['length','GC','coverage','covered_fraction','coding_density',...Object.keys(qualityFields)]);
+  const axisFloor=axis=>nonnegative.has($(axis).value)&&$(axis+'s').value!=='log'?0:-Infinity;
+  const axisLabel=axis=>fieldLabel($(axis).value)+($(axis+'s').value==='lin'?'':' · '+scaleNames[$(axis+'s').value]+' scale');
+  function constrainView(){for(const axis of ['x','y']){const minimum=axisFloor(axis),low=axis+'0',high=axis+'1';if(view[low]<minimum){view[high]+=minimum-view[low];view[low]=minimum;}}}
   function current(){return data.bins.filter(b=>b.set===$('set').value&&b.label.toLowerCase().includes($('search').value.toLowerCase())).sort((a,b)=>{let x=binValues.get(a.id)[sortKey],y=binValues.get(b.id)[sortKey];if(x==null)return y==null?0:1;if(y==null)return-1;return sortDirection*(typeof x==='string'?x.localeCompare(y):x-y);});}
   function cell(tr,value){const td=document.createElement('td');td.textContent=value;tr.append(td);return td;}
   function table(){
@@ -106,22 +127,25 @@ if(typeof document!=='undefined')(() => {
   function remember(){history.push({...assignments});if(history.length>30)history.shift();}
   function fit(selectionOnly=false){let xs=[],ys=[];for(const p of visiblePoints()){if(selectionOnly&&!selected.has(p.id))continue;const x=val(p,'x'),y=val(p,'y');if(Number.isFinite(x)&&Number.isFinite(y)){xs.push(x);ys.push(y);}}
     if(selectionOnly&&!xs.length){status('No selected contigs have values on these axes.');return;}
-    const bounds=values=>{let lo=Infinity,hi=-Infinity;for(const v of values){lo=Math.min(lo,v);hi=Math.max(hi,v);}if(!values.length)return[0,1];const pad=(hi-lo||Math.abs(lo)||1)*.1;return[lo-pad,hi+pad];};[view.x0,view.x1]=bounds(xs);[view.y0,view.y1]=bounds(ys);draw();}
+    const bounds=(values,axis)=>{let lo=Infinity,hi=-Infinity;for(const v of values){lo=Math.min(lo,v);hi=Math.max(hi,v);}if(!values.length)return[0,1];const pad=(hi-lo||Math.abs(lo)||1)*.1;return[Math.max(axisFloor(axis),lo-pad),hi+pad];};[view.x0,view.x1]=bounds(xs,'x');[view.y0,view.y1]=bounds(ys,'y');draw();}
   function colour(label){if(!label||label.toLowerCase()==='unclassified')return '#94a3b8';let hash=2166136261;for(const c of label.toLowerCase().replace(/_/g,' ')){hash^=c.charCodeAt(0);hash=Math.imul(hash,16777619);}return 'hsl('+((hash>>>0)%360)+' 55% 52%)';}
-  function draw(){if($('plotPanel').hidden)return;const w=Math.max(300,canvas.clientWidth),h=540,dpr=devicePixelRatio||1;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);hits=[];
-    const style=typeof getComputedStyle==='function'?getComputedStyle(document.documentElement):null;ctx.strokeStyle=style?.getPropertyValue('--line')||'#435965';ctx.fillStyle=style?.getPropertyValue('--mut')||'#63757f';ctx.font='12px system-ui';ctx.beginPath();ctx.moveTo(58,20);ctx.lineTo(58,h-45);ctx.lineTo(w-20,h-45);ctx.stroke();ctx.fillText(fieldLabel($('x').value),w/2,h-8);ctx.save();ctx.translate(15,h/2);ctx.rotate(-Math.PI/2);ctx.fillText(fieldLabel($('y').value),0,0);ctx.restore();for(let i=0;i<=4;i++){const x=58+(w-78)*i/4,y=h-45-(h-65)*i/4;ctx.fillText(fmt(view.x0+(view.x1-view.x0)*i/4),x-15,h-26);ctx.fillText(fmt(view.y0+(view.y1-view.y0)*i/4),20,y);}
+  function draw(){if($('plotPanel').hidden)return;constrainView();const w=Math.max(300,canvas.clientWidth),h=540,dpr=devicePixelRatio||1;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);hits=[];
+    const style=typeof getComputedStyle==='function'?getComputedStyle(document.documentElement):null;ctx.strokeStyle=style?.getPropertyValue('--line')||'#435965';ctx.fillStyle=style?.getPropertyValue('--mut')||'#63757f';ctx.font='12px system-ui';
+    const ticks=axis=>Array.from({length:5},(_,i)=>V2.formatTick(V2.inverseScale(view[axis+'0']+(view[axis+'1']-view[axis+'0'])*i/4,$(axis+'s').value))),xticks=ticks('x'),yticks=ticks('y');
+    const left=Math.max(68,Math.ceil(Math.max(...yticks.map(text=>ctx.measureText(text).width)))+36);plot={left,right:w-20,top:20,bottom:h-45,width:w-left-20,height:h-65};
+    ctx.beginPath();ctx.moveTo(plot.left,plot.top);ctx.lineTo(plot.left,plot.bottom);ctx.lineTo(plot.right,plot.bottom);ctx.stroke();ctx.textAlign='center';ctx.fillText(axisLabel('x'),plot.left+plot.width/2,h-8);ctx.save();ctx.translate(15,h/2);ctx.rotate(-Math.PI/2);ctx.fillText(axisLabel('y'),0,0);ctx.restore();ctx.textBaseline='middle';for(let i=0;i<=4;i++){const x=plot.left+plot.width*i/4,y=plot.bottom-plot.height*i/4;ctx.textAlign='center';ctx.fillText(xticks[i],x,h-26);ctx.textAlign='right';ctx.fillText(yticks[i],plot.left-9,y);}ctx.textAlign='start';ctx.textBaseline='alphabetic';
     const labels=colorMap();displayLabels=labels;const visible=visiblePoints(labels);let maxSize=1;for(const p of visible)maxSize=Math.max(maxSize,p[$('size').value]||0);
-    for(const p of visible){const x=58+(val(p,'x')-view.x0)/(view.x1-view.x0)*(w-78),y=h-45-(val(p,'y')-view.y0)/(view.y1-view.y0)*(h-65);if(!Number.isFinite(x)||!Number.isFinite(y)||x<58||x>w-20||y<20||y>h-45)continue;const power=Number($('power').value),radius=power===0?3:2+9*Math.pow(Math.max(0,p[$('size').value]||0)/maxSize,power);ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fillStyle=colour(labels.get(p.id));ctx.globalAlpha=selected.size&&!selected.has(p.id)?.35:.9;ctx.fill();ctx.globalAlpha=1;if(selected.has(p.id)){ctx.strokeStyle=style?.getPropertyValue('--ink')||'#16222b';ctx.lineWidth=2;ctx.stroke();}hits.push({p,x,y,radius});}
+    for(const p of visible){const x=plot.left+(val(p,'x')-view.x0)/(view.x1-view.x0)*plot.width,y=plot.bottom-(val(p,'y')-view.y0)/(view.y1-view.y0)*plot.height;if(!Number.isFinite(x)||!Number.isFinite(y)||x<plot.left||x>plot.right||y<plot.top||y>plot.bottom)continue;const power=Number($('power').value),radius=power===0?3:2+9*Math.pow(Math.max(0,p[$('size').value]||0)/maxSize,power);ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fillStyle=colour(labels.get(p.id));ctx.globalAlpha=selected.size&&!selected.has(p.id)?.35:.9;ctx.fill();ctx.globalAlpha=1;if(selected.has(p.id)){ctx.strokeStyle=style?.getPropertyValue('--ink')||'#16222b';ctx.lineWidth=2;ctx.stroke();}hits.push({p,x,y,radius});}
     if(gesture?.path?.length>1&&!zoomActive){ctx.beginPath();ctx.moveTo(...gesture.path[0]);for(const pt of gesture.path.slice(1))ctx.lineTo(...pt);ctx.closePath();ctx.strokeStyle=style?.getPropertyValue('--acc')||'#136b78';ctx.lineWidth=1;ctx.stroke();}
     const categories=[...new Set(visible.map(p=>labels.get(p.id)||'Unassigned'))].sort();$('legend').replaceChildren(...categories.map(label=>{const item=document.createElement('span'),swatch=document.createElement('i');swatch.className='swatch';swatch.style.background=colour(label==='Unassigned'?null:label);item.append(swatch,document.createTextNode(label));return item;}));$('shown').textContent=visible.length.toLocaleString()+' of '+points.length.toLocaleString()+' contigs pass the filters · '+hits.length.toLocaleString()+' on screen';summary();}
   function filterChanged(){const visible=new Set(visiblePoints().map(p=>p.id));selected=new Set([...selected].filter(cid=>visible.has(cid)));fit();}
   function zoom(factor,cx=.5,cy=.5){const dx=view.x1-view.x0,dy=view.y1-view.y0,x=view.x0+dx*cx,y=view.y0+dy*cy;view={x0:x-dx*factor*cx,x1:x+dx*factor*(1-cx),y0:y-dy*factor*cy,y1:y+dy*factor*(1-cy)};draw();}
   function nearest(x,y){let best=null,distance=Infinity;for(const hit of hits){const d=Math.hypot(hit.x-x,hit.y-y);if(d<=Math.max(7,hit.radius)&&d<distance){best=hit;distance=d;}}return best;}
   const position=e=>{const r=canvas.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];};
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);gesture={path:[position(e)],view:{...view},shift:e.shiftKey};tip.hidden=true;};
-  canvas.onpointermove=e=>{const[x,y]=position(e);if(gesture){gesture.path.push([x,y]);if(zoomActive){const[sx,sy]=gesture.path[0],dx=(x-sx)/(canvas.clientWidth-78)*(gesture.view.x1-gesture.view.x0),dy=(y-sy)/475*(gesture.view.y1-gesture.view.y0);view={x0:gesture.view.x0-dx,x1:gesture.view.x1-dx,y0:gesture.view.y0+dy,y1:gesture.view.y1+dy};}draw();return;}const hit=nearest(x,y);tip.hidden=!hit;if(hit){tip.textContent=[hit.p.id,...['length','GC','coverage','coding_density'].map(k=>fieldLabel(k)+': '+fmt(hit.p[k])),...Object.entries(hit.p).filter(([k])=>k.startsWith('taxon_')).map(([k,v])=>k+': '+v),'Bin: '+(displayLabels.get(hit.p.id)||'Unassigned'),...Object.keys(qualityFields).map(k=>fieldLabel(k)+': '+fmt(metric(hit.p,k))),'Curated bin: '+(assignments[hit.p.id]||'Unassigned')].join('\n');tip.style.left=Math.max(0,Math.min(e.clientX+15,innerWidth-470))+'px';tip.style.top=Math.max(0,Math.min(e.clientY+10,innerHeight-250))+'px';}};
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);gesture={path:[position(e)],view:{...view},plot:{...plot},shift:e.shiftKey};tip.hidden=true;};
+  canvas.onpointermove=e=>{const[x,y]=position(e);if(gesture){gesture.path.push([x,y]);if(zoomActive){const[sx,sy]=gesture.path[0],dx=(x-sx)/gesture.plot.width*(gesture.view.x1-gesture.view.x0),dy=(y-sy)/gesture.plot.height*(gesture.view.y1-gesture.view.y0);view={x0:gesture.view.x0-dx,x1:gesture.view.x1-dx,y0:gesture.view.y0+dy,y1:gesture.view.y1+dy};}draw();return;}const hit=nearest(x,y);tip.hidden=!hit;if(hit){tip.textContent=[hit.p.id,...['length','GC','coverage','coding_density'].map(k=>fieldLabel(k)+': '+fmt(hit.p[k])),...Object.entries(hit.p).filter(([k])=>k.startsWith('taxon_')).map(([k,v])=>k+': '+v),'Bin: '+(displayLabels.get(hit.p.id)||'Unassigned'),...Object.keys(qualityFields).map(k=>fieldLabel(k)+': '+fmt(metric(hit.p,k))),'Curated bin: '+(assignments[hit.p.id]||'Unassigned')].join('\n');tip.style.left=Math.max(0,Math.min(e.clientX+15,innerWidth-470))+'px';tip.style.top=Math.max(0,Math.min(e.clientY+10,innerHeight-250))+'px';}};
   canvas.onpointerup=e=>{if(!gesture)return;const g=gesture;gesture=null;const[x,y]=position(e),[sx,sy]=g.path[0];g.path.push([x,y]);if(!zoomActive&&Math.hypot(x-sx,y-sy)<4){const hit=nearest(x,y);if(hit){if(selected.has(hit.p.id))selected.delete(hit.p.id);else selected.add(hit.p.id);}}else if(!zoomActive){if(!g.shift)selected.clear();for(const hit of hits)if(V2.inPolygon(hit.x,hit.y,g.path))selected.add(hit.p.id);}draw();};canvas.onpointercancel=()=>{gesture=null;draw();};canvas.onpointerleave=()=>{tip.hidden=true;};
-  canvas.addEventListener('wheel',e=>{if(!zoomActive)return;e.preventDefault();const[x,y]=position(e);zoom(Math.exp(Math.max(-300,Math.min(300,e.deltaY))*.002),Math.max(0,Math.min(1,(x-58)/(canvas.clientWidth-78))),Math.max(0,Math.min(1,(495-y)/475)));},{passive:false});
+  canvas.addEventListener('wheel',e=>{if(!zoomActive)return;e.preventDefault();const[x,y]=position(e);zoom(Math.exp(Math.max(-300,Math.min(300,e.deltaY))*.002),Math.max(0,Math.min(1,(x-plot.left)/plot.width)),Math.max(0,Math.min(1,(plot.bottom-y)/plot.height)));},{passive:false});
   $('zoomMode').onclick=()=>{zoomActive=!zoomActive;gesture=null;$('zoomMode').setAttribute('aria-pressed',String(zoomActive));canvas.style.cursor=zoomActive?'grab':'crosshair';$('modeHint').textContent=zoomActive?'Zoom mode: scroll to zoom at the cursor; drag to pan.':'Selection mode: drag to lasso; Shift adds to the selection.';};
   $('binsTab').onclick=()=>{$('binsPanel').hidden=false;$('plotPanel').hidden=true;$('binsTab').classList.add('active');$('plotTab').classList.remove('active');};$('plotTab').onclick=showPlot;$('backToBins').onclick=$('binsTab').onclick;
   $('start').onclick=()=>{if(started&&!confirm('Replace the current curated assignments? Export first if you want to keep a copy.'))return;copySet($('set').value);$('color').value='curated';updateBinFilters();showPlot();draw();status('Copied '+friendly(baseline)+'. Select contigs to assign them to a new or existing bin.');};
