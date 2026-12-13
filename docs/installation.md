@@ -6,10 +6,13 @@ For an existing installation, see [Update an existing server](#update-an-existin
 
 ## Installation at a glance
 
-MetaHopper uses one main environment and five separate tool environments to
-avoid dependency conflicts. Activate `metahopper-lean`; MetaHopper launches
-the other tools through your configuration. Additional genome binning uses three
-more isolated environments, described in [binning installation](secondary-binning.md#install-all-three-backends-on-an-existing-server).
+Activate **metahopper-lean** for your work. MetaHopper calls the other tool
+environments automatically through one configuration file. Separate environments
+keep their Python and PyTorch requirements from conflicting.
+
+The steps below install the tools for both the curation workflow and the existing
+one-pass workflow. **CPU operation is the default**; no GPU or CUDA installation
+is needed. Install once; the command you run determines which analyses happen.
 
 ### Software
 
@@ -32,7 +35,9 @@ more isolated environments, described in [binning installation](secondary-binnin
 | PathwayGenie (bundled) | Metabolic pathway reconstruction |
 | MAFFT | Multiple sequence alignment |
 | IQ-TREE | Phylogenetic reconstruction |
-| MetaBAT2, COMEbin and TaxVAMB | Additional genome bin versions, enabled with `--binning` |
+| QUAST | Assembly size, fragmentation and N50 |
+| MetaBAT2, COMEbin and TaxVAMB | Candidate genome bins for comparison |
+| Kraken2 | Optional removal of classified eukaryotic reads before assembly |
 
 See [software installation](#2-install-all-tools) for commands and supporting
 dependencies.
@@ -59,15 +64,13 @@ source "$HOME/miniforge3/etc/profile.d/conda.sh"
 conda init bash
 ```
 
-Choose where to keep the software and databases. Put `MH_DB_ROOT` on a large
-disk; a fresh NR download and build needs terabyte-scale free space.
+Examples keep software under `$HOME/bin/MetaHopper` and databases under
+`$HOME/databases/metahopper`. These are directory paths, not additional setup
+variables. If your group has prepared databases, use their full paths in step 7
+and skip those downloads. A new NR download/build needs terabyte-scale free space.
 
 ```bash
-export MH_INSTALL_DIR="$HOME/bin/MetaHopper"
-export MH_DB_ROOT="$HOME/databases/metahopper"
-export MH_THREADS=24
-
-mkdir -p "$MH_DB_ROOT" "$(dirname "$MH_INSTALL_DIR")" "$HOME/.config/metahopper"
+mkdir -p "$HOME/bin" "$HOME/databases/metahopper" "$HOME/.config/metahopper"
 ```
 
 ## 2. Install all tools
@@ -76,9 +79,9 @@ Download MetaHopper:
 
 ```bash
 git clone https://github.com/Middle-Author-Bioinformatics/MetaHopper.git \
-  "$MH_INSTALL_DIR"
+  "$HOME/bin/MetaHopper"
 
-cd "$MH_INSTALL_DIR"
+cd "$HOME/bin/MetaHopper"
 ```
 
 Create the main environment and add plotting and reference-tree tools:
@@ -116,7 +119,7 @@ Install CheckM 1 for genome quality assessment:
 
 ```bash
 mamba create -y -n checkm_env --override-channels \
-  -c conda-forge -c bioconda python=3.9 checkm-genome=1.2.3
+  -c conda-forge -c bioconda python=3.9 checkm-genome=1.2.3 'setuptools<81'
 ```
 
 Install Bakta for bacterial genome annotation:
@@ -124,6 +127,43 @@ Install Bakta for bacterial genome annotation:
 ```bash
 mamba create -y -n bakta_env --override-channels \
   -c conda-forge -c bioconda bakta=1.10.3 pyhmmer=0.10.15
+```
+
+Install QUAST and the three CPU binning backends:
+
+```bash
+mamba create -y -n mh-quast --override-channels --strict-channel-priority \
+  -c conda-forge -c bioconda quast=5.3.0
+
+mamba create -y -n mh-metabat2 --override-channels --strict-channel-priority \
+  -c conda-forge -c bioconda 'metabat2>=2.18'
+
+mamba create -y -n mh-comebin --override-channels --strict-channel-priority \
+  -c conda-forge -c bioconda python=3.12 comebin=1.1.0 pytorch-cpu \
+  checkm-genome=1.2.3 'setuptools<81'
+
+mamba create -y -n mh-taxvamb --override-channels --strict-channel-priority \
+  -c conda-forge python=3.12 pip
+
+conda run --no-capture-output -n mh-taxvamb \
+  python -m pip install 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu
+
+conda run --no-capture-output -n mh-taxvamb \
+  python -m pip install 'vamb==5.0.4'
+```
+
+MetaBAT2 includes its coverage-summary executable. COMEbin includes its marker
+libraries and dependencies; it shares the CheckM data registered in step 5.
+TaxVAMB is included in **Vamb**, rather than installed as a separate package.
+The two neural tools use different PyTorch environments; keep the commands above
+in that order. Their supporting packages are resolved automatically.
+
+Install Kraken2 and its low-complexity masking tools. Read cleanup remains off
+until a run explicitly supplies `--kraken2-db`:
+
+```bash
+mamba create -y -n mh-kraken2 --override-channels --strict-channel-priority \
+  -c conda-forge -c bioconda kraken2 blast
 ```
 
 Activate the main environment for the remaining steps:
@@ -136,17 +176,6 @@ These commands create new environments. If one already exists, check
 `conda env list` before rerunning its installation.
 Keep all downloaded MetaHopper files and subfolders together, including `pathwaygenie/`.
 
-### Add the three genome-binning backends
-
-Install **MetaBAT2, COMEbin and Vamb/TaxVAMB**, their CPU PyTorch runtimes and
-supporting dependencies using the [four binning setup steps](secondary-binning.md#install-all-three-backends-on-an-existing-server).
-These steps also connect COMEbin to the existing CheckM 1 database, add the tool
-commands to the existing configuration and verify the installation. For a fresh
-server, finish steps 3–7 below first so that the database and configuration exist;
-then complete the binning setup before your first binning-enabled run.
-Installing these tools does not enable them by default. Choose one or more with
-`--binning metabat2 comebin taxvamb`; see [method selection](secondary-binning.md#choose-what-runs).
-
 ## Required databases
 
 Steps 3–6 download and prepare these four resources:
@@ -158,30 +187,22 @@ Steps 3–6 download and prepare these four resources:
 | CheckM 1 reference data | Genome quality assessment |
 | Bakta full database, schema 5 | Bacterial genome annotation |
 
+Kraken2 uses a separate optional database described below.
+
 Tiara models and PathwayGenie's HMM libraries are bundled with their software.
 The Bakta downloader also initializes AMRFinderPlus data.
 
-Set the database paths used in the remaining steps. If you already have a
-compatible database, change its path here and skip its download. CheckM still
-needs the `setRoot` command in step 5.
-
-```bash
-export MH_NR="$MH_DB_ROOT/nr/nr.dmnd"
-export MH_TAXDUMP="$MH_DB_ROOT/taxdump"
-export MH_PHYLOFLASH="$MH_DB_ROOT/phyloflash/144"
-export MH_CHECKM="$MH_DB_ROOT/checkm"
-export MH_BAKTA="$MH_DB_ROOT/bakta/db"
-```
-
-The download commands below use the default locations shown above.
+The download commands use `$HOME/databases/metahopper`. Existing compatible
+copies can be reused; supply their full paths to the configuration helper in
+step 7. CheckM also needs its registration in step 5.
 
 ## 3. Download taxonomy and build the NR database
 
 Download and extract NCBI Taxonomy:
 
 ```bash
-mkdir -p "$MH_DB_ROOT/taxdump"
-cd "$MH_DB_ROOT/taxdump"
+mkdir -p "$HOME/databases/metahopper/taxdump"
+cd "$HOME/databases/metahopper/taxdump"
 
 wget -c https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump.tar.gz
 tar -xzf taxdump.tar.gz
@@ -190,8 +211,8 @@ tar -xzf taxdump.tar.gz
 Download NR and its protein-to-taxonomy mapping:
 
 ```bash
-mkdir -p "$MH_DB_ROOT/nr/tmp"
-cd "$MH_DB_ROOT/nr"
+mkdir -p "$HOME/databases/metahopper/nr/tmp"
+cd "$HOME/databases/metahopper/nr"
 
 wget -c https://ftp.ncbi.nlm.nih.gov/blast/db/FASTA/nr.gz
 
@@ -202,29 +223,29 @@ Build the DIAMOND database with taxonomy support. Keep all three `--taxon*`
 options; MetaHopper needs them for taxonomic assignment.
 
 ```bash
-diamond makedb --in nr.gz --db "$MH_DB_ROOT/nr/nr" \
+diamond makedb --in nr.gz --db "$HOME/databases/metahopper/nr/nr" \
   --taxonmap prot.accession2taxid.FULL.gz \
-  --taxonnodes "$MH_TAXDUMP/nodes.dmp" \
-  --taxonnames "$MH_TAXDUMP/names.dmp" \
-  --threads "$MH_THREADS" \
-  --tmpdir "$MH_DB_ROOT/nr/tmp"
+  --taxonnodes "$HOME/databases/metahopper/taxdump/nodes.dmp" \
+  --taxonnames "$HOME/databases/metahopper/taxdump/names.dmp" \
+  --threads 24 \
+  --tmpdir "$HOME/databases/metahopper/nr/tmp"
 ```
 
-The output is `$MH_DB_ROOT/nr/nr.dmnd`.
+The output is `$HOME/databases/metahopper/nr/nr.dmnd`.
 
 ## 4. Download the prepared phyloFlash database
 
 Download the preformatted [SILVA 144 database](https://doi.org/10.5281/zenodo.23525549):
 
 ```bash
-mkdir -p "$MH_DB_ROOT/phyloflash"
-cd "$MH_DB_ROOT/phyloflash"
+mkdir -p "$HOME/databases/metahopper/phyloflash"
+cd "$HOME/databases/metahopper/phyloflash"
 
 wget -c https://zenodo.org/records/23525549/files/144.tar.gz
 tar -xzf 144.tar.gz
 ```
 
-The database directory is `$MH_DB_ROOT/phyloflash/144`.
+The database directory is `$HOME/databases/metahopper/phyloflash/144`.
 
 ## 5. Download and register CheckM 1 data
 
@@ -232,8 +253,8 @@ Download the [CheckM 1 reference data](https://doi.org/10.5281/zenodo.7401545).
 Use CheckM 1; CheckM2 is not a substitute for this integration.
 
 ```bash
-mkdir -p "$MH_DB_ROOT/checkm"
-cd "$MH_DB_ROOT/checkm"
+mkdir -p "$HOME/databases/metahopper/checkm"
+cd "$HOME/databases/metahopper/checkm"
 
 wget -c https://zenodo.org/records/7401545/files/checkm_data_2015_01_16.tar.gz
 tar -xzf checkm_data_2015_01_16.tar.gz
@@ -242,7 +263,11 @@ tar -xzf checkm_data_2015_01_16.tar.gz
 Register the database with CheckM:
 
 ```bash
-conda run -n checkm_env checkm data setRoot "$MH_CHECKM"
+conda run --no-capture-output -n checkm_env \
+  checkm data setRoot "$HOME/databases/metahopper/checkm"
+
+conda env config vars set -n mh-comebin \
+  CHECKM_DATA_PATH="$HOME/databases/metahopper/checkm"
 ```
 
 ## 6. Download the full Bakta database
@@ -251,40 +276,45 @@ Run the downloader inside `bakta_env` to get a database compatible with the
 installed Bakta version:
 
 ```bash
-mkdir -p "$MH_DB_ROOT/bakta"
+mkdir -p "$HOME/databases/metahopper/bakta"
 
 conda run --no-capture-output -n bakta_env bakta_db download \
-  --output "$MH_DB_ROOT/bakta" \
+  --output "$HOME/databases/metahopper/bakta" \
   --type full
 ```
 
-The database directory is `$MH_DB_ROOT/bakta/db`.
+The database directory is `$HOME/databases/metahopper/bakta/db`.
+
+For optional Kraken2 cleanup, prepare a mixed database with relevant eukaryotic
+and prokaryotic references; see [Kraken2 database setup](kraken2.md#prepare-a-database).
+A human-only host reference does not provide broad insect-host coverage.
 
 ## 7. Write the configuration and verify the installation
 
 Create your configuration with one command:
 
 ```bash
-python "$MH_INSTALL_DIR/helper_script/metahopper_config.py"
+python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py"
 ```
 
-The script creates `~/.config/metahopper/config.json` and any missing parent
-folders. It uses the database paths exported above, saves the tool environment
-settings, and prints the path of the file it created. If database files or
-folders are missing or empty, it lists them so you can finish their setup first.
-An existing configuration is preserved; you can continue using that file with `-c`.
+The script creates `~/.config/metahopper/config.json`, checks the database paths
+and writes launchers for all installed environments, including QUAST, the three
+binners and Kraken2. One configuration works for both entry points. Existing
+configuration files are preserved.
 
-If no database paths were exported, the script uses `~/databases/metahopper`.
-To choose another database root, use:
+For databases already available on a shared server, set their paths directly:
 
 ```bash
-python "$MH_INSTALL_DIR/helper_script/metahopper_config.py" --db-root /data/databases/metahopper
+python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py" \
+  --nr /data/databases/nr/nr.dmnd \
+  --taxdump /data/databases/taxdump \
+  --phyloflash-db /data/databases/phyloflash/144 \
+  --bakta-db /data/databases/bakta/db
 ```
 
-Individual database paths set earlier with `MH_NR`, `MH_TAXDUMP`,
-`MH_PHYLOFLASH`, or `MH_BAKTA` take precedence over the database root.
-Use `--help` for individual path overrides or a different output filename.
-CheckM's database location is still set separately in step 5.
+Replace `/data/databases/` with the actual shared locations. Register the shared
+CheckM path in **both** commands in step 5. PathwayGenie's HMM panel is bundled;
+Kraken2's database is selected per run using `--kraken2-db`.
 
 ### Individual installation checks
 
@@ -292,20 +322,24 @@ Activate the main environment and run the checks below:
 
 ```bash
 conda activate metahopper-lean
-cd "$MH_INSTALL_DIR"
+cd "$HOME/bin/MetaHopper"
 
+python MetaHopperV2.py --version
 python MetaHopper.py --version
 python helper_script/metahopper_pathways.py check
 
-diamond dbinfo --db "$MH_NR"
+diamond dbinfo --db "$HOME/databases/metahopper/nr/nr.dmnd"
 
 conda run --no-capture-output -n mh-tiara tiara-test
 
-conda run -n mh-phyloflash phyloFlash.pl -check_env
+conda run --no-capture-output -n mh-phyloflash \
+  phyloFlash.pl -dbhome "$HOME/databases/metahopper/phyloflash/144" -check_env
 
 conda run -n unicycler_env unicycler --version
 
 conda run -n bakta_env bakta --version
+conda run -n mh-quast quast --version
+conda run -n mh-taxvamb python -m pip check
 ```
 
 These are basic software checks. Follow with a representative sample run.
@@ -315,7 +349,7 @@ These are basic software checks. Follow with a representative sample run.
 To collect the checks and additional diagnostics in a file, replace `First Last` with your name:
 
 ```bash
-python3 "$MH_INSTALL_DIR/helper_script/metahopper_diagnostics.py" --name "First Last"
+python3 "$HOME/bin/MetaHopper/helper_script/metahopper_diagnostics.py" --name "First Last" --v2
 ```
 
 The log is saved in your current folder as `First_Last_metahopper.log`.
@@ -326,7 +360,8 @@ add a timestamp to the new filename.
 The diagnostic checks the configuration file, database paths, Conda environments,
 Python dependencies, core tool locations, bundled PathwayGenie and Tiara tests,
 phyloFlash dependencies, Unicycler, CheckM's interface and registered database,
-and Bakta's version and database compatibility. Command output and errors are
+and Bakta's version and database compatibility. With `--v2` it also checks QUAST,
+all three binner interfaces and key CPU model dependencies. Command output and errors are
 recorded with a PASS/FAIL summary. It continues after failed checks and limits
 each command to three minutes; use `--timeout 600` if a slower system needs longer.
 
@@ -338,35 +373,42 @@ repair software/databases or run a complete metagenome analysis.
 
 ## 8. Run a sample
 
-Activate the main environment and replace the example read and output paths:
-
 ```bash
 conda activate metahopper-lean
 
-python "$MH_INSTALL_DIR/MetaHopper.py" \
-  -1 /data/reads/sample_R1.fastq.gz \
-  -2 /data/reads/sample_R2.fastq.gz \
-  -c "$HOME/.config/metahopper/config.json" \
+python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+  -1 /data/reads/Sample01_R1.fq.gz \
+  -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01 \
-  -t 24 --memory 128 \
-  --checkm --annotate bakta --pathways pathwaygenie
+  -c "$HOME/.config/metahopper/config.json" \
+  -t 24 --memory 128 --rescue-eukarya \
+  --binning metabat2 comebin taxvamb --binning-device cpu
 ```
 
-Choose threads and memory for your server and sample. This enables CheckM,
-Bakta and PathwayGenie alongside the default workflow. See
-[Running an analysis](usage.md) for other input types and options.
+Choose threads/memory for your server and replace the sample paths. This stops
+at the bins/BinaRena report, ready for [manual review](v2.md#2-review-and-save-bins).
+See [usage](usage.md) for supplied assemblies, one-pass analyses and reuse.
 
 ## Update an existing server
 
 Pull software updates from your existing checkout:
 
 ```bash
-export MH_INSTALL_DIR="$HOME/bin/MetaHopper"
+git -C "$HOME/bin/MetaHopper" status --short
+git -C "$HOME/bin/MetaHopper" pull --ff-only origin main
 
-git -C "$MH_INSTALL_DIR" status --short
-git -C "$MH_INSTALL_DIR" pull --ff-only
+python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py" \
+  --add-tools --output "$HOME/.config/metahopper/config.json"
+
+python "$HOME/bin/MetaHopper/helper_script/metahopper_diagnostics.py" \
+  --name "First Last" --v2
 ```
 
-Keep your working environments, databases and site configuration. Install only
-new dependencies when needed. See [refreshing reports](backend.md#refresh-a-local-report)
-for report updates.
+`--add-tools` adds missing launchers, preserves custom launchers/database paths
+and saves a backup beside the config. If you use `config.v2.json`, pass that path
+with `--output` and use it with `-c` in the diagnostic and analysis commands.
+Install only missing environments from step 2, then register COMEbin's CheckM
+path from step 5. Existing working environments and databases can stay in place.
+A previously configured `quast_env` launcher is preserved; use `mh-quast` if the
+old environment is broken. See [report refresh](backend.md#refresh-a-local-report)
+after updating the code.

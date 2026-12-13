@@ -1,6 +1,7 @@
 # Helpers and collections
 
-The main pipeline command stays **`python MetaHopper.py`**. Each additional tool
+Use **`MetaHopperV2.py`** for the assemble/review/expand workflow, or
+**`MetaHopper.py`** for the existing one-pass workflow. Each additional tool
 has its own descriptive script in **`helper_script/`**; there is no dispatcher.
 Run from the checkout, or use the full script path from any directory.
 
@@ -11,11 +12,13 @@ so its graph/report refresh finds the relocated scripts.
 
 ## Downstream tools to know
 
-All commands in this table are available now. Inputs are **saved MetaHopper run
-folders**, not arbitrary exported FASTAs.
+All commands in this table are available now. Most helpers use **saved MetaHopper run folders**. The table identifies the
+exceptions; do not pass arbitrary FASTAs to a run-based helper.
 
 | Script in `helper_script/` | Use it for | Input |
 | --- | --- | --- |
+| `metahopper_expand.py` | Expand the bins exported from the curation report, reassess quality and optionally annotate | A completed V2 run plus exported assignment TSV |
+| `metahopper_kraken_db.py` | Build the next Kraken2 database version with eukaryotic references | A completed run or reviewed eukaryotic FASTAs, plus a rebuildable mixed database |
 | `metahopper_postprocess.py` | CheckM, Bakta and PathwayGenie on saved final genus bins; `--checkm-only` runs quality assessment alone | One run |
 | `metahopper_annotate.py` | Run or refresh Bakta annotations | One run |
 | `metahopper_pathways.py` | Check, run or import PathwayGenie HMM results | One run |
@@ -35,7 +38,8 @@ uses saved run bins. See [PathwayGenie](pathways.md).
 
 ## Repository layout
 
-- `MetaHopper.py`: the main pipeline; its invocation stays unchanged.
+- `MetaHopperV2.py`: generate and evaluate candidates, then stop for review.
+- `MetaHopper.py`: the existing one-pass pipeline; its invocation stays unchanged.
 - `helper_script/`: public command-line helpers, each with `--help`.
 - `helper_script/_internal/`: required shared Python code and report JS/CSS;
   these are implementation files, not extra commands.
@@ -47,7 +51,7 @@ example configuration and a one-off report styling patch have been removed;
 their history remains in Git. Required internal modules and the Bakta database
 repair helper are retained.
 
-## One sample
+## One-pass examples
 
 ```bash
 conda activate metahopper-lean
@@ -64,6 +68,9 @@ Keep an existing compatible assembly with `--assembly ASSEMBLY.fasta`; add
 `--assembly-graph ASSEMBLY.gfa` if available. Reads remain necessary for coverage
 and read-supported analyses. For additional genome bin versions, add
 `--binning metabat2` (or `comebin`, `taxvamb`); see [binning](secondary-binning.md).
+
+For the curation route, follow [review, expansion and export](v2.md).
+For database growth, see [Kraken2 reference updates](kraken2.md#add-eukaryotic-contigs-for-future-runs).
 
 ## Continue or add analyses
 
@@ -118,6 +125,9 @@ explicitly. Results from incomplete runs are identified by the summary; the
 matrix completeness check remains strict.
 
 ## Run a collection
+
+The manifest batch helper below targets **MetaHopper.py**. For V2, invoke
+MetaHopperV2.py once per library with a new output folder, as in [usage](usage.md).
 
 For a short list, a shell loop around the main command is sufficient. For a
 reusable list, create a tab-separated manifest (paths relative to that file):

@@ -1,39 +1,38 @@
-# MetaHopper 1.226
+# MetaHopper
 
 **Pre-shipment development version · Python/Conda · Linux backend**
 
-MetaHopper assembles short-read metagenomes (or accepts an existing assembly),
-classifies contigs, creates taxonomic partitions and attempts guarded per-bin
-reassembly. Its interactive report supports manual curation, source assembly
-graphs, selected-node sequence export, and optional quality/function analysis.
+MetaHopper assembles short-read metagenomes, generates candidate genome bins and
+provides a local interactive report for reviewing them. The main documentation
+follows **assemble → curate → expand**, using `MetaHopperV2.py`.
 
-A taxonomic bin can contain multiple genomes or strains. Bin labels and
-annotations do not establish a pure, complete genome.
+1. Run read QC, MEGAHIT, taxonomy, MetaBAT2 presets, COMEbin and TaxVAMB.
+2. Compare QUAST/CheckM scores and review contigs in the standalone **Bins/BinaRena** HTML.
+3. Export the bins you saved as a small TSV; expand and annotate that chosen set on the backend.
 
-**V2 experimental workflow:** use [`MetaHopperV2.py`](MetaHopperV2.py) to generate
-and evaluate taxonomic, multi-preset MetaBAT2, COMEbin and TaxVAMB candidates,
-curate them in a standalone two-tab HTML report, then export a small assignment
-TSV for backend expansion and annotation with `helper_script/metahopper_expand.py`.
-Use `--from-run /path/to/completed/V1_run` with a separate output directory to
-reuse preliminary assembly, taxonomy and scatter data. The existing V1 entry
-point is unchanged. See the [V2 guide](docs/v2.md) for dependencies, defaults and commands.
+The existing **`MetaHopper.py` one-pass workflow is unchanged**. It remains available
+for continuous analyses and existing automation. Both routes accept raw reads
+with a supplied assembly/GFA; reads are still required.
+
+A bin can contain multiple genomes or strains. Labels, graph connections and
+quality estimates should be considered together during review.
 
 ## Documentation
 
 The [full manual](docs/index.md) is organized for installation, analysis,
 interpretation and server operation. It is readable here on GitHub and configured
-as a searchable **MkDocs / Read the Docs** site. Hosted Read the Docs publication
-requires the [one-time project import](docs/documentation.md#host-on-read-the-docs);
-no hosted documentation URL is assumed yet.
+as a searchable **MkDocs / Read the Docs** site. The hosted manual is [metahopper.readthedocs.io](https://metahopper.readthedocs.io/en/latest/).
 
 | Task | Guide |
 | --- | --- |
 | Install all tools and reuse or download databases | [Full installation](docs/installation.md) |
 | Prepare databases and tool environments | [Configuration](docs/configuration.md) |
+| Assemble, curate and expand chosen bins | [Curation workflow](docs/v2.md) |
 | Analyze reads or supply an assembly + GFA | [Usage](docs/usage.md) |
 | Work with saved runs and collections | [Helpers and collections](docs/helpers.md) |
 | Generate separate MetaBAT2, COMEbin or TaxVAMB candidate bins | [Secondary binning](docs/secondary-binning.md) |
 | Retain passing pairs, merged fragments and orphans | [Read QC](docs/read-qc.md) |
+| Optional Kraken2 cleanup and reference updates | [Kraken2](docs/kraken2.md) |
 | Remove reference-matching host reads before assembly | [Host subtraction](docs/host-filtering.md) |
 | Review guarded reassembly and experimental bounded recruitment | [Reassembly](docs/reassembly.md) |
 | Understand outputs and evidence | [Results](docs/results.md) |
@@ -62,53 +61,43 @@ dependency conflicts. Keep the complete checkout together, including report
 JavaScript/CSS and `pathwaygenie/`. Keep your site configuration outside Git and
 preserve existing working databases when updating the code.
 
-## Run
-
-Run the main pipeline with `python MetaHopper.py`, as before. Standalone tools
-live in `helper_script/`: add analyses to saved runs, summarize a collection, generate
-gene-content matrices, or refresh portable reports. Required support code and
-report assets are in `helper_script/_internal/`; tests are in `tests/`. See [helpers and collections](docs/helpers.md).
-
-A full paired-read analysis after completing installation:
+## Run, review and export
 
 ```bash
-python MetaHopper.py \
-  -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
-  -c "$HOME/.config/metahopper/config.json" -o /data/project/Sample01 \
-  -t 24 --memory 128 \
-  --checkm --annotate bakta --pathways pathwaygenie
+conda activate metahopper-lean
+
+python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+  -1 /data/reads/Sample01_R1.fq.gz -2 /data/reads/Sample01_R2.fq.gz \
+  -o /data/project/Sample01 -c "$HOME/.config/metahopper/config.json" \
+  -t 24 --memory 128 --rescue-eukarya \
+  --binning metabat2 comebin taxvamb --binning-device cpu
 ```
 
-This retains the default Tiara, phyloFlash, reassembly and inspection stages, and
-enables CheckM, Bakta and PathwayGenie with explicit flags. Installing those tools
-does not enable their stages automatically. Supply an existing
-assembly with `--assembly assembly.fasta`, and its matching GFA1 with
-`--assembly-graph assembly.gfa` (gzip is supported). **Reads are still required.**
+This stops at the candidate-bin report. Copy `metahopper_report.html` to your
+computer, review bins, and choose **Export saved bins (.tsv)**. See the
+[curation workflow](docs/v2.md) for expansion, annotation, graph loading and resume.
+Optional [Kraken2 cleanup](docs/kraken2.md) runs before MEGAHIT when requested.
 
-The main CLI processes one library per invocation. To subtract host reads before
-MEGAHIT, add `--host /data/references/host.fna.gz`; see [host subtraction](docs/host-filtering.md)
-for pairing policy, reference choice and cached indexes.
+Standalone tools remain in `helper_script/`; required shared code and report
+assets are in `helper_script/_internal/`. There is no additional CLI dispatcher.
+See [helpers and collections](docs/helpers.md).
 
-The report is `RUN/metahopper_report.html`; retained bins are under
-`RUN/final/bins/<rank>/`. Status is in `pipeline.log` and
-`pipeline_status.json`. See [results](docs/results.md) for the complete layout.
-
-The report also creates `RUN/metahopper_portable.zip` with matching assembly,
-bin FASTAs, graph sources, annotation and logs.
-Recipients extract the ZIP and open the HTML offline. See [portable sharing](docs/sharing.md).
+For the existing one-pass analysis:
 
 ```bash
-python MetaHopper.py --resume /data/project/Sample01
-python helper_script/metahopper_report.py -i /data/project/Sample01
+python "$HOME/bin/MetaHopper/MetaHopper.py" \
+  -1 /data/reads/Sample01_R1.fq.gz -2 /data/reads/Sample01_R2.fq.gz \
+  -o /data/project/Sample01_onepass -c "$HOME/.config/metahopper/config.json" \
+  -t 24 --memory 128 --checkm --annotate bakta --pathways pathwaygenie
 ```
 
-Resume reuses verified compatible stages; the report command only rebuilds
-presentation/graph data from saved results. `--force-overwrite` explicitly
-recomputes enabled analyses and is unnecessary for a viewer refresh.
+This retains its existing reassembly/inspection defaults and portable ZIP.
+See [usage](docs/usage.md#one-pass-workflow-with-metahopperpy) for that route.
 
 ## Local report sharing
 
-Share `RUN/metahopper_portable.zip` through your project’s shared folder.
+For curation, share the standalone HTML and return the exported TSV to the backend.
+For the one-pass workflow, share `RUN/metahopper_portable.zip` through your project’s shared folder.
 Recipients extract the entire ZIP and open `metahopper_report.html`.
 See [server use and local reports](docs/backend.md) for refresh commands.
 
@@ -119,13 +108,14 @@ selected-node TSV/FASTA exports, BinaRena zoom/pan, per-bin Bakta freshness chec
 Vidania translation table 11, bundled PathwayGenie and comparative gene-content
 matrices. Matrices are separate cohort reports. Missing annotations/HMM hits do not prove gene absence.
 
-The current runtime uses **1.226**, retaining the pre-shipment 1.XXX numbering.
-It adds merged/orphan read retention, a portable results ZIP, sequence
+The one-pass runtime uses **1.227**, retaining its pre-shipment 1.XXX numbering.
+The curation entry point records its own V2 development version in each run.
+The one-pass report includes a portable results ZIP, sequence
 copy/BLAST actions, explicit scatter zoom controls and component-level graph
 exploration. [Bounded k-mer recruitment](docs/reassembly.md) is experimental and
 off by default.
 Historical run manifests remain unchanged.
-Record both `python MetaHopper.py --version` and `git rev-parse HEAD` for provenance.
+Record the chosen entry point's `--version` and `git rev-parse HEAD` for provenance.
 See [version history](docs/releases.md) and [historical changes](CHANGES.md).
 
 ## Build the manual

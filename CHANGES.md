@@ -1,3 +1,17 @@
+## Curation documentation and eukaryotic reference updates
+
+- Present assemble/curate/expand as a main documented route while retaining the
+  unchanged MetaHopper.py one-pass workflow and its reference instructions.
+- Consolidate CPU binning, QUAST and Kraken2 software setup. Extend the config
+  helper with all launchers and explicit backup-preserving --add-tools; add
+  --v2 installation diagnostics for interfaces and CPU dependencies.
+- Add metahopper_kraken_db.py: extract agreeing Tiara/DIAMOND eukaryotic calls
+  or accept reviewed FASTAs, deduplicate tracked additions, and rebuild/verify a
+  new mixed Kraken2 database version without modifying the source database.
+- Document correct graph locations, portable HTML/TSV review and optional
+  cleanup. Preserve runtime identifiers; see docs/documentation-update.md for
+  a file-by-file review of additions, removals and moved material.
+
 ## V2 unassigned filters, point sizes and local graphs (2.0.0-dev10)
 
 - Match missing bin membership as the displayed name Unassigned, so searches

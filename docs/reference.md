@@ -12,6 +12,11 @@ standard library. External analyses need their configured tools/databases.
 | `python helper_script/metahopper_batch.py --help` | Run an explicit sample manifest sequentially with logs and status |
 | `python helper_script/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
 | `python helper_script/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
+| `python MetaHopperV2.py` | Reads → candidate bins + quality → standalone curation report |
+| `python helper_script/metahopper_expand.py -i RUN --bins FILE.tsv -o OUT` | Expand and assess the chosen bins; optional annotation |
+| `python helper_script/metahopper_kraken_db.py --help` | Extend a rebuildable mixed database with eukaryotic references as a new version |
+| `python helper_script/metahopper_config.py --add-tools --output CONFIG` | Add missing launchers, preserving custom settings and a backup |
+| `python helper_script/metahopper_diagnostics.py --name "First Last" --v2` | Save installation and CPU-binner checks |
 | `python MetaHopper.py` | Reads → taxonomic partitions → guarded final assembly → optional analyses/report |
 | `python helper_script/metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
 | `python helper_script/metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
@@ -24,6 +29,10 @@ standard library. External analyses need their configured tools/databases.
 | `python helper_script/metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
 
 ## Main pipeline flags
+
+The tables below describe **MetaHopper.py**. For the curation route, see
+[MetaHopperV2.py usage](usage.md) and its `--help`; it controls stage timing and
+quality assessment itself.
 
 This table records the current parser defaults. `None` means not supplied;
 resource defaults are not universal sizing recommendations. Explicit resume

@@ -1,14 +1,20 @@
 # Server use and local reports
 
 Run MetaHopper on your analysis server as described in [Running an analysis](usage.md).
-Each completed run normally creates `metahopper_portable.zip` in its output folder.
+Curation runs create a standalone HTML; one-pass runs also create a portable ZIP.
 For standalone tools and local batches, start with the
 [helpers guide](helpers.md). Secondary candidate MAG versions are
 covered in [MetaBAT2, COMEbin and TaxVAMB](secondary-binning.md).
 
 ## Refresh a local report
 
-To rebuild the HTML and ZIP from saved results:
+For a completed curation run, refresh only the standalone HTML:
+
+```bash
+python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sample01
+```
+
+For a one-pass run, rebuild the HTML and ZIP from saved results:
 
 ```bash
 conda activate metahopper-lean

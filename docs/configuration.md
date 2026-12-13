@@ -10,12 +10,14 @@ not an additional installation checklist.
 To create that file after preparing the databases, run:
 
 ```bash
-python "$MH_INSTALL_DIR/helper_script/metahopper_config.py"
+python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py"
 ```
 
-The helper creates missing parent folders, checks the database paths, and
-preserves any existing configuration. It reads the `MH_*` database paths from
-the installation steps, or defaults to `~/databases/metahopper`.
+The helper writes tool launchers for both analysis routes, including QUAST, the
+three CPU binners and Kraken2. It creates missing parent folders, checks the database paths, and
+preserves any existing configuration. It defaults to `~/databases/metahopper`; explicit database-path options select
+shared resources. Older `MH_*` environment overrides are still supported, but
+the installation commands do not require them.
 Use `--help` to select different database paths or an output filename.
 
 Use an external JSON file and pass its absolute path with `-c`. Configuration
@@ -38,7 +40,7 @@ A minimal configuration, **only for deliberately reduced workflows**, is:
 This requires the disabling flags shown in the
 [reduced workflow](usage.md#paired-short-reads). The default workflow additionally
 needs the additional tool environments and phyloFlash database configured below.
-`config.example.json` illustrates a fuller setup; edit every placeholder.
+`config.v2.example.json` illustrates the complete curation setup; edit every placeholder.
 The historical repository-root `config.json` is specific to an existing server
 and is not a client installation template. Always pass your own external JSON
 file with `-c`.
@@ -50,7 +52,7 @@ file with `-c`.
 | Taxonomy-enabled DIAMOND protein database | All main analyses | Use a prepared NR DIAMOND database with accession-to-taxid mapping. The `staxids` output must contain usable NCBI taxids; an ordinary taxonomy-free protein database is insufficient. |
 | NCBI taxdump | All main analyses | Extract matching `nodes.dmp` and `names.dmp` into the configured directory; preserve `merged.dmp` when supplied. Record the taxonomy snapshot date. |
 | phyloFlash database | Unless `--skip-phyloflash` | Reuse a compatible prepared database or download the preformatted archive; set `phyloflash_db` to the resulting version directory. |
-| CheckM lineage database | `--checkm` | Set the CheckM **1** database root in its own environment. CheckM2 is not a replacement for this integration's `lineage_wf` interface. |
+| CheckM lineage database | Curation bin evaluation, expansion, or one-pass `--checkm` | Set the CheckM **1** database root in its own environment. CheckM2 is not a replacement for this integration's `lineage_wf` interface. |
 | Bakta standard database | `--annotate bakta` | Use a database schema compatible with the installed Bakta. Bakta 1.10.x requires schema 5.x; the directory name is not the schema version. |
 | PathwayGenie HMM panel | `--pathways pathwaygenie` | Bundled in this checkout. No separate HMM download is needed. Keep its manifest, libraries, metadata and rules together. |
 
@@ -78,23 +80,10 @@ only after checking its help and the actual schema; it cannot upgrade a database
 
 ## Tool environments
 
-Merge these entries into a **single** `tools` object in your configuration for
-the environments you created. Do not replace other settings with this fragment.
-
-```json
-{
-  "phyloflash_db": "/data/databases/phyloflash/144",
-  "bakta_db": "/data/databases/bakta/db",
-  "bakta_args": ["--skip-plot"],
-  "tools": {
-    "tiara": ["conda", "run", "--no-capture-output", "-n", "mh-tiara", "tiara"],
-    "phyloFlash.pl": ["conda", "run", "--no-capture-output", "-n", "mh-phyloflash", "phyloFlash.pl"],
-    "unicycler": ["conda", "run", "--no-capture-output", "-n", "unicycler_env", "unicycler"],
-    "checkm": ["conda", "run", "--no-capture-output", "-n", "checkm_env", "checkm"],
-    "bakta": ["conda", "run", "--no-capture-output", "-n", "bakta_env", "bakta"]
-  }
-}
-```
+The config helper writes the complete set of launchers. See
+[config.v2.example.json](https://github.com/Middle-Author-Bioinformatics/MetaHopper/blob/main/config.v2.example.json)
+for the JSON format. Keep one `tools` object and preserve site-specific commands
+when updating; `--add-tools` only fills missing entries.
 
 A tool absent from `tools` is invoked by its usual name on `PATH`. Scheduler and
 service shells must initialize Conda or use an absolute launcher path. The
@@ -123,4 +112,15 @@ After the main installation, follow the [binning installation](secondary-binning
 for the `mh-metabat2`, `mh-comebin` and `mh-taxvamb` environments, the saved CheckM
 reference-data setting, configuration update and verification commands. The
 configuration keys are `tools.metabat2`, `tools.jgi_summarize_bam_contig_depths`,
-`tools.comebin` and `tools.vamb`. They are used only for explicitly requested methods.
+`tools.comebin` and `tools.vamb`. The curation workflow requests all three methods by default; one-pass binning
+remains off by default. QUAST uses `tools.quast` (`mh-quast`, executable `quast`).
+Optional cleanup uses `tools.kraken2`; the database-update helper additionally
+uses `tools.kraken2-build` and `tools.kraken2-inspect`.
+
+To add missing entries to an existing configuration, preserving custom paths
+and commands with a backup:
+
+```bash
+python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py" \
+  --add-tools --output "$HOME/.config/metahopper/config.json"
+```

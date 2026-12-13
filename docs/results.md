@@ -1,5 +1,27 @@
 # Results and interpretation
 
+## Curation run layout
+
+For `MetaHopperV2.py`, `RUN` is the output directory passed with `-o`:
+
+| Path | Contents |
+| --- | --- |
+| `metahopper_report.html` | Standalone Bins/BinaRena report for manual review |
+| `v2_run.json` | Version, settings and completed/failed state |
+| `initial/megahit/final.contigs.fa` | MEGAHIT preliminary assembly |
+| `initial/megahit/assembly.gfa` | Graph for loading into the browser |
+| `initial/assembly/preliminary_graph.gfa` or `.gfa.gz` | Supplied assembly graph, when used |
+| `initial/classification/` | Preliminary taxonomy and Tiara evidence, including excluded contigs |
+| `initial/final/bins/<rank>/` | Unexpanded taxonomic bin FASTAs |
+| `binning/<method>/bins/` | Additional candidate FASTAs |
+| `quality/quality.tsv` | QUAST and CheckM scores for assessed candidate bins |
+
+Imported runs keep their original assembly/graph/read files in the source run.
+The expansion helper writes chosen FASTAs and downstream results to a separate
+output, including `metahopper_final_bins.zip`. See [the full workflow](v2.md).
+
+The remaining layout and interpretation below describe **MetaHopper.py**.
+
 ## Run layout
 
 `RUN` is the directory passed to `-o`. The initial analysis writes preliminary

@@ -104,6 +104,22 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertLess(calls[0].index('-dbhome'), calls[0].index('-check_env'))
 
+    def test_v2_adds_interface_and_cpu_probes_without_running_analysis(self):
+        from types import SimpleNamespace
+        args = SimpleNamespace(name='Test', config=self.root/'config.json', main_env='metahopper-lean', v2=True)
+        config = {'tools': {tool: ['conda','run','-n',env,exe] for tool,env,exe in
+                           [('comebin','mh-comebin','run_comebin.sh'),('vamb','mh-taxvamb','vamb')]}}
+        with patch.object(diagnostics,'read_config',return_value=config), \
+             patch.object(diagnostics,'check_paths',return_value={}), \
+             patch.object(self.report,'command') as command:
+            diagnostics.collect(args,self.report)
+        probes = {c.args[0]:c.args[1] for c in command.call_args_list}
+        self.assertIn('Curation workflow interfaces',probes)
+        self.assertIn('comebin CPU dependencies',probes)
+        self.assertIn('vamb CPU dependencies',probes)
+        self.assertIn('mh-comebin',probes['comebin CPU dependencies'])
+        self.assertNotIn('MetaHopperV2.py',str(probes))
+
     def test_runner_writes_summary_and_log_even_when_collection_fails(self):
         with patch.object(diagnostics, 'collect', side_effect=ValueError('broken setup')):
             result = diagnostics.main(['--name', 'Jane Doe', '--output-dir', str(self.root)])
