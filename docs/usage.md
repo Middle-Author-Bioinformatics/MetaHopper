@@ -29,7 +29,7 @@ Taxonomic bins are saved at six ranks, from phylum to species. The genus bins
 and additional prokaryotic bin sets receive quality assessment. MetaBAT2 runs
 three presets. COMEbin and TaxVAMB also run on CPUs. All three are the default;
 `--binning metabat2` selects only MetaBAT2, and `--binning none` selects taxonomy only.
-Do not add the one-pass workflow's `--checkm`, `--annotate`, `--pathways` or
+Do not add the one-shot workflow's `--checkm`, `--annotate`, `--pathways` or
 `--ranks` flags to this command.
 
 `--rescue-eukarya` gives high-coding-density contigs predicted as eukaryotic by
@@ -37,7 +37,7 @@ Tiara a second taxonomic check. It acts after assembly and cannot recover reads
 already removed by preassembly cleanup.
 
 Next: [review bins and export assignments](v2.md#2-review-and-save-bins).
-For host-heavy samples, [optional Kraken2 cleanup](kraken2.md) can remove
+For host-heavy samples, [optional Kraken2 cleanup](host-filtering.md) can remove
 classified eukaryotic reads before MEGAHIT. A known host FASTA can instead be
 supplied with `--host /data/references/host.fna.gz`.
 
@@ -54,7 +54,7 @@ The matching graph is optional; reads are still required for QC and coverage.
 The FASTA replaces the MEGAHIT step. Supplying an existing assembly does not
 apply new read cleanup retrospectively to that assembly.
 
-## Reuse a completed one-pass run
+## Reuse a completed one-shot run
 
 ```bash
 python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
@@ -85,9 +85,9 @@ python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sam
 
 Use `--resume` for an existing V2 output directory. Changed inputs, binning methods
 or cleanup settings need a new output directory. See the [workflow guide](v2.md)
-for the next stage and [resume details](resume.md) for the one-pass workflow.
+for the next stage and [resume details](resume.md) for the one-shot workflow.
 
-## One-pass workflow with MetaHopper.py
+## One-shot workflow with MetaHopper.py
 
 The existing command and defaults are unchanged. This route performs guarded
 reassembly during the initial run and can add annotation using explicit flags.
