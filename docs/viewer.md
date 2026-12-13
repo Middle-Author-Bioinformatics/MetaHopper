@@ -14,7 +14,7 @@ dots. Point sizes can use coverage, length, GC or coding density; **Uniform size
 restores very small dots. After selecting contigs, **Assembly graph → Load assembly
 graph** loads a local GFA. See [curation controls](v2.md#familiar-bin-exploration-controls).
 
-## One-pass report
+## One-shot report
 
 The remaining annotation/download controls describe the **MetaHopper.py** report.
 

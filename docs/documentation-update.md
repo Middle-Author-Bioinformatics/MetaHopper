@@ -9,22 +9,22 @@ No existing file was deleted.
 
 | File | Added or changed | Removed or moved |
 | --- | --- | --- |
-| `README.md` | Lead with assemble/curate/expand; normal V2 command; preserve one-pass example; correct version and hosted-manual link | V2-as-experimental-footnote introduction; stale 1.226 runtime wording |
+| `README.md` | Lead with assemble/curate/expand; normal V2 command; preserve one-shot example; correct version and hosted-manual link | V2-as-experimental-footnote introduction; stale 1.226 runtime wording |
 | `mkdocs.yml` | Put **Curate bins before expansion** in Getting started; add this review list under Reference | Separate top-level V2 addition |
-| `docs/index.md` | Plain definitions, three-stage route and practical two-/three-day sequence | One-pass-only landing-page framing |
+| `docs/index.md` | Plain definitions, three-stage route and practical two-/three-day sequence | One-shot-only landing-page framing |
 | `docs/installation.md` | Central CPU setup for QUAST, MetaBAT2, COMEbin, TaxVAMB and Kraken2/masking; CheckM sharing; complete config/diagnostics; V2 first run | Directory setup variables and detours to a second installer sequence |
-| `docs/usage.md` | Curation run, supplied assembly, reuse, resume and refresh commands first | Existing one-pass commands moved under their own heading; retained |
+| `docs/usage.md` | Curation run, supplied assembly, reuse, resume and refresh commands first | Existing one-shot commands moved under their own heading; retained |
 | `docs/v2.md` | Three numbered hands-on stages; correct graph locations; generic sample paths | Duplicate installer/config fragments removed; detailed reuse/COMEbin/presets moved below the tutorial |
-| `docs/secondary-binning.md` | Explain curation defaults and retained one-pass behavior separately | Duplicate binning installation, config-edit Python block and verification loop replaced by the central installation link |
-| `docs/kraken2.md` | Optional cleanup setup, rebuildable database requirements, eukaryotic-reference helper, provenance and future-run usage | Duplicated software installer and manual launcher fragment replaced by installation link |
+| `docs/secondary-binning.md` | Explain curation defaults and retained one-shot behavior separately | Duplicate binning installation, config-edit Python block and verification loop replaced by the central installation link |
+| `docs/host-filtering.md` | Optional cleanup setup, rebuildable database requirements, eukaryotic-reference helper, provenance and future-run usage | Duplicated software installer and manual launcher fragment replaced by installation link |
 | `docs/configuration.md` | Complete-template link, current tool usage and backup-preserving update command | Partial launcher fragment and assumption that setup variables are required |
 | `docs/helpers.md` | Add expansion and Kraken2 database helpers; clarify which inputs/batch tools support which route | Existing helper commands retained and labeled |
-| `docs/results.md` | Candidate-run layout and exact initial graph paths first | Existing one-pass layout retained |
-| `docs/viewer.md` | Short curation controls guide first | Existing annotation/report controls retained and labeled one-pass |
-| `docs/sharing.md` | Standalone curation HTML/TSV versus final FASTA ZIP explained | Existing one-pass ZIP instructions retained |
-| `docs/resume.md` | V2 resume/refresh/import distinction first | Existing one-pass checkpoint instructions retained |
-| `docs/backend.md` | Add candidate HTML refresh command | Existing one-pass report/ZIP refresh retained |
-| `docs/reference.md` | Add the new/current entry points; identify one-pass flag tables | No existing flag tables removed |
+| `docs/results.md` | Candidate-run layout and exact initial graph paths first | Existing one-shot layout retained |
+| `docs/viewer.md` | Short curation controls guide first | Existing annotation/report controls retained and labeled one-shot |
+| `docs/sharing.md` | Standalone curation HTML/TSV versus final FASTA ZIP explained | Existing one-shot ZIP instructions retained |
+| `docs/resume.md` | V2 resume/refresh/import distinction first | Existing one-shot checkpoint instructions retained |
+| `docs/backend.md` | Add candidate HTML refresh command | Existing one-shot report/ZIP refresh retained |
+| `docs/reference.md` | Add the new/current entry points; identify one-shot flag tables | No existing flag tables removed |
 | `docs/releases.md` | Describe this update and keep both runtime identifiers explicit | Stale statement that the manual only covers 1.226 |
 | `CHANGES.md` | Record documentation/setup/helper changes | No historical entries removed |
 | **New** `docs/documentation-update.md` | This file-by-file review list | No existing file deleted |

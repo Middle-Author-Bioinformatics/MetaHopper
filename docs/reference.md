@@ -118,9 +118,6 @@ See [host subtraction](host-filtering.md) for reference choice and limitations.
 | `--mode` | `bold` |  Choices: bold, normal, conservative. |
 | `--min-retained` | `0.95` |  |
 | `--max-length-inflation` | `1.25` |  |
-| `--bounded-kmer-walk BIN` | `[]` | Explicit small named bin; experimental and off by default; repeat for up to three bins |
-| `--walk-rounds` | `1` | 1 or 2 bounded recruitment rounds |
-| `--walk-timeout` | `120` | Shared time budget in seconds; at most 1800 |
 
 ### Additional genome bin versions
 

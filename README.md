@@ -10,7 +10,7 @@ follows **assemble → curate → expand**, using `MetaHopperV2.py`.
 2. Compare QUAST/CheckM scores and review contigs in the standalone **Bins/BinaRena** HTML.
 3. Export the bins you saved as a small TSV; expand and annotate that chosen set on the backend.
 
-The existing **`MetaHopper.py` one-pass workflow is unchanged**. It remains available
+The existing **`MetaHopper.py` one-shot workflow is unchanged**. It remains available
 for continuous analyses and existing automation. Both routes accept raw reads
 with a supplied assembly/GFA; reads are still required.
 
@@ -32,7 +32,7 @@ as a searchable **MkDocs / Read the Docs** site. The hosted manual is [metahoppe
 | Work with saved runs and collections | [Helpers and collections](docs/helpers.md) |
 | Generate separate MetaBAT2, COMEbin or TaxVAMB candidate bins | [Secondary binning](docs/secondary-binning.md) |
 | Retain passing pairs, merged fragments and orphans | [Read QC](docs/read-qc.md) |
-| Optional Kraken2 cleanup and reference updates | [Kraken2](docs/kraken2.md) |
+| Optional Kraken2 cleanup and reference updates | [Kraken2](docs/host-filtering.md) |
 | Remove reference-matching host reads before assembly | [Host subtraction](docs/host-filtering.md) |
 | Review guarded reassembly and experimental bounded recruitment | [Reassembly](docs/reassembly.md) |
 | Understand outputs and evidence | [Results](docs/results.md) |
@@ -76,13 +76,13 @@ python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
 This stops at the candidate-bin report. Copy `metahopper_report.html` to your
 computer, review bins, and choose **Export saved bins (.tsv)**. See the
 [curation workflow](docs/v2.md) for expansion, annotation, graph loading and resume.
-Optional [Kraken2 cleanup](docs/kraken2.md) runs before MEGAHIT when requested.
+Optional [Kraken2 cleanup](docs/host-filtering.md) runs before MEGAHIT when requested.
 
 Standalone tools remain in `helper_script/`; required shared code and report
 assets are in `helper_script/_internal/`. There is no additional CLI dispatcher.
 See [helpers and collections](docs/helpers.md).
 
-For the existing one-pass analysis:
+For the existing one-shot analysis:
 
 ```bash
 python "$HOME/bin/MetaHopper/MetaHopper.py" \
@@ -92,12 +92,12 @@ python "$HOME/bin/MetaHopper/MetaHopper.py" \
 ```
 
 This retains its existing reassembly/inspection defaults and portable ZIP.
-See [usage](docs/usage.md#one-pass-workflow-with-metahopperpy) for that route.
+See [usage](docs/usage.md#one-shot-workflow-with-metahopperpy) for that route.
 
 ## Local report sharing
 
 For curation, share the standalone HTML and return the exported TSV to the backend.
-For the one-pass workflow, share `RUN/metahopper_portable.zip` through your project’s shared folder.
+For the one-shot workflow, share `RUN/metahopper_portable.zip` through your project’s shared folder.
 Recipients extract the entire ZIP and open `metahopper_report.html`.
 See [server use and local reports](docs/backend.md) for refresh commands.
 
@@ -108,9 +108,9 @@ selected-node TSV/FASTA exports, BinaRena zoom/pan, per-bin Bakta freshness chec
 Vidania translation table 11, bundled PathwayGenie and comparative gene-content
 matrices. Matrices are separate cohort reports. Missing annotations/HMM hits do not prove gene absence.
 
-The one-pass runtime uses **1.227**, retaining its pre-shipment 1.XXX numbering.
+The one-shot runtime uses **1.227**, retaining its pre-shipment 1.XXX numbering.
 The curation entry point records its own V2 development version in each run.
-The one-pass report includes a portable results ZIP, sequence
+The one-shot report includes a portable results ZIP, sequence
 copy/BLAST actions, explicit scatter zoom controls and component-level graph
 exploration. [Bounded k-mer recruitment](docs/reassembly.md) is experimental and
 off by default.

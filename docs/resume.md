@@ -8,12 +8,12 @@ python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sam
 ```
 
 `--resume` continues compatible completed work; `--refresh-report` changes only
-the HTML from a completed candidate run. Reusing an older one-pass run uses
+the HTML from a completed candidate run. Reusing an older one-shot run uses
 `--from-run` and a separate new output directory. Repeating `-o` on a nonempty
 V2 directory is rejected; use `--resume`. Keep retained reads and imported source
 runs available for later expansion.
 
-## One-pass workflow
+## One-shot workflow
 
 The commands and checkpoint details below apply to **MetaHopper.py**.
 

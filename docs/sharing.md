@@ -11,7 +11,7 @@ Sequences and reads stay on the backend. Graph inspection additionally needs
 the matching GFA on the recipient's computer. After expansion, the backend's
 `metahopper_final_bins.zip` contains the chosen bin FASTAs and analysis outputs.
 
-## One-pass portable ZIP
+## One-shot portable ZIP
 
 The ZIP instructions below apply to **MetaHopper.py**.
 
