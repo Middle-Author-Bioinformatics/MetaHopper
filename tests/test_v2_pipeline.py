@@ -480,6 +480,20 @@ elif name=='comebin':
         self.assertEqual(expansion.choose(seed,[candidate],{'s':metric,'b':bad}),seed)
         candidate['gate']='rejected_length_inflation';self.assertEqual(expansion.choose(seed,[candidate],{'s':metric,'b':dict(metric,num_contigs=1)}),seed)
 
+    def test_standalone_report_embeds_graph_reader_and_sequence_fingerprints(self):
+        import hashlib
+        registry=self.prepare_v2(['none'])
+        data=report_data(self.output,registry,{})
+        self.assertEqual({p['id']:p['sequence_sha256'] for p in data['points']},
+                         {cid:hashlib.sha256(seq.upper().encode('ascii')).hexdigest() for cid,seq in self.records.items()})
+        write_report(self.output,registry,{})
+        html=(self.output/'metahopper_report.html').read_text()
+        self.assertIn('id="showGraph"',html)
+        self.assertIn('id="graphFile"',html)
+        self.assertIn('new Worker(url)',html)
+        self.assertNotIn('__GRAPH_SCRIPT__',html)
+        self.assertNotIn('<script src=',html)
+
     def test_report_rejects_stale_scores_and_escapes_bin_labels(self):
         registry=self.prepare_v2(['none']);row=registry['bins'][0]
         row['label']='</script><img src=x onerror=alert(1)>'

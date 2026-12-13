@@ -1,0 +1,340 @@
+/* Offline GFA1 inspection. Parsing and bounded path searches stay in a worker. */
+'use strict';
+const V2Graph = (() => {
+  function graphCore() {
+    class Parser {
+      constructor(identities = [], limits = {}) {
+        this.identities = new Map(identities.map(p => [p.id, p]));
+        this.nodes = new Map(); this.paths = new Map(); this.links = [];
+        this.ignored = new Map(); this.line = 0; this.metadata = '';
+        this.maxNodes = limits.nodes || 4000000; this.maxLinks = limits.links || 10000000;
+      }
+      add(text) {
+        this.line++;
+        const f = text.replace(/\r$/, '').split('\t'), kind = f[0];
+        if (!kind || kind.startsWith('#')) return;
+        const fail = message => { throw Error('GFA line ' + this.line + ': ' + message); };
+        const tags = fields => new Map(fields.filter(t => /^[A-Za-z][A-Za-z0-9]:[AifZ]:/.test(t)).map(t => [t.slice(0,2), t.slice(5)]));
+        if (kind === 'H') {
+          const t = tags(f.slice(1));
+          if (t.get('VN')?.startsWith('2')) fail('GFA2 is unsupported; provide GFA1.');
+          if (t.get('TS') === 'megahit_kmer_overlaps') this.metadata = 'MEGAHIT end-overlap graph (' + (t.get('SC') || 'unknown scope') + ').';
+        } else if (kind === 'S') {
+          if (f.length < 3 || !f[1] || this.nodes.has(f[1])) fail('Missing or duplicate segment identifier.');
+          if (this.nodes.size >= this.maxNodes) fail('Graph exceeds the ' + this.maxNodes.toLocaleString() + ' segment limit.');
+          const seq = f[2].toUpperCase(), t = tags(f.slice(3));
+          if (seq !== '*' && !/^[ACGTRYSWKMBDHVN]+$/.test(seq)) fail('Invalid GFA1 sequence; GFA2 is unsupported.');
+          const length = seq === '*' ? (t.has('LN') ? Number(t.get('LN')) : null) : seq.length;
+          if (length !== null && (!Number.isSafeInteger(length) || length < 0)) fail('Invalid segment length.');
+          if (seq !== '*' && t.has('LN') && Number(t.get('LN')) !== length) fail('Sequence and LN lengths disagree.');
+          let depth = null;
+          for (const tag of ['dp','DP']) if (t.has(tag)) {
+            const value = Number(t.get(tag)); if (Number.isFinite(value) && value >= 0) { depth = value; break; }
+          }
+          const node = {id:f[1], length, depth, edges:[]};
+          if (this.identities.get(node.id)?.sequence_sha256 && seq !== '*') node.sequence = seq;
+          this.nodes.set(node.id, node);
+        } else if (kind === 'L') {
+          if (f.length < 6 || !['+','-'].includes(f[2]) || !['+','-'].includes(f[4])) fail('Malformed link.');
+          if (this.links.length >= this.maxLinks) fail('Graph exceeds the link limit.');
+          this.links.push({source:f[1], source_orient:f[2], target:f[3], target_orient:f[4], overlap:f[5]});
+        } else if (kind === 'P' || kind === 'W') {
+          let id, steps, overlap;
+          if (kind === 'P') {
+            if (f.length < 4 || !f[1]) fail('Malformed path.');
+            id = f[1]; overlap = f[3];
+            steps = f[2].split(/(?<=[+-])[,;]/).map(s => [s.slice(0,-1), s.slice(-1)]);
+          } else {
+            if (f.length < 7) fail('Malformed walk.');
+            id = f.slice(1,6).join('#');
+            steps = [...f[6].matchAll(/([><])([^><]+)/g)].map(m => [m[2], m[1] === '>' ? '+' : '-']);
+            if (steps.map(([n,o]) => (o === '+' ? '>' : '<') + n).join('') !== f[6]) fail('Malformed walk steps.');
+            overlap = steps.slice(1).map(() => '0M').join(',');
+          }
+          if (!steps.length || steps.some(([id,o]) => !id || !['+','-'].includes(o)) || this.paths.has(id)) fail('Malformed or duplicate path/walk.');
+          this.paths.set(id, {steps, overlap});
+        } else this.ignored.set(kind, (this.ignored.get(kind) || 0) + 1);
+      }
+      finish() {
+        if (!this.nodes.size) throw Error('No GFA1 segments found.');
+        for (const e of this.links) {
+          if (!this.nodes.has(e.source) || !this.nodes.has(e.target)) throw Error('Link references an absent segment.');
+          this.nodes.get(e.source).edges.push(e);
+          if (e.target !== e.source) this.nodes.get(e.target).edges.push(e);
+        }
+        for (const path of this.paths.values()) {
+          if (path.steps.some(([id]) => !this.nodes.has(id))) throw Error('Path references an absent segment.');
+          const lengths = path.steps.map(([id]) => this.nodes.get(id).length);
+          const overlaps = path.overlap === '*' ? null : path.overlap.split(',');
+          path.length = lengths.length === 1 ? lengths[0] :
+            lengths.every(n => n !== null) && overlaps?.length === lengths.length - 1 && overlaps.every(s => /^\d+M$/.test(s)) ?
+              lengths.reduce((a,b) => a+b, 0) - overlaps.reduce((n,s) => n+Number(s.slice(0,-1)), 0) : null;
+        }
+        const graph = {nodes:this.nodes, paths:this.paths, linkCount:this.links.length,
+          ignored:[...this.ignored].map(([k,n]) => n + ' ' + k + ' records ignored').join('; '), metadata:this.metadata};
+        this.links = []; return graph;
+      }
+    }
+    async function load(file, identities, progress = () => {}) {
+      const parser = new Parser(identities);
+      let stream = file.stream();
+      if (/\.gz$/i.test(file.name || '')) {
+        if (typeof DecompressionStream === 'undefined') throw Error('Decompress this GFA before loading it in this browser.');
+        stream = stream.pipeThrough(new DecompressionStream('gzip'));
+      }
+      const reader = stream.getReader(), decoder = new TextDecoder(); let tail = '', last = 0;
+      try {
+        while (true) {
+          const chunk = await reader.read();
+          tail += decoder.decode(chunk.value || new Uint8Array(), {stream:!chunk.done});
+          const lines = tail.split('\n'); tail = lines.pop();
+          for (const line of lines) parser.add(line);
+          if (parser.line - last > 100000) { last = parser.line; progress('Read ' + last.toLocaleString() + ' GFA records…'); }
+          if (chunk.done) { if (tail) parser.add(tail); break; }
+        }
+      } finally { await reader.cancel(); reader.releaseLock(); }
+      progress('Checking segment names, lengths and available sequence fingerprints…');
+      const graph = parser.finish();
+      for (const node of graph.nodes.values()) if (node.sequence) {
+        if (!globalThis.crypto?.subtle) throw Error('Sequence verification requires a current browser with Web Crypto support.');
+        const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(node.sequence));
+        const hash = [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2,'0')).join('');
+        const expected = parser.identities.get(node.id).sequence_sha256;
+        node.sequenceMismatch = hash !== expected;
+        if (node.sequenceMismatch) {
+          const alphabet = 'ACGTRYSWKMBDHVN', complement = 'TGCAYRSWMKVHDBN';
+          const reverse = [...node.sequence].reverse().map(c => complement[alphabet.indexOf(c)]).join('');
+          const reverseBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(reverse));
+          node.sequenceMismatch = [...new Uint8Array(reverseBytes)].map(x => x.toString(16).padStart(2,'0')).join('') !== expected;
+        }
+        node.verified = !node.sequenceMismatch; delete node.sequence;
+      }
+      return graph;
+    }
+    function extract(graph, selection, limit = 500, budget = 250000) {
+      const seeds = new Set(), owners = new Map(), missing = [], mappings = [], coverage = new Map();
+      const add = (id,p) => {
+        seeds.add(id); if (!owners.has(id)) owners.set(id, []); if (!owners.get(id).includes(p.id)) owners.get(id).push(p.id);
+      };
+      for (const p of selection) {
+        const path = graph.paths.get(p.id), node = graph.nodes.get(p.id);
+        if (path) {
+          if (path.length !== null && path.length !== p.length) { missing.push(p.id + ': path length mismatch'); continue; }
+          for (const [id] of path.steps) add(id,p);
+          mappings.push(p.id + ': exact path name (sequence not verified)');
+        } else if (node) {
+          if (node.sequenceMismatch) { missing.push(p.id + ': sequence fingerprint mismatch'); continue; }
+          if (node.length !== null && node.length !== p.length) { missing.push(p.id + ': segment length mismatch'); continue; }
+          add(node.id,p); coverage.set(node.id,p.coverage);
+          mappings.push(p.id + ': exact segment name' + (node.verified ? ', sequence verified' : ' (sequence not verified)'));
+        } else missing.push(p.id + ': no matching segment/path name');
+      }
+      const result = {nodes:[], edges:[], missing, mappings, matched:mappings.length, requested:selection.length,
+        metadata:graph.metadata, ignored:graph.ignored, complete:true, components:0, visited:0};
+      if (!seeds.size) return result;
+      if (seeds.size > limit) throw Error(seeds.size + ' selected segments exceed the ' + limit + ' node limit. Raise the limit or select fewer contigs; no selection was dropped.');
+      // One BFS per selected connected component; retain actual connecting paths,
+      // not the whole component. Connectivity here deliberately ignores orientation.
+      const remaining = new Set(seeds), chosen = new Set(seeds), visited = new Set();
+      while (remaining.size) {
+        const root = remaining.values().next().value, queue = [root], parents = new Map([[root,null]]);
+        remaining.delete(root); visited.add(root); result.components++;
+        for (let at = 0; at < queue.length; at++) {
+          if (!remaining.size) break;
+          const id = queue[at];
+          for (const edge of graph.nodes.get(id).edges) {
+            const next = edge.source === id ? edge.target : edge.source;
+            if (visited.has(next)) continue;
+            if (visited.size >= budget) { result.complete = false; break; }
+            visited.add(next); parents.set(next,id); queue.push(next);
+            if (remaining.delete(next)) {
+              let cursor = parents.get(next);
+              while (cursor !== null && !chosen.has(cursor)) {
+                chosen.add(cursor); cursor = parents.get(cursor);
+                if (chosen.size > limit) throw Error('Connecting paths exceed the ' + limit + ' node limit. Raise the limit or select fewer contigs; no selection was dropped.');
+              }
+              if (!remaining.size) break;
+            }
+          }
+          if (!result.complete) break;
+        }
+        if (!result.complete) break;
+      }
+      result.visited = visited.size;
+      const edges = new Set();
+      for (const id of chosen) {
+        const n = graph.nodes.get(id), depth = n.depth ?? coverage.get(id) ?? null;
+        result.nodes.push({id, length:n.length, depth, depthSource:n.depth !== null ? 'GFA depth' : coverage.has(id) ? 'mapped contig' : '',
+          selected:seeds.has(id), owners:owners.get(id) || []});
+        for (const e of n.edges) if (chosen.has(e.source) && chosen.has(e.target)) edges.add(e);
+      }
+      result.edges = [...edges];
+      return result;
+    }
+    return {Parser, load, extract};
+  }
+  function workerMain(core) {
+    let graph = null;
+    self.onmessage = async event => {
+      const request = event.data;
+      try {
+        if (request.type === 'load') {
+          graph = null;
+          graph = await core.load(request.file, request.identities, text => self.postMessage({type:'progress',text}));
+          self.postMessage({type:'loaded', name:request.file.name, nodes:graph.nodes.size, links:graph.linkCount});
+        } else {
+          if (!graph) throw Error('Load a GFA graph first.');
+          self.postMessage({type:'result', requestId:request.requestId, result:core.extract(graph, request.selection, request.limit)});
+        }
+      } catch (error) { self.postMessage({type:'error', text:error.message}); }
+    };
+  }
+  function mount({points, getSelection}) {
+    const $ = id => document.getElementById(id), dialog = $('graphDialog'), stage = $('graphStage'), tip = $('graphTip');
+    let worker = null, loaded = false, snapshot = [], requestId = 0, currentResult = null, svg = null, group = null, drag = null;
+    let transform = {x:0,y:0,k:1}, bounds = null, source = '';
+    const message = text => { $('graphStatus').textContent = text; };
+    const element = (tag, attrs = {}, text) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,String(v));
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    function apply() { group?.setAttribute('transform','translate(' + transform.x + ' ' + transform.y + ') scale(' + transform.k + ')'); }
+    function fit() {
+      if (!bounds || !svg) return;
+      const w = stage.clientWidth || 1000, h = svg.clientHeight || 500;
+      transform.k = Math.min(2,(w-40)/Math.max(1,bounds.w),(h-40)/Math.max(1,bounds.h));
+      transform.x = (w-bounds.w*transform.k)/2 - bounds.x*transform.k;
+      transform.y = (h-bounds.h*transform.k)/2 - bounds.y*transform.k; apply();
+    }
+    function clear() { currentResult=null; $('graphComponent').disabled=true; stage.replaceChildren(); tip.hidden = true; bounds = null; svg = null; group = null; $('graphDownload').disabled = true; }
+    function request() {
+      clear(); $('graphMapping').textContent = ''; if (!loaded) return;
+      message('Finding connecting paths for ' + snapshot.length + ' selected contigs…');
+      worker.postMessage({type:'extract',requestId:++requestId,selection:snapshot,limit:Number($('graphLimit').value) || 500});
+    }
+    function render(result, active='all') {
+      clear(); currentResult=result;
+      $('graphMapping').textContent = result.mappings.concat(result.missing).join('\n');
+      const details = [source + ': ' + result.matched + '/' + result.requested + ' contigs mapped.'];
+      if (!result.nodes.length) {
+        message(details.join(' ') + ' No matching segments to display. Use the graph from this exact preliminary assembly.');
+        return;
+      }
+      if (!result.complete) details.push('Search reached 250,000 segments; connectivity is unresolved for some selected segments. Missing paths are not evidence of disconnection.');
+      else if (result.components > 1) details.push('Mapped selection spans ' + result.components + ' disconnected components; no path connects those components in the loaded graph.');
+      else details.push('Mapped selected segments are connected in the loaded graph.');
+      if (result.metadata) details.push(result.metadata);
+      if (result.ignored) details.push(result.ignored + '.');
+      const nodes = new Map(result.nodes.map(n => [n.id,{...n,adj:[]}])), seen = new Set();
+      for (const e of result.edges) { nodes.get(e.source).adj.push(e.target); nodes.get(e.target).adj.push(e.source); }
+      let top = 35, component = 0; const components=[];
+      const maxLength = Math.max(1,...result.nodes.map(n => n.length || 0));
+      for (const root of nodes.values()) {
+        if (seen.has(root.id)) continue;
+        const queue = [[root.id,0]], layers = []; seen.add(root.id);
+        for (let at=0; at<queue.length; at++) {
+          const [id,level] = queue[at]; (layers[level] ||= []).push(nodes.get(id));
+          for (const other of nodes.get(id).adj) if (!seen.has(other)) { seen.add(other); queue.push([other,level+1]); }
+        }
+        const height = Math.max(85,...layers.map(layer => layer.length*60));
+        let left = 20;
+        for (const layer of layers) {
+          const width = Math.max(...layer.map(n => Math.max(n.length === null ? 20 : 240*n.length/maxLength, n.id.length*6, 1)));
+          layer.forEach((n,i) => { n.x=left+width/2; n.y=top+(i+.5)*height/layer.length; n.width=n.length===null?20:Math.max(.5,240*n.length/maxLength); });
+          left += width+75;
+        }
+        const members=layers.flat(); for(const n of members)n.component=component;
+        components.push(members); component++; top += height+50;
+      }
+      const choice=document.createElement('option');choice.value='all';choice.textContent='All components ('+components.length+')';
+      $('graphComponent').replaceChildren(choice,...components.map((members,i)=>{
+        const option=document.createElement('option');option.value=String(i);option.textContent='Component '+(i+1)+' · '+members.length+' segments';return option;
+      }));
+      if(active!=='all'&&!components[Number(active)])active='all';
+      $('graphComponent').value=active;$('graphComponent').disabled=false;
+      const shownNodes=[...nodes.values()].filter(n=>active==='all'||n.component===Number(active)), shownIds=new Set(shownNodes.map(n=>n.id));
+      const connectors=shownNodes.filter(n=>!n.selected).length;
+      details.push(shownNodes.length+' segments displayed, including '+connectors+' connecting '+(connectors===1?'segment':'segments')+'.');
+      if(active!=='all')details.push('Showing component '+(Number(active)+1)+' of '+components.length+' displayed groups.');
+      message(details.join(' '));
+      const minX=Math.min(...shownNodes.map(n=>n.x-Math.max(n.width/2,n.id.length*3)-15)), minY=Math.min(...shownNodes.map(n=>n.y-25));
+      bounds={x:minX,y:minY,w:Math.max(...shownNodes.map(n=>n.x+Math.max(n.width/2,n.id.length*3)+15))-minX,h:Math.max(...shownNodes.map(n=>n.y+40))-minY};
+      const w = stage.clientWidth || 1000, h = Math.max(240,Math.min(500,innerHeight*.55));
+      svg = element('svg',{viewBox:'0 0 '+w+' '+h,role:'img','aria-label':'Selected contigs and connecting GFA segments'});
+      group = element('g'); svg.append(group); stage.append(svg);
+      for (const e of result.edges) {
+        if(!shownIds.has(e.source)||!shownIds.has(e.target))continue;
+        const a=nodes.get(e.source), b=nodes.get(e.target), ax=a.x+(e.source_orient==='+'?a.width/2:-a.width/2), bx=b.x+(e.target_orient==='+'?-b.width/2:b.width/2);
+        const d=a===b?'M '+ax+' '+a.y+' C '+(ax+45)+' '+(a.y-55)+' '+(bx-45)+' '+(b.y-55)+' '+bx+' '+b.y:
+          'M '+ax+' '+a.y+' C '+(ax+(e.source_orient==='+'?45:-45))+' '+a.y+' '+(bx+(e.target_orient==='+'?-45:45))+' '+b.y+' '+bx+' '+b.y;
+        const path=element('path',{d,fill:'none',stroke:'#879aa5','stroke-width':2});
+        path.append(element('title',{},e.source+e.source_orient+' → '+e.target+e.target_orient+'; overlap '+e.overlap)); group.append(path);
+      }
+      for (const n of shownNodes) {
+        const node = element('g',{'data-segment':n.id,transform:'translate('+n.x+' '+n.y+')'});
+        node.append(element('rect',{x:-n.width/2,y:-8,width:n.width,height:16,rx:3,fill:n.selected?'#c57a30':'#98a9b4',stroke:'#314853'}));
+        node.append(element('text',{x:0,y:27,'text-anchor':'middle',fill:'var(--ink)','font-size':12},n.id));
+        node.onpointermove = event => {
+          tip.textContent = n.id+'\nLength: '+(n.length===null?'unknown':n.length.toLocaleString()+' bp')+
+            '\nCoverage: '+(Number.isFinite(n.depth)?n.depth.toFixed(2)+'× ('+n.depthSource+')':'unavailable')+
+            '\n'+(n.selected?'Selected contigs: '+n.owners.join(', '):'Connecting segment');
+          tip.hidden=false; tip.style.left=Math.max(4,Math.min(event.clientX+12,innerWidth-(tip.offsetWidth||320)-12))+'px';
+          tip.style.top=Math.max(4,Math.min(event.clientY+12,innerHeight-(tip.offsetHeight||120)-12))+'px';
+        };
+        node.onpointerleave = () => { tip.hidden=true; }; group.append(node);
+      }
+      svg.addEventListener('wheel',event => {
+        event.preventDefault(); tip.hidden=true;
+        const rect=svg.getBoundingClientRect(), x=(event.clientX-rect.left)*w/rect.width, y=(event.clientY-rect.top)*h/rect.height;
+        const next=Math.max(.005,Math.min(100,transform.k*Math.exp(-Math.max(-300,Math.min(300,event.deltaY))*.002))), ratio=next/transform.k;
+        transform.x=x-(x-transform.x)*ratio; transform.y=y-(y-transform.y)*ratio; transform.k=next; apply();
+      },{passive:false});
+      svg.onpointerdown=event => { if(event.button!==0)return; drag={x:event.clientX,y:event.clientY,tx:transform.x,ty:transform.y};svg.setPointerCapture(event.pointerId);tip.hidden=true; };
+      svg.onpointermove=event => { if(!drag)return;const r=svg.getBoundingClientRect();transform.x=drag.tx+(event.clientX-drag.x)*w/r.width;transform.y=drag.ty+(event.clientY-drag.y)*h/r.height;apply(); };
+      svg.onpointerup=svg.onpointercancel=() => { drag=null; };
+      $('graphDownload').disabled=false; fit();
+    }
+    $('showGraph').onclick=() => {
+      snapshot=getSelection().map(p => ({id:p.id,length:p.length,coverage:p.coverage}));
+      if (!snapshot.length) return;
+      dialog.showModal(); if(loaded)request(); else message('Choose a GFA1 file for these '+snapshot.length+' selected contigs.');
+    };
+    $('loadGraph').onclick=() => $('graphFile').click();
+    $('graphFile').onchange=() => {
+      const file=$('graphFile').files?.[0]; if(!file)return;
+      worker?.terminate(); worker=null; loaded=false; source=''; clear(); $('graphMapping').textContent='';
+      if(typeof Worker==='undefined'){message('Local graph loading requires browser Web Worker support.');return;}
+      try {
+        const url=URL.createObjectURL(new Blob(['('+workerMain.toString()+')(('+graphCore.toString()+')());'],{type:'text/javascript'}));
+        worker=new Worker(url); URL.revokeObjectURL(url);
+        worker.onmessage=event => {
+          const reply=event.data;
+          if(reply.type==='progress')message(reply.text);
+          else if(reply.type==='error'){clear();message(reply.text);}
+          else if(reply.type==='loaded'){loaded=true;source=reply.name+' ('+reply.nodes.toLocaleString()+' segments, '+reply.links.toLocaleString()+' links)';request();}
+          else if(reply.type==='result'&&reply.requestId===requestId)render(reply.result);
+        };
+        worker.onerror=() => { loaded=false;clear();message('Graph worker failed. Try a smaller GFA or a current browser.'); };
+        message('Reading '+file.name+' locally…');
+        worker.postMessage({type:'load',file,identities:points.map(p => ({id:p.id,sequence_sha256:p.sequence_sha256}))});
+      } catch(error){message('Could not start the local graph reader: '+error.message);}
+    };
+    $('graphComponent').onchange=()=>{if(currentResult)render(currentResult,$('graphComponent').value);};
+    $('graphLimit').onchange=request; $('graphFit').onclick=fit;
+    $('closeGraph').onclick=() => { dialog.close();tip.hidden=true; };
+    dialog.addEventListener('close',() => {tip.hidden=true;});
+    $('graphDownload').disabled=true;
+    $('graphDownload').onclick=() => {
+      if(!svg)return;
+      const copy=svg.cloneNode(true), style=element('style',{},'text{fill:#16222b;font-family:system-ui,sans-serif}');
+      copy.setAttribute('xmlns','http://www.w3.org/2000/svg');copy.prepend(style);
+      const a=document.createElement('a'),url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)],{type:'image/svg+xml'}));
+      a.href=url;a.download='metahopper_selected_graph.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    return {open:$('showGraph').onclick};
+  }
+  return {core:graphCore(),mount};
+})();
+if(typeof module!=='undefined')module.exports=V2Graph;

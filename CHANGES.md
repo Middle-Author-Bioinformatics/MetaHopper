@@ -1,3 +1,18 @@
+## V2 unassigned filters, point sizes and local graphs (2.0.0-dev10)
+
+- Match missing bin membership as the displayed name Unassigned, so searches
+  and exclusions work in MetaBAT2 and other candidate sets.
+- Remove the dot-radius floor. Square/cube sizing can hide low-value dots;
+  report tiny-dot counts and exclude them from hover/lasso hit testing while
+  keeping selected dots inspectable. Uniform size restores filtered dots.
+- Add offline GFA1/gzip loading for selected contigs. Match exact segment/path
+  names, check lengths and available segment sequence fingerprints, and display
+  actual connecting segments or disconnected components. Never infer links from
+  taxonomy or numeric suffixes. Keep incomplete search results explicit.
+- Parse large graphs in a worker; bound displayed nodes and path searches. Add
+  graph hover coverage, pan/scroll zoom, fit and SVG export in normal/fullscreen
+  layouts. Preserve the standalone HTML and existing TSV expansion handoff.
+
 ## V2 saved-bin workflow and fullscreen (2.0.0-dev9)
 
 - Make bin destinations explicit: opening a candidate no longer pre-fills its
