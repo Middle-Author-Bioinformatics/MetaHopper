@@ -1,91 +1,68 @@
-# Helpers and collections
+# Downstream analysis tools
 
-Use **`MetaHopperV2.py`** for the assemble/review/expand workflow, or
-**`MetaHopper.py`** for the existing one-pass workflow. Each additional tool
-has its own descriptive script in **`helper_script/`**; there is no dispatcher.
-Run from the checkout, or use the full script path from any directory.
-
-Existing automation that calls a helper under `helpers/` or at the checkout root
-must update its path to `helper_script/<script>.py`. The main pipeline path stays the same. For an existing
-metahopper-live publisher, use `--pipeline-dir "$HOME/bin/MetaHopper/helper_script"`
-so its graph/report refresh finds the relocated scripts.
-
-## Downstream tools to know
-
-All commands in this table are available now. Most helpers use **saved MetaHopper run folders**. The table identifies the
-exceptions; do not pass arbitrary FASTAs to a run-based helper.
-
-| Script in `helper_script/` | Use it for | Input |
-| --- | --- | --- |
-| `metahopper_expand.py` | Expand the bins exported from the curation report, reassess quality and optionally annotate | A completed V2 run plus exported assignment TSV |
-| `metahopper_export.py` | Extract saved bins as a FASTA ZIP, or an overlap-checked graph path as FASTA | A report TSV plus its matching assembly FASTA or GFA |
-| `metahopper_kraken_db.py` | Build the next Kraken2 database version with eukaryotic references | A completed run or reviewed eukaryotic FASTAs, plus a rebuildable mixed database |
-| `metahopper_postprocess.py` | CheckM, Bakta and PathwayGenie on saved final genus bins; `--checkm-only` runs quality assessment alone | One run |
-| `metahopper_annotate.py` | Run or refresh Bakta annotations | One run |
-| `metahopper_pathways.py` | Check, run or import PathwayGenie HMM results | One run |
-| `metahopper_gene_content.py` | Compare saved gene annotations and HMM evidence, with SVG/PNG/TSV exports | Several runs |
-| `metahopper_summary.py` | Combine saved bin quality and pathway metrics into tables and a portable summary | Several runs |
-| `metahopper_report.py` | Rebuild the portable HTML and results ZIP | One run |
-
-For CheckM at every requested rank, use `MetaHopper.py --resume RUN --checkm`.
-The postprocessor's CheckM scope is genus only. Summaries and reports read existing
-results; they do not perform missing analyses.
-
-**Planned:** direct FASTA-directory helpers for CheckM, Bakta and GToTree, so that
-analyses can be rerun on exactly the final manually curated bin set. These
-interfaces are not implemented yet. The bundled `pathwaygenie/PathwayGenie.py`
-already accepts a FASTA directory; the `metahopper_pathways.py` wrapper currently
-uses saved run bins. See [PathwayGenie](pathways.md).
-
-## Repository layout
-
-- `MetaHopperV2.py`: generate and evaluate candidates, then stop for review.
-- `MetaHopper.py`: the existing one-pass pipeline; its invocation stays unchanged.
-- `helper_script/`: public command-line helpers, each with `--help`.
-- `helper_script/_internal/`: required shared Python code and report JS/CSS;
-  these are implementation files, not extra commands.
-- `tests/`: regression tests and their fixtures.
-- `pathwaygenie/`: the bundled analysis tool, HMM panel and its own documentation.
-
-Keep the complete checkout together. Retired pipeline snapshots, the unused AI
-example configuration and a one-off report styling patch have been removed;
-their history remains in Git. Required internal modules and the Bakta database
-repair helper are retained.
-
-## One-pass examples
+## Expand the chosen bins
 
 ```bash
-conda activate metahopper-lean
+python "$HOME/bin/MetaHopper/helper_script/metahopper_expand.py" \
+  -i /data/project/Sample01 \
+  --bins /data/curation/metahopper_saved_bins.tsv \
+  -o /data/project/Sample01_expanded \
+  -c "$HOME/.config/metahopper/config.json" \
+  -t 24 --memory 128
+```
+
+A saved curation JSON, report-exported FASTA ZIP, or directory of unchanged
+catalogue-contig FASTAs is also accepted by `--bins`. Text inputs resolve sequences
+from the verified backend catalogue; older FASTA inputs also undergo exact sequence
+checks. Unknown IDs, altered sequences, overlapping ownership and wrong-run files
+are rejected. Expansion requires positive prokaryotic evidence for every seed contig, including
+prokaryotic Tiara predictions for otherwise unclassified contigs.
+
+Reads are recruited competitively against the **full preliminary assembly**,
+with unambiguous mappings assigned separately to each curated seed. The same deterministic, at-most-200× recruited read pool
+is used for all three modes. Conservative, normal and bold are alternative
+Unicycler candidates; bold is not assumed to be correct or less fragmented.
+
+Each produced FASTA and the original curated seed receive QUAST/CheckM. A replacement
+must retain at least 95% of seed sequence (alignment identity at least 95%), remain
+within 0.95–1.25× the seed length, and improve contiguity. It must also lose no more
+than one percentage point of CheckM completeness or gain more than one percentage
+point of contamination. Among passing versions, fewer contigs and higher N50 take
+priority, followed by marker scores; conservative wins exact mode ties. Otherwise
+the seed is retained. These are safeguards, not proof against chimeric joins.
+
+Taxonomy is inherited from consensus labels of the curated seed, **not newly
+verified taxonomy for recruited sequence**. The export baseline, source candidate bins and seed rank are recorded separately;
+expanded contigs retain that provenance. Mixed-rank seeds can have unclassified
+consensus labels. Bakta follows the existing bacterial-scope and translation-code
+checks; skipped bins receive explicit reasons. PathwayGenie searches the chosen
+set. An annotation failure stops the helper with a failed status rather than
+claiming complete results. `--skip-annotation` explicitly requests only expansion
+and quality assessment. `--modes normal` limits expansion to one mode when needed.
+Rerun the same command after fixing a failure; completed assembly versions and
+quality results are verified and reused, while competitive recruitment and final
+coverage/feature generation are repeated. Changed inputs/settings require a new
+output directory.
+
+## Export bin or graph FASTAs
+
+`metahopper_export.py` takes a saved-bin TSV plus its matching assembly FASTA to
+create a bin FASTA ZIP. For a selected graph path, supply its path TSV and matching
+GFA to produce an overlap-checked FASTA. It extracts sequences without rerunning
+analysis and refuses incomplete exports or existing output filenames.
+See [bin FASTA exports](v2.md#download-saved-bins-as-fastas) and
+[graph-path exports](v2.md#select-and-export-a-graph-path).
+
+## Assess and annotate saved bins
+
+`metahopper_postprocess.py` runs CheckM, Bakta and PathwayGenie on saved final genus bins from a one-shot run. Use `--checkm-only` for quality assessment alone.
+
+```bash
 repo="$HOME/bin/MetaHopper"
-config="$repo/config.json"
-
-python "$repo/MetaHopper.py" \
-  -1 Sample01_R1.fq.gz -2 Sample01_R2.fq.gz -o Sample01 \
-  -c "$config" -t 24 --memory 128 \
-  --checkm --annotate bakta --pathways pathwaygenie
+config="$HOME/.config/metahopper/config.json"
 ```
 
-Keep an existing compatible assembly with `--assembly ASSEMBLY.fasta`; add
-`--assembly-graph ASSEMBLY.gfa` if available. Reads remain necessary for coverage
-and read-supported analyses. For additional genome bin versions, add
-`--binning metabat2` (or `comebin`, `taxvamb`); see [binning](secondary-binning.md).
-
-For the curation route, follow [review, expansion and export](v2.md).
-For database growth, see [Kraken2 reference updates](kraken2.md#add-eukaryotic-contigs-for-future-runs).
-
-## Continue or add analyses
-
-```bash
-python "$repo/MetaHopper.py" --resume Sample01 \
-  --checkm --annotate bakta --pathways pathwaygenie
-```
-
-`--resume` restores saved inputs/settings, then applies explicit overrides.
-Using the same `-o` directory with the original inputs also permits checkpoint
-reuse. Compatible completed stages are reused; missing or changed dependencies
-rerun. Do not add `--force-overwrite` when you want reuse. See [reuse](resume.md).
-
-To work only on saved final bins:
+Run the following commands as needed:
 
 ```bash
 python "$repo/helper_script/metahopper_postprocess.py" \
@@ -100,6 +77,18 @@ For CheckM at all requested ranks, use the main resume command with `--checkm`.
 The report helper rebuilds HTML and ZIP from saved results; it does not fill in
 missing analyses. Share the extracted `metahopper_portable.zip` contents for local
 inspection, bin FASTA downloads, annotations and graphs. No hosted service is required.
+
+## Bakta annotation
+
+`metahopper_annotate.py` runs or refreshes bacterial gene annotations on saved run bins. See [Bakta](annotation.md).
+
+## Pathway analysis
+
+`metahopper_pathways.py` runs or imports HMM-based pathway searches on saved run bins. See [PathwayGenie](pathways.md).
+
+## Extend the Kraken2 database
+
+`metahopper_kraken_db.py` builds a new database version from reviewed eukaryotic contigs or qualifying contigs from a completed run. See [database extension](host-filtering.md#add-eukaryotic-contigs-for-future-runs).
 
 ## Summarize several samples
 

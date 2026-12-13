@@ -16,7 +16,7 @@ to `helper_script/metahopper_export.py`; see [exports](v2.md#download-saved-bins
 After expansion, the backend's
 `metahopper_final_bins.zip` contains the chosen bin FASTAs and analysis outputs.
 
-## One-pass portable ZIP
+## One-shot portable ZIP
 
 The ZIP instructions below apply to **MetaHopper.py**.
 

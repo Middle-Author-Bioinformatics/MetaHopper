@@ -17,7 +17,7 @@ GFA; click linked segments in order for path TSV/FASTA export. **Load assembly F
 enables saved-bin ZIP downloads. Files stay on your computer. See
 [curation controls](v2.md#familiar-bin-exploration-controls).
 
-## One-pass report
+## One-shot report
 
 The remaining annotation/download controls describe the **MetaHopper.py** report.
 

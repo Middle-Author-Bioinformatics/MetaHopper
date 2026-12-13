@@ -8,7 +8,7 @@ outline marks your chosen path. These colors do not encode coverage. Matching
 report contigs outside the selection can supply segment depth; intermediate
 segments without a GFA depth tag or matching measured contig show **unavailable**.
 Choose linked segments in order to export a path TSV or an overlap-checked FASTA.
-The instructions below describe the existing **MetaHopper.py** one-pass report.
+The instructions below describe the existing **MetaHopper.py** one-shot report.
 
 ## Refresh an existing run
 

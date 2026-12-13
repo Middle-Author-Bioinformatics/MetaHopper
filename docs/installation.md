@@ -11,7 +11,7 @@ environments automatically through one configuration file. Separate environments
 keep their Python and PyTorch requirements from conflicting.
 
 The steps below install the tools for both the curation workflow and the existing
-one-pass workflow. **CPU operation is the default**; no GPU or CUDA installation
+one-shot workflow. **CPU operation is the default**; no GPU or CUDA installation
 is needed. Install once; the command you run determines which analyses happen.
 
 ### Software
@@ -286,7 +286,7 @@ conda run --no-capture-output -n bakta_env bakta_db download \
 The database directory is `$HOME/databases/metahopper/bakta/db`.
 
 For optional Kraken2 cleanup, prepare a mixed database with relevant eukaryotic
-and prokaryotic references; see [Kraken2 database setup](kraken2.md#prepare-a-database).
+and prokaryotic references; see [Kraken2 database setup](host-filtering.md#prepare-a-database).
 A human-only host reference does not provide broad insect-host coverage.
 
 ## 7. Write the configuration and verify the installation
@@ -387,7 +387,7 @@ python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
 
 Choose threads/memory for your server and replace the sample paths. This stops
 at the bins/BinaRena report, ready for [manual review](v2.md#2-review-and-save-bins).
-See [usage](usage.md) for supplied assemblies, one-pass analyses and reuse.
+See [usage](usage.md) for supplied assemblies, one-shot analyses and reuse.
 
 ## Update an existing server
 

@@ -7,7 +7,7 @@ Scroll zoom keeps a stable plot margin and batches redraws. The graph can use
 coverage from matching report contigs outside the selection and lets users choose
 an oriented path for TSV or overlap-checked FASTA export. Local FASTA loading enables
 saved-bin ZIP downloads; `metahopper_export.py` provides the equivalent backend
-exports. The one-pass runtime remains **1.227**. See [curation](v2.md).
+exports. The one-shot runtime remains **1.227**. See [curation](v2.md).
 
 ## Documentation and optional database growth
 
