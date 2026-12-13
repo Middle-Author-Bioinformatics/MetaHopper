@@ -1,3 +1,16 @@
+## V2 saved-bin workflow and fullscreen (2.0.0-dev9)
+
+- Make bin destinations explicit: opening a candidate no longer pre-fills its
+  name, and saving clears the selection/name and confirms success beside the
+  controls. List explicitly saved bins with counts/lengths and a saved-only TSV
+  export. Retain complete-set export under a separate disclosure.
+- Hide saved contigs from the working plot by default, across colour sets;
+  preserve axes, filters and zoom. Support saved-bin review, adding members,
+  unsaving and Undo without removing sequences from the catalogue.
+- Add Maximize with zoom/lasso/save/export available, collapsible plot settings,
+  native fullscreen plus a browser-window fallback, responsive canvas sizing
+  and Escape/Back exits. Keep tooltips inside the fullscreen panel.
+
 ## V2 axis units and scale choices (2.0.0-dev8)
 
 - Fix nonlinear axis ticks: transform dot positions while showing tick values
