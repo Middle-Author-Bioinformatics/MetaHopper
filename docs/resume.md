@@ -1,5 +1,22 @@
 # Resume and reuse
 
+## Curation workflow
+
+```bash
+python "$HOME/bin/MetaHopper/MetaHopperV2.py" --resume /data/project/Sample01
+python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sample01
+```
+
+`--resume` continues compatible completed work; `--refresh-report` changes only
+the HTML from a completed candidate run. Reusing an older one-pass run uses
+`--from-run` and a separate new output directory. Repeating `-o` on a nonempty
+V2 directory is rejected; use `--resume`. Keep retained reads and imported source
+runs available for later expansion.
+
+## One-pass workflow
+
+The commands and checkpoint details below apply to **MetaHopper.py**.
+
 Repeating a command with an existing `-o RUN` automatically checks completion
 records and reuses successful stages with matching inputs, settings and outputs.
 You can also restore a run's saved arguments with:

@@ -1,5 +1,17 @@
 # Version history
 
+## Documentation and optional database growth
+
+The main guide now follows the curation workflow: assemble, review, export and
+expand. Installation is consolidated for CPU binning, QUAST and optional Kraken2
+cleanup. The eukaryotic-reference helper builds a new mixed Kraken2 version from
+a completed run or reviewed FASTAs. It leaves the previous database unchanged.
+See the [reviewable change list](documentation-update.md).
+
+The runtime identifiers remain `MetaHopper.py` **1.227** and `MetaHopperV2.py`
+**2.0.0-dev10**. Documentation changes do not relabel historical results or claim
+that a new stable release was made.
+
 ## Unreleased — helper scripts in one directory
 
 Keep the main `python MetaHopper.py` command. Standalone commands now live in
@@ -75,8 +87,8 @@ while sharing a version. Scientific results retain their recorded provenance.
 
 The [original changelog](https://github.com/Middle-Author-Bioinformatics/MetaHopper/blob/main/CHANGES.md)
 preserves the earlier internal 2.x descriptions. Historical statements describe
-those snapshots and may have been superseded. This manual documents the current
-1.226 behavior.
+those snapshots and may have been superseded. The current guide covers both analysis routes; older entries describe their
+historical behavior.
 
 ## Release practice
 

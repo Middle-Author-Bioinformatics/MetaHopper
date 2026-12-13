@@ -1,5 +1,20 @@
 # Share a portable report
 
+## Share the curation report
+
+For `MetaHopperV2.py`, send **only `metahopper_report.html`**. Recipients open it
+in a browser, save bins and export `metahopper_saved_bins.tsv`. Return that TSV
+to the backend with the original run directory for expansion. Export before
+closing the report; edits are held in the open page.
+
+Sequences and reads stay on the backend. Graph inspection additionally needs
+the matching GFA on the recipient's computer. After expansion, the backend's
+`metahopper_final_bins.zip` contains the chosen bin FASTAs and analysis outputs.
+
+## One-pass portable ZIP
+
+The ZIP instructions below apply to **MetaHopper.py**.
+
 MetaHopper creates **`RUN/metahopper_portable.zip`** alongside the HTML
 report. Recipients extract it and open `metahopper_report.html`; they need no
 MetaHopper installation, account or local web server.

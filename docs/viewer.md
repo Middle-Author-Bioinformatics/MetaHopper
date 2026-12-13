@@ -1,5 +1,23 @@
 # Using the interactive report
 
+## Bins and BinaRena curation report
+
+The `MetaHopperV2.py` report is a single offline HTML file with two tabs. Each
+point in BinaRena is a contig. Click a bin name in **Bins** to select its contigs,
+or drag a lasso in BinaRena. Enter a name, then **Save selection as bin**; saved
+contigs leave the working plot. Click their saved-bin name to review them again.
+Export the TSV before closing the page.
+
+**Zoom** enables scroll zoom and drag-to-pan; turn it off to lasso. **Maximize**
+keeps both modes available full screen. **Exclude names** can hide `unassigned`
+dots. Point sizes can use coverage, length, GC or coding density; **Uniform size**
+restores very small dots. After selecting contigs, **Assembly graph → Load assembly
+graph** loads a local GFA. See [curation controls](v2.md#familiar-bin-exploration-controls).
+
+## One-pass report
+
+The remaining annotation/download controls describe the **MetaHopper.py** report.
+
 For offline sharing, required sequence/graph files, and package-size tradeoffs,
 see [Share a portable report](sharing.md).
 

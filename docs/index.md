@@ -1,27 +1,39 @@
 # MetaHopper
 
-MetaHopper turns short-read metagenomes into taxonomic contig partitions,
-guarded reassembly candidates and interactive reports for manual review.
-Optional modules add CheckM quality estimates, Bakta annotation, HMM pathway
-evidence and comparative gene-content matrices.
+MetaHopper turns metagenomic reads into candidate genome bins that you can review
+on your own computer. A **contig** is an assembled DNA sequence; a **bin** is a
+collection of contigs that may belong to the same genome.
 
-The main guide covers MetaHopper **1.226**. The separate experimental
-[V2 curation-first workflow](v2.md) preserves that entry point and adds candidate
-binning, quality assessment, manual export and post-curation expansion. See the [version history](releases.md).
+The main route through this guide is **assemble → review bins → expand the chosen
+bins**, using `MetaHopperV2.py`. The existing `MetaHopper.py` command remains
+available for a continuous, one-pass analysis.
 
-| I want to… | Start here |
+## Start here
+
+1. [Install the software and databases](installation.md) once on the analysis server.
+2. [Run a sample](usage.md) to assemble reads, generate candidate bins and assess quality.
+3. [Review and export bins](v2.md#2-review-and-save-bins) in the standalone HTML report.
+4. [Expand the chosen bins](v2.md#3-expand-the-chosen-bins) and add functional analyses.
+
+| Task | Guide |
 | --- | --- |
-| Install on a Linux server | [Installation](installation.md) and [configuration](configuration.md) |
-| Analyze reads or an existing assembly | [Running an analysis](usage.md) |
-| Work with saved runs and collections | [Helpers and collections](helpers.md) |
-| Generate alternative candidate MAG bins | [Secondary binning](secondary-binning.md) |
-| Understand output files and biological limits | [Results](results.md) |
-| Curate contigs and export graph nodes | [Viewer](viewer.md) and [assembly graphs](graphs.md) |
-| Add functions or compare gene content | [Bakta](annotation.md), [PathwayGenie](pathways.md), [matrices](gene-content.md) |
-| Refresh and share reports | [Server use and local reports](backend.md) |
-| Recover an interrupted run | [Resume and reuse](resume.md) |
+| First analysis, supplied assembly, resume or reuse | [Running an analysis](usage.md) |
+| Follow the complete curation workflow | [Curate bins before expansion](v2.md) |
+| Remove host/eukaryotic reads before assembly | [Host FASTA](host-filtering.md) or [optional Kraken2 cleanup](kraken2.md) |
+| Compare MetaBAT2, COMEbin and TaxVAMB bins | [Binning methods](secondary-binning.md) |
+| Find the HTML, FASTAs, quality scores and graphs | [Results](results.md) |
+| Add eukaryotic references for future cleanup | [Extend a Kraken2 database](kraken2.md#add-eukaryotic-contigs-for-future-runs) |
+| Summarize samples or create gene-content matrices | [Helper scripts](helpers.md) |
+| Refresh/share reports or troubleshoot | [Server use](backend.md), [sharing](sharing.md), [troubleshooting](troubleshooting.md) |
 
-!!! note "What a bin represents"
-    A taxonomic bin may contain several genomes or strains. A label, gene call,
-    graph connection or CheckM score does not establish a pure, complete genome.
-    Review the evidence before treating a bin as an organism.
+## A practical two- or three-day sequence
+
+- **Day 1:** understand the inputs, check installation and start one sample. Assembly
+  and database searches can run overnight. Use an instructor-provided completed
+  run if the group needs results immediately.
+- **Day 2:** compare bin sets, explore the contig plot, save bins and export their assignments.
+- **Day 3:** expand the chosen bins, compare quality and examine annotations/pathways.
+  For a two-day session, demonstrate this stage with prepared results.
+
+A bin label or high completeness estimate does not establish a pure genome.
+Review coverage, sequence composition, taxonomy and contamination together.
