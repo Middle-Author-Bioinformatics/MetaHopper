@@ -389,6 +389,15 @@ elif name=='comebin':
         source.write_text(text);Path(registry['catalogue']).write_text('>changed\nACGT\n')
         with self.assertRaisesRegex(ValueError,'catalogue changed'):expansion.import_selection(source,registry,calls)
 
+    def test_saved_subset_js_export_resolves_only_explicitly_chosen_contigs(self):
+        registry=self.prepare_v2(['none']);calls={r['contig']:r for r in self.calls}
+        cid=next(iter(self.records))
+        source=self.selection_text(registry,self.root/'metahopper_saved_bins.tsv',{cid:'Chosen bin'})
+        selected=expansion.import_selection(source,registry,calls)
+        self.assertEqual(len(selected),1)
+        self.assertEqual(selected[0]['label'],'Chosen bin')
+        self.assertEqual(dict(selected[0]['records']),{cid:self.records[cid]})
+
     def test_selection_rejects_wrong_run_overlap_modified_sequences_and_zip_paths(self):
         registry=self.prepare_v2(['none']);calls={r['contig']:r for r in self.calls}
         source=self.selection_zip(registry,self.root/'selection.zip')

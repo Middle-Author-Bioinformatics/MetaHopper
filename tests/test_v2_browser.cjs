@@ -12,15 +12,15 @@ const data={catalogue_sha256:'catalogue',candidate_signature:'signature',backend
  {id:'set_d',set:'metabat2_standard',label:'Binner Beta',members:['contig_b'],quality:{}}]};
 
 function boot(input=data){
- const elements=new Map(),arcs=[],paths=[],texts=[];let lastBlob,currentPath=[];
+ const elements=new Map(),arcs=[],paths=[],texts=[],handlers={},windowHandlers={};let lastBlob,lastFilename,currentPath=[],currentArcs=[];
  const context=new Proxy({
-   arc:(...args)=>arcs.push(args),beginPath:()=>{currentPath=[];},
+   arc:(...args)=>{arcs.push(args);currentArcs.push(args);},clearRect:()=>{currentArcs=[];},beginPath:()=>{currentPath=[];},
    moveTo:(...args)=>currentPath.push(['M',...args]),lineTo:(...args)=>currentPath.push(['L',...args]),
    closePath:()=>currentPath.push(['Z']),stroke:()=>paths.push([...currentPath]),
    measureText:text=>({width:text.length*7}),fillText:(...args)=>texts.push(args)
  },{get:(o,k)=>o[k]||(()=>{})});
  class Element {
-  constructor(tag='div'){this.tag=tag;this.style={};this.children=[];this.value='';this.hidden=false;this.disabled=false;this.clientWidth=800;this.classList={add(){},remove(){}};}
+  constructor(tag='div'){this.tag=tag;this.style={};this.children=[];this.value='';this.hidden=false;this.disabled=false;this.checked=false;this.clientWidth=800;this.clientHeight=540;const classes=new Set();this.classList={add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)};}
   append(...nodes){this.children.push(...nodes);}
   replaceChildren(...nodes){this.children=nodes;if(this.tag==='select')this.value=nodes[0]?.value||'';}
   addEventListener(name,fn){this[name]=fn;}
@@ -28,31 +28,32 @@ function boot(input=data){
   getBoundingClientRect(){return {left:0,top:0};}
   setPointerCapture(){}
   setAttribute(key,value){this[key]=value;}
-  click(){if(!this.disabled)this.onclick?.();}
+  click(){if(this.tag==='a')lastFilename=this.download;if(!this.disabled)return this.onclick?.();}
  }
  for(const match of htmlSource.matchAll(/id="([^"]+)"/g))elements.set(match[1],new Element());
  for(const match of htmlSource.matchAll(/<select id="([^"]+)"/g))elements.set(match[1],new Element('select'));
- elements.get('power').value='1';elements.get('plotPanel').hidden=true;elements.get('data').textContent=JSON.stringify(input);
- const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})};
- vm.runInNewContext(code,{document,module:{exports:{}},window:{addEventListener(){}},console,Blob,TextEncoder,TextDecoder,DataView,Uint8Array,Map,Set,
+ elements.get('power').value='1';elements.get('hideSaved').checked=true;elements.get('plotPanel').hidden=true;elements.get('data').textContent=JSON.stringify(input);
+ const document={body:new Element(),addEventListener:(name,fn)=>{handlers[name]=fn;},getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})};
+ vm.runInNewContext(code,{document,module:{exports:{}},window:{addEventListener:(name,fn)=>{windowHandlers[name]=fn;}},console,Blob,TextEncoder,TextDecoder,DataView,Uint8Array,Map,Set,
    devicePixelRatio:1,innerWidth:1200,innerHeight:900,confirm:()=>true,setTimeout:fn=>fn(),URL:{createObjectURL:blob=>{lastBlob=blob;return 'blob:x';},revokeObjectURL(){}},globalThis:{}});
  const el=id=>elements.get(id),click=id=>el(id).click();
- return {el,click,arcs,paths,texts,blob:()=>lastBlob};
+ return {el,click,arcs,paths,texts,handlers,windowHandlers,document,currentArcs:()=>currentArcs,filename:()=>lastFilename,blob:()=>lastBlob};
 }
 
-async function exported(app){
- app.click('export');
+async function exported(app,button='export'){
+ app.click(button);
  const blob=app.blob(),text=await blob.text(),lines=text.trimEnd().split('\n');
  assert.equal(blob.type,'text/tab-separated-values;charset=utf-8');
  assert.equal(lines[0],'# metahopper-v2-curation\t1');assert.equal(lines[2],'contig\tbin');
  return {text,...JSON.parse(lines[1].slice('# metadata\t'.length)),assignments:Object.fromEntries(lines.slice(3).map(line=>line.split('\t')))};
 }
-function selectFirst(app){const[x,y]=app.arcs.at(-2);app.el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});app.el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});}
+function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});app.el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});}
 
 (async()=>{
  const app=boot(),{el,click,arcs,paths}=app;
  assert.equal(el('load'),undefined);assert(!htmlSource.includes('Load assignments'));assert.equal(V2.parseText,undefined);
  assert.equal(el('assign').disabled,true);assert.equal(el('unassign').disabled,true);
+ assert.equal(el('exportSaved').disabled,true);assert.equal(el('label').value,'');assert.equal(el('savedSummary').textContent,'No bins saved yet.');
  assert.equal(el('backendStatus').hidden,false);assert(el('backendStatus').textContent.includes('COMEbin skipped: insufficient marker seeds'));
  assert.equal(el('rows').children.length,2);click('plotTab');assert.equal(el('plotPanel').hidden,false);
 
@@ -66,9 +67,14 @@ function selectFirst(app){const[x,y]=app.arcs.at(-2);app.el('canvas').onpointerd
  const preview=paths.at(-1);assert.deepEqual(preview[0],['M',...start]);assert.deepEqual(preview.at(-1),['Z'],'lasso must close back to its start while drawing');
  canvas.onpointerup({clientX:end[0],clientY:end[1]});
  assert.equal(el('selected').textContent,'1 selected');assert.equal(el('assign').disabled,false);
- el('label').value='Merged';click('assign');assert.equal(el('status').textContent,'Assigned 1 contigs to Merged.');
+ el('label').value='Merged';click('assign');assert(el('status').textContent.includes('Saved 1 contigs as “Merged”'));
+ assert.equal(el('label').value,'');assert.equal(el('selected').textContent,'0 selected');assert.equal(el('assign').disabled,true);assert.equal(el('plotTitle').textContent,'Contig explorer');
+ assert(el('shown').textContent.startsWith('0 of 2'));assert(el('shown').textContent.includes('1 saved contigs hidden'));
+ assert.equal(el('savedBins').children[0].children[0].textContent,'Merged');
+ assert.deepEqual((await exported(app,'exportSaved')).assignments,{contig_a:'Merged'});assert.equal(app.filename(),'metahopper_saved_bins.tsv');
  let saved=await exported(app);assert.deepEqual(saved.assignments,{contig_a:'Merged',contig_b:'Beta'});assert.equal(saved.baseline,'taxonomy_genus');
  click('undo');saved=await exported(app);assert.deepEqual(saved.assignments,{contig_a:'Alpha',contig_b:'Beta'},'first assignment must undo to the complete baseline');
+ assert(el('shown').textContent.startsWith('1 of 2'));assert.equal(el('savedSummary').textContent,'No bins saved yet.');assert.equal(el('selected').textContent,'1 selected');
  click('clear');assert.equal(el('selected').textContent,'0 selected');assert.equal(el('assign').disabled,true);
  click('resetFilters');click('fit');
 
@@ -85,24 +91,53 @@ function selectFirst(app){const[x,y]=app.arcs.at(-2);app.el('canvas').onpointerd
  el('exclude').value='beta';el('exclude').oninput();assert(el('shown').textContent.startsWith('1 of 2'));
  assert.equal((await exported(app)).assignments.contig_b,'Beta');
  el('q').value='beta';el('q').oninput();assert(el('shown').textContent.startsWith('0 of 2'));click('resetFilters');assert(el('shown').textContent.startsWith('2 of 2'));
- click('binsTab');el('rows').children[1].children[0].children[0].click();assert.equal(el('plotPanel').hidden,false);assert.equal(el('selected').textContent,'1 selected');assert(el('plotTitle').textContent.startsWith('Beta'));
+ click('binsTab');el('rows').children[1].children[0].children[0].click();assert.equal(el('plotPanel').hidden,false);assert.equal(el('selected').textContent,'1 selected');assert.equal(el('plotTitle').textContent,'Contig explorer · 1 selected');assert(el('status').textContent.includes('from Beta'));
  click('backToBins');el('rows').children[0].children[8].children[0].click();assert.equal(el('binDetails').hidden,false);assert.equal(el('binContigs').children[0].children[0].textContent,'contig_a');
  click('plotTab');click('clear');click('fit');
  el('x').value='bin_completeness';el('color').value='taxonomy_genus';let prior=arcs.length;el('color').onchange();assert.equal(arcs.length-prior,2);
  el('color').value='curated';prior=arcs.length;el('color').onchange();assert.equal(arcs.length,prior,'edited curation must not borrow candidate quality scores');
 
  const bins=boot();bins.el('rows').children[0].children[0].children[0].click();assert.equal(bins.el('assign').disabled,false);
+ assert.equal(bins.el('label').value,'','opening a candidate must not silently choose its name as the destination');
  bins.el('label').value='From bin link';bins.click('assign');assert.deepEqual((await exported(bins)).assignments,{contig_a:'From bin link',contig_b:'Beta'});
+ assert.deepEqual((await exported(bins,'exportSaved')).assignments,{contig_a:'From bin link'});assert(bins.el('shown').textContent.startsWith('1 of 2'));
 
- // First edits use the plot's displayed candidate set, even when the Bins selector differs.
+ // Saving an unchanged candidate name is still an explicit save and hides it.
+ const same=boot();same.click('plotTab');selectFirst(same);const remaining=same.currentArcs()[1].slice(0,2);same.el('label').value='Alpha';same.click('assign');
+ assert.deepEqual(same.currentArcs()[0].slice(0,2),remaining,'saving must preserve the working view');
+ assert.deepEqual((await exported(same,'exportSaved')).assignments,{contig_a:'Alpha'});
+ assert.deepEqual((await exported(same)).assignments,{contig_a:'Alpha',contig_b:'Beta'});
+ same.el('hideSaved').checked=false;same.el('hideSaved').onchange();assert.equal(same.currentArcs().length,2);
+ same.el('hideSaved').checked=true;same.el('hideSaved').onchange();assert.equal(same.currentArcs().length,1);
+ selectFirst(same);same.el('label').value='Alpha';same.click('assign');assert.equal(same.currentArcs().length,0);
+ assert.equal(same.el('savedBins').children.length,1);assert.deepEqual((await exported(same,'exportSaved')).assignments,{contig_a:'Alpha',contig_b:'Alpha'});
+ same.click('undo');assert.equal(same.currentArcs().length,1);assert.deepEqual((await exported(same,'exportSaved')).assignments,{contig_a:'Alpha'});
+
+ // Unsave restores the initial candidate assignment and returns the contigs.
  const remove=boot();remove.click('plotTab');remove.el('color').value='metabat2_standard';remove.el('color').onchange();selectFirst(remove);
- assert.equal(remove.el('unassign').disabled,false);remove.click('unassign');saved=await exported(remove);
- assert.equal(saved.baseline,'metabat2_standard');assert.deepEqual(saved.assignments,{contig_b:'Binner Beta'});
- remove.click('undo');assert.deepEqual((await exported(remove)).assignments,{contig_a:'Binner Alpha',contig_b:'Binner Beta'});
+ assert.equal(remove.el('unassign').disabled,true);remove.el('label').value='Saved Alpha';remove.click('assign');saved=await exported(remove,'exportSaved');
+ assert.equal(saved.baseline,'metabat2_standard');assert.deepEqual(saved.assignments,{contig_a:'Saved Alpha'});
+ remove.el('savedBins').children[0].children[0].click();assert.equal(remove.el('hideSaved').checked,false);assert.equal(remove.el('label').value,'Saved Alpha');
+ assert.equal(remove.el('unassign').disabled,false);remove.click('unassign');assert.equal(remove.el('exportSaved').disabled,true);
+ assert.deepEqual((await exported(remove)).assignments,{contig_a:'Binner Alpha',contig_b:'Binner Beta'});
+ remove.click('undo');assert.deepEqual((await exported(remove,'exportSaved')).assignments,{contig_a:'Saved Alpha'});
 
  const unchanged=boot();unchanged.el('color').value='metabat2_standard';unchanged.el('color').onchange();saved=await exported(unchanged);
  assert.equal(saved.baseline,'metabat2_standard');assert.deepEqual(saved.assignments,{contig_a:'Binner Alpha',contig_b:'Binner Beta'});
  unchanged.el('set').value='taxonomy_genus';unchanged.click('start');assert.deepEqual((await exported(unchanged)).assignments,{contig_a:'Alpha',contig_b:'Beta'});
+
+ // Maximization supports native fullscreen and a CSS fallback, keeping data and controls.
+ const full=boot();full.click('plotTab');const panel=full.el('plotPanel');
+ panel.requestFullscreen=async()=>{full.document.fullscreenElement=panel;full.handlers.fullscreenchange();};
+ full.document.exitFullscreen=async()=>{full.document.fullscreenElement=null;full.handlers.fullscreenchange();};
+ full.el('canvas').clientHeight=720;await full.click('fullscreen');assert.equal(full.el('fullscreen')['aria-pressed'],'true');
+ assert(panel.classList.contains('maximized'));assert.equal(full.document.body.style.overflow,'hidden');assert.equal(full.el('canvas').height,720);
+ assert.equal(typeof full.el('canvas').wheel,'function');assert.equal(typeof full.el('canvas').onpointerdown,'function');
+ full.handlers.keydown({key:'Escape'});assert.equal(full.el('fullscreen')['aria-pressed'],'false');assert.equal(full.document.body.style.overflow,'');
+ panel.requestFullscreen=async()=>{throw Error('unsupported');};await full.click('fullscreen');assert(panel.classList.contains('maximized'));
+ full.el('canvas').clientHeight=650;full.windowHandlers.resize();assert.equal(full.el('canvas').height,650);
+ selectFirst(full);full.el('label').value='Fullscreen bin';full.click('assign');assert.deepEqual((await exported(full,'exportSaved')).assignments,{contig_a:'Fullscreen bin'});
+ full.click('backToBins');assert.equal(panel.hidden,true);assert(!panel.classList.contains('maximized'));assert.equal(full.document.body.style.overflow,'');
 
  // The reported billion-scale coverage was ~2,215 cubed. Tick labels must stay
  // in original depth units for every transform, while signed PCA keeps negatives.
@@ -136,5 +171,5 @@ function selectFirst(app){const[x,y]=app.arcs.at(-2);app.el('canvas').onpointerd
  assert.throws(()=>V2.validateSelection({...manifest,assignments:{unknown:'a'}},data),/Invalid/);
  assert.throws(()=>V2.validateSelection({...manifest,assignments:{contig_a:'bad\tlabel'}},data),/Invalid/);
  assert.equal(V2.inPolygon(1,1,[[0,0],[3,0],[3,3],[0,3]]),true);assert.equal(V2.inPolygon(4,4,[[0,0],[3,0],[3,3],[0,3]]),false);
- console.log('V2 browser: raw-unit axis ticks, grouped scales, signed PCA, direct assignment/undo, lasso, TSV export and zoom passed');
+ console.log('V2 browser: saved-bin visibility and exports, undo, fullscreen, lasso, zoom and raw-unit axes passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
