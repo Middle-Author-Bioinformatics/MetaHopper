@@ -29,6 +29,7 @@ nav:
           - Read QC: read-qc.md
           - Host subtraction and eukaryotic filtering: host-filtering.md
       - Running an analysis: usage.md
+      - Reviewing and exporting bins: v2.md
       - Downstream analysis tools: helpers.md
       - Bin reassembly: reassembly.md
   - Results:
