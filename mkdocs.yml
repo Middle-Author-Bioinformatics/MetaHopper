@@ -9,13 +9,13 @@ extra_css:
   - assets/branding.css
 plugins:
   - search
-not_in_nav: |
-  /kraken2.md
 markdown_extensions:
   - admonition
   - tables
   - toc:
       permalink: true
+exclude_docs: |
+  kraken2.md
 validation:
   nav:
     omitted_files: warn
