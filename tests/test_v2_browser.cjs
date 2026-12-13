@@ -78,6 +78,24 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
  click('clear');assert.equal(el('selected').textContent,'0 selected');assert.equal(el('assign').disabled,true);
  click('resetFilters');click('fit');
 
+ // Missing candidate membership must match the name shown for gray dots.
+ const unassigned=boot({...data,points:[...data.points,{id:'unbinned',length:6,GC:45,coverage:1,coding_density:.6}]});
+ unassigned.click('plotTab');unassigned.el('color').value='metabat2_standard';unassigned.el('color').onchange();
+ unassigned.el('exclude').value='Unass';unassigned.el('exclude').oninput();assert(unassigned.el('shown').textContent.startsWith('2 of 3'));
+ assert(!unassigned.el('legend').children.some(n=>n.children.some(c=>c.textContent==='Unassigned')));
+ assert.deepEqual((await exported(unassigned)).assignments,{contig_a:'Binner Alpha',contig_b:'Binner Beta'});
+ unassigned.el('exclude').value='';unassigned.el('q').value='UNASSIGNED';unassigned.el('q').oninput();assert(unassigned.el('shown').textContent.startsWith('1 of 3'));
+ assert.equal(V2.nameMatches('unbinned',undefined,'','Unass'),false);
+ // Cubed coverage must be able to remove low-depth dots from rendering/hit tests.
+ const sized=boot({...data,points:data.points.map((p,i)=>({...p,coverage:i?1000:10}))});sized.click('plotTab');
+ sized.el('size').value='coverage';sized.el('power').value='3';sized.el('power').onchange();assert.equal(sized.currentArcs().length,1);
+ assert(sized.el('shown').textContent.includes('1 too small to draw'));
+ sized.el('power').value='0';sized.el('power').onchange();assert.equal(sized.currentArcs().length,2);
+ selectFirst(sized);sized.el('power').value='3';sized.el('power').onchange();assert.equal(sized.currentArcs().length,2,'selected low-coverage dots remain inspectable');
+ assert.equal(sized.el('showGraph').disabled,false);
+ assert(V2.pointRadius(10,1000,3)<.000012);
+ assert.equal(V2.pointRadius(0,1000,3),0);assert.equal(V2.pointRadius(undefined,1000,3),0);assert.equal(V2.pointRadius(undefined,1000,0),3);
+ assert.equal(V2.pointRadius(.8,.8,1),11);
  assert.equal(V2.nameMatches('k141_123','Unclassified Bacteria','','UNCLASSIFIED'),false);
  assert.equal(V2.nameMatches('alpha','Beta','gamma, beta',''),true);
  assert.equal(V2.scale(-4,'sq'),-16);assert.equal(V2.scale(-8,'cbrt'),-2);
