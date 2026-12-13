@@ -1,3 +1,17 @@
+## V2 viewer restoration and optional Kraken2 depletion (2.0.0-dev6 / 1.227)
+
+- Restore the original report palette and BinaRena control layout. Bin-name links
+  select/focus the clicked bin; add separate bin details, restrict-to-bin, visible
+  name inclusion/exclusion, scroll zoom/pan, signed axis scaling and stable zoom
+  on tab switches. Keep full-set TSV curation/export and hidden-point integrity.
+- Add `MetaHopperV2.py --refresh-report RUN` to update completed candidate reports
+  from checked saved results without invoking analysis tools or changing TSV identity.
+- Add opt-in `--kraken2-db` / `--kraken2-confidence` before MEGAHIT, after QC and
+  optional host mapping. Keep non-eukaryotic/unclassified fragments and disjoint
+  passing paired/single streams; record counts, database identities and timing.
+  Propagate retained reads through mapping, binning and expansion. Defaults and
+  the V1 output/report structure remain unchanged.
+
 ## V2 COMEbin marker-seed limits (2.0.0-dev5)
 
 - Recognize the specific COMEbin status-3 insufficient-marker-seed outcome only

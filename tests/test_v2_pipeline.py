@@ -238,6 +238,20 @@ class V2Tests(unittest.TestCase):
         commands=[json.loads(s)['command'] for s in (self.output/'binning/commands.jsonl').read_text().splitlines() if 'command' in json.loads(s)]
         maxps=[c[c.index('--maxP')+1] for c in commands if '--maxP' in c];self.assertEqual(maxps,['99','95','90'])
 
+    def test_report_only_refresh_preserves_analysis_and_curation_identity(self):
+        self.prepare_v2(['none'])
+        paths=[self.output/'v2_run.json',self.output/'candidate_bins.json',self.output/'quality/quality.json',
+               self.output/'initial/final/assembly/consolidated_contigs.fasta']
+        before={str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
+        html=self.output/'metahopper_report.html';html.write_text('old presentation')
+        with patch.object(legacy,'main',side_effect=AssertionError('No pipeline on refresh')),patch.object(quality,'preflight',side_effect=AssertionError('No external tool preflight on refresh')):
+            v2.cli(['--refresh-report',str(self.output)])
+        self.assertIn('Exclude names',html.read_text());self.assertIn('Zoom mode: scroll to zoom',html.read_text())
+        self.assertEqual(before,{str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths})
+        saved=json.loads((self.output/'quality/quality.json').read_text());next(iter(saved.values()))['completeness_percent']=100
+        b.atomic_json(self.output/'quality/quality.json',saved)
+        with self.assertRaisesRegex(SystemExit,'quality results changed'):v2.cli(['--refresh-report',str(self.output)])
+
     def test_requested_backend_failure_stops_before_report_and_can_resume(self):
         real=b.execute_method
         def fail(output,method,*args,**kwargs):

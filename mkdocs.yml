@@ -30,6 +30,7 @@ nav:
       - Read processing and assembly:
           - Read QC: read-qc.md
           - Host subtraction: host-filtering.md
+          - Kraken2 eukaryotic filtering: kraken2.md
           - Guarded reassembly: reassembly.md
   - V2 curation-first workflow: v2.md
   - Results:
