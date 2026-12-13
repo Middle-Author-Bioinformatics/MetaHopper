@@ -60,6 +60,8 @@ const V2 = (() => {
 if(typeof module!=='undefined')module.exports=V2;
 if(typeof document!=='undefined')(() => {
   const data=JSON.parse(document.getElementById('data').textContent), $=id=>document.getElementById(id);
+  const backendNotes=(data.backend_status||[]).map(row=>row.reason).filter(Boolean);
+  $('backendStatus').textContent=backendNotes.join('\n');$('backendStatus').hidden=!backendNotes.length;
   let assignments=Object.create(null),baseline=null,started=false,history=[],selected=new Set(),hits=[],gesture=null,displayLabels=new Map();
   const points=data.points, byId=new Map(points.map(p=>[p.id,p])), sets=data.sets||[...new Set(data.bins.map(b=>b.set))], palette=['#76c7c5','#cd8f55','#7fa7d5','#c8bd70','#bc8fbf','#8cbe8a','#dc9393','#8db7c4'];
   const options=(node,items)=>{node.replaceChildren(...items.map(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;return o;}));};

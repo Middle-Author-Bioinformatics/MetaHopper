@@ -20,6 +20,7 @@ from helper_script._internal import metahopper_v2_expand as expansion
 from helper_script._internal import metahopper_v2_quality as quality
 from helper_script._internal.metahopper_v2_report import report_data, write_report
 from tests.test_secondary_binning import TOOL
+from tests.test_comebin_marker_outcome import marker_rows
 
 QUALITY_TOOL = r'''
 import sys,json
@@ -249,6 +250,69 @@ class V2Tests(unittest.TestCase):
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
             v2.cli(['--resume',str(self.output)])
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['status'],'completed')
+
+    def failing_marker_backend(self, repeated=False, unmatched=False, status=3):
+        # Training is a fixture; preserve its artifact to prove recovery does not rerun it.
+        template = r'''
+elif name=='comebin':
+ from tests.test_comebin_marker_outcome import marker_rows
+ reference=Path(val('-a'));root=Path(val('-o'));root.mkdir(parents=True)
+ (root/'trained_embeddings.fixture').write_text('preserved completed training')
+ ids=[c for c,s in fasta(reference)]
+ Path(str(reference)+'.bacar_marker.hmmout').write_text(marker_rows(ids,repeated=REPEATED,unmapped=UNMATCHED))
+ Path(str(reference)+'.bacar_marker.2quarter_lencutoff_1001.seed.err').write_text('Marker hits mapped to input contigs, but no usable marker seed set could be generated.')
+ print('RuntimeError: Marker seed generation failed with status STATUS; stderr=fixture')
+ raise SystemExit(1)
+'''.replace('REPEATED',repr(repeated)).replace('UNMATCHED',repr(unmatched)).replace('STATUS',str(status))
+        # The subprocess also needs this checkout for the shared synthetic rows.
+        tool=self.root/'limited_comebin.py'
+        tool.write_text('import sys\nsys.path.insert(0,'+repr(str(Path(__file__).resolve().parents[1]))+')\n'+
+                        TOOL.replace("elif name in ('vamb','comebin'):",template+"elif name in ('vamb','comebin'):"))
+        self.tools['comebin']=[sys.executable,str(tool),'comebin']
+        b.atomic_json(self.config,dict(tools=self.tools))
+
+    def test_insufficient_comebin_seeds_continue_to_taxvamb_quality_and_explicit_report_status(self):
+        self.failing_marker_backend();registry=self.prepare_v2()
+        self.assertNotIn('comebin',registry['sets']);self.assertIn('taxvamb',registry['sets'])
+        skipped=registry['backend_status'][0];self.assertEqual(skipped['status'],'skipped')
+        self.assertEqual(skipped['marker_evidence']['contigs_per_marker'],{'1':38,'2':2})
+        self.assertEqual(json.loads((self.output/'binning/comebin/result.json').read_text())['status'],'failed')
+        self.assertEqual(json.loads((self.output/'binning/comebin/v2_skip.json').read_text())['status'],'skipped')
+        state=json.loads((self.output/'v2_run.json').read_text());self.assertEqual(state['status'],'completed')
+        self.assertNotIn('error',state);self.assertEqual(state['backend_status'][0]['reason_code'],'insufficient_marker_seeds')
+        metrics=json.loads((self.output/'quality/quality.json').read_text())
+        self.assertTrue(any(row['set']=='taxvamb' and row['id'] in metrics for row in registry['bins']))
+        html=(self.output/'metahopper_report.html').read_text()
+        self.assertIn('COMEbin skipped: insufficient marker seeds',html);self.assertIn('id="backendStatus"',html)
+
+    def test_resume_old_marker_failure_preserves_training_mapping_and_metabat_outputs(self):
+        self.failing_marker_backend()
+        with patch.object(v2,'recover_no_seeds',return_value=None),self.assertRaises(SystemExit):self.prepare_v2()
+        work=self.output/'binning'
+        paths=[work/'mapping.json',work/'comebin/result.json',work/'comebin/run.log',work/'comebin/raw/trained_embeddings.fixture']
+        paths += sorted(work.glob('metabat2_*/result.json'))
+        before={str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
+        with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
+            v2.cli(['--resume',str(self.output),'-t','3'])
+        self.assertEqual(before,{str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths})
+        self.assertFalse(list(work.glob('comebin.previous-*')))
+        self.assertEqual(json.loads((work/'taxvamb/result.json').read_text())['status'],'completed')
+        record=json.loads((self.output/'v2_run.json').read_text());self.assertEqual(record['status'],'completed');self.assertNotIn('error',record)
+        signature=record['candidate_signature']
+        with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
+            v2.cli(['--resume',str(self.output)])
+        self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['candidate_signature'],signature)
+        proof=work/'contigs.fasta.bacar_marker.hmmout';proof.write_text(proof.read_text()+'# changed\n')
+        with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)),self.assertRaisesRegex(SystemExit,'skip evidence changed'):
+            v2.cli(['--resume',str(self.output)])
+
+    def test_marker_parser_failure_or_sufficient_seeds_do_not_hide_backend_errors(self):
+        for i, options in enumerate((dict(repeated=True),dict(unmatched=True),dict(status=2))):
+            with self.subTest(options=options):
+                self.output=self.root/f'FailedV2_{i}';self.failing_marker_backend(**options)
+                with self.assertRaisesRegex(SystemExit,'non-zero exit status'):self.prepare_v2()
+                self.assertFalse((self.output/'binning/comebin/v2_skip.json').exists())
+                self.assertFalse((self.output/'metahopper_report.html').exists())
 
     def test_quality_corrupt_cache_and_incomplete_external_output_are_not_success(self):
         path=self.root/'bin.fasta';legacy.write_fasta(path,[('a','ACGT'*30)])
