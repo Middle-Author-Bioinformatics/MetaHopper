@@ -2,7 +2,7 @@
 
 For assembling and reviewing candidate bins, start with the
 [curation workflow](v2.md). This page explains the methods and retains the
-one-pass integration reference below.
+one-shot integration reference below.
 
 Choose binning directly in **`MetaHopper.py`**. It is off by default and runs
 after the core analysis; the main invocation and taxonomic partitions stay familiar.
@@ -62,9 +62,9 @@ and other completed sets remain available. Other tool failures stop the run.
 CPU neural binning can take hours or longer; use a prepared run for a short
 teaching demonstration. See [curation commands and presets](v2.md).
 
-## One-pass workflow with MetaHopper.py
+## One-shot workflow with MetaHopper.py
 
-The sections below describe the existing one-pass integration, where additional
+The sections below describe the existing one-shot integration, where additional
 binning is off by default and uses the consolidated final assembly. Its behavior
 has not changed.
 
