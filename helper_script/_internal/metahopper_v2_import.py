@@ -9,6 +9,7 @@ import MetaHopper as legacy
 from helper_script import metahopper_binning as b
 from helper_script._internal import taxbin as tb
 from helper_script._internal.metahopper_state import digest
+from helper_script._internal.metahopper_reads import load_legacy_paired_qc
 
 
 @contextmanager
@@ -49,6 +50,8 @@ def source_context(source):
     for key, path in paths.items():
         if not b.within(path, source).is_file(): raise ValueError('Missing source ' + key + ': ' + str(path))
     libraries = b.read_libraries([source])
+    if libraries[0].get('legacy_qc_metadata'):
+        paths['legacy_qc_metadata'] = Path(libraries[0]['legacy_qc_metadata']['path'])
     if any(row['size'] == 0 for lib in libraries for row in lib['files']): raise ValueError('An imported retained-read file is empty')
     context = dict(source_run=str(source), inputs={key:dict(path=str(path),sha256=b.sha(path)) for key,path in paths.items()},
                    reads=[dict(files=lib['files'],host_filtered=lib['host_filtered']) for lib in libraries],
@@ -88,6 +91,10 @@ def import_initial(source, initial, ranks):
     record = dict(schema='metahopper-v2-import-1', status='running', context=context, signature=digest(context))
     b.atomic_json(manifest, record)
     try:
+        if 'legacy_qc_metadata' in paths:
+            legacy.note('Validating legacy paired QC FASTQs against fastp.json (read-only; one full scan)')
+            load_legacy_paired_qc(source, paired=bool(source_record['arguments'].get('read2')), validate=True)
+            legacy.note('Legacy paired QC FASTQ validation passed')
         sequences = {}
         for cid, seq in b.fasta(paths['assembly']):
             if cid in sequences: raise ValueError('Duplicate original assembly identifier: ' + cid)

@@ -232,21 +232,31 @@ def run_command(command, logfile, commands_file):
 
 
 def read_libraries(roots):
-    from helper_script._internal.metahopper_reads import load_qc
+    from helper_script._internal.metahopper_reads import load_qc, load_legacy_paired_qc
     from helper_script._internal.metahopper_host import load_host_reads
     result = []
     if len({Path(r).resolve().name for r in roots}) != len(roots): raise ValueError('Coverage sample folder names must be unique')
     for root in roots:
         root = Path(root).resolve(); manifest = completed_run(root)
         host = manifest.get('arguments', {}).get('host')
-        reads = load_host_reads(root) if host else load_qc(root)
+        legacy_qc = not host and not (root / 'qc/read_manifest.json').exists()
+        if host:
+            reads = load_host_reads(root)
+        elif legacy_qc:
+            reads = load_legacy_paired_qc(root, paired=bool(manifest.get('arguments', {}).get('read2')))
+        else:
+            reads = load_qc(root)
         if not reads: raise ValueError('No retained reads for ' + str(root))
         fingerprints = []
         for path in reads:
             within(path, root)
             stat = path.stat()
             fingerprints.append(dict(path=str(path), size=stat.st_size, mtime_ns=stat.st_mtime_ns))
-        result.append(dict(sample=root.name, run=str(root), reads=reads, files=fingerprints, host_filtered=bool(host)))
+        library = dict(sample=root.name, run=str(root), reads=reads, files=fingerprints, host_filtered=bool(host))
+        if legacy_qc:
+            metadata = within(root / 'qc/fastp.json', root)
+            library['legacy_qc_metadata'] = dict(path=str(metadata), sha256=sha(metadata))
+        result.append(library)
     return result
 
 
