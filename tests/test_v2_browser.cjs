@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const code=fs.readFileSync(require('node:path').join(__dirname,'../helper_script/_internal/metahopper_v2.js'),'utf8');
 const V2=require('../helper_script/_internal/metahopper_v2.js');
-const data={catalogue_sha256:'catalogue',candidate_signature:'signature',points:[
+const data={catalogue_sha256:'catalogue',candidate_signature:'signature',backend_status:[{method:'comebin',status:'skipped',reason:'COMEbin skipped: insufficient marker seeds (seed-selector median 1; requires at least 2).'}],points:[
  {id:'contig_a',length:8,GC:40,coverage:10,coding_density:.7,taxon_genus:'Alpha'},
  {id:'contig_b',length:4,GC:60,coverage:20,coding_density:.9,taxon_genus:'Beta'}],bins:[
  {id:'set_a',set:'taxonomy_genus',label:'Alpha',members:['contig_a'],quality:{completeness_percent:90,contamination_percent:1,N50:8,num_contigs:1}},
@@ -18,7 +18,7 @@ class Element {
  setPointerCapture(){}
  click(){this.onclick?.();}
 }
-for(const id of ['binsTab','plotTab','binsPanel','plotPanel','summary','rows','search','start','canvas','tooltip','legend','selected','curatedSummary','assign','unassign','undo','clear','zoomIn','zoomOut','fit','wheel','logX','logY','label','load','export','status','data'])elements.set(id,new Element());
+for(const id of ['binsTab','plotTab','binsPanel','plotPanel','summary','rows','search','start','canvas','tooltip','legend','selected','curatedSummary','assign','unassign','undo','clear','zoomIn','zoomOut','fit','wheel','logX','logY','label','load','export','status','data','backendStatus'])elements.set(id,new Element());
 for(const id of ['set','color','x','y','size','power','drag'])elements.set(id,new Element('select'));
 elements.get('power').value='1';elements.get('drag').value='lasso';elements.get('plotPanel').hidden=true;elements.get('data').textContent=JSON.stringify(data);
 const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})};
@@ -26,6 +26,7 @@ vm.runInNewContext(code,{document,module:{exports:{}},window:{addEventListener()
   devicePixelRatio:1,innerWidth:1200,innerHeight:900,confirm:()=>true,setTimeout:fn=>fn(),URL:{createObjectURL:blob=>{lastBlob=blob;return 'blob:x';},revokeObjectURL(){}},globalThis:{}});
 const el=id=>elements.get(id),click=id=>el(id).onclick();
 (async()=>{
+ assert.equal(el('backendStatus').hidden,false);assert(el('backendStatus').textContent.includes('COMEbin skipped: insufficient marker seeds'));
  assert.equal(el('rows').children.length,2);el('rows').children[0].children[0].children[0].onclick();assert.equal(el('selected').textContent,'1 selected');click('clear');click('start');assert(el('curatedSummary').textContent.includes('2 curated bins'));
  click('plotTab');assert.equal(el('plotPanel').hidden,false);assert(arcs.length>=2);
  const [x,y]=arcs[arcs.length-2];el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});assert.equal(el('selected').textContent,'1 selected');

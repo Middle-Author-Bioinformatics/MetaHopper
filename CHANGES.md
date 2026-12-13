@@ -1,3 +1,13 @@
+## V2 COMEbin marker-seed limits (2.0.0-dev5)
+
+- Recognize the specific COMEbin status-3 insufficient-marker-seed outcome only
+  after verifying saved inputs/settings and independently checking marker hits.
+  Record an explicit skipped method and continue to TaxVAMB, quality assessment
+  and the standalone dashboard. Keep other backend errors fatal.
+- Resume an existing matching failure without repeating training, mapping or
+  completed MetaBAT2 work. Preserve the failed attempt, embeddings and logs;
+  save checked evidence hashes in a separate skip receipt. Keep V1 unchanged.
+
 ## V2 older paired-QC compatibility (2.0.0-dev4)
 
 - Import completed older paired-only runs that have fastp JSON and retained R1/R2

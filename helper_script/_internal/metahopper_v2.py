@@ -13,8 +13,9 @@ from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_state import digest, output_lock
 from helper_script._internal import metahopper_v2_quality as quality
 from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import
+from helper_script._internal.metahopper_v2_comebin import recover_no_seeds, read_skip
 
-VERSION = '2.0.0-dev4'
+VERSION = '2.0.0-dev5'
 RANKS = ('phylum', 'class', 'order', 'family', 'genus', 'species')
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 
@@ -112,6 +113,9 @@ def candidate_registry(root):
                   classification=str((initial / 'classification/contig_classification.tsv').resolve()),
                   classification_sha256=b.sha(initial / 'classification/contig_classification.tsv'),
                   sets=[name for name, _, _ in folders])
+    skipped = read_skip(root / 'binning')
+    if skipped:
+        record['backend_status'] = [{key: skipped[key] for key in ('method', 'status', 'reason_code', 'reason', 'marker_evidence')}]
     record['signature'] = digest(record)
     b.atomic_json(root / 'candidate_bins.json', record)
     return record
@@ -191,13 +195,20 @@ def run(args, extra):
                     for method in ('comebin', 'taxvamb'):
                         if method in methods:
                             folder = work / method
-                            if (folder / 'result.json').exists() and json.loads((folder / 'result.json').read_text()).get('status') != 'completed': archive_directory(folder)
                             method_threads = threads
                             if (folder / 'result.json').is_file():
                                 completed = json.loads((folder / 'result.json').read_text())
                                 command = completed.get('context', {}).get('commands', [[]])[0]
                                 flag = '-t' if method == 'comebin' else '-p'
                                 if flag in command: method_threads = int(command[command.index(flag) + 1])
+                            if method == 'comebin':
+                                skipped = recover_no_seeds(work, tools, method_threads, device, seed, 50000)
+                                if skipped:
+                                    print(skipped['reason'] + ' Continuing remaining candidate methods.', flush=True)
+                                    continue
+                            if (folder / 'result.json').exists() and json.loads((folder / 'result.json').read_text()).get('status') != 'completed':
+                                archive_directory(folder)
+                                method_threads = threads
                             if method == 'comebin':
                                 context_path = folder / 'v2_context.json'
                                 expected = dict(checkm_root=identities['checkm_root'], checkm_database=identities.get('checkm_database'))
@@ -207,7 +218,12 @@ def run(args, extra):
                             previous_db = os.environ.get('CHECKM_DATA_PATH')
                             try:
                                 if method == 'comebin': os.environ['CHECKM_DATA_PATH'] = identities['checkm_root']
-                                b.execute_method(work, method, tools, method_threads, device, seed, 50000, export_package=False)
+                                try:
+                                    b.execute_method(work, method, tools, method_threads, device, seed, 50000, export_package=False)
+                                except subprocess.CalledProcessError:
+                                    skipped = recover_no_seeds(work, tools, method_threads, device, seed, 50000) if method == 'comebin' else None
+                                    if not skipped: raise
+                                    print(skipped['reason'] + ' Continuing remaining candidate methods.', flush=True)
                             finally:
                                 if previous_db is None: os.environ.pop('CHECKM_DATA_PATH', None)
                                 else: os.environ['CHECKM_DATA_PATH'] = previous_db
@@ -217,6 +233,8 @@ def run(args, extra):
             from helper_script._internal.metahopper_v2_report import write_report
             write_report(root, registry, metrics)
             saved.update(status='completed', phase='awaiting_curation', candidate_signature=registry['signature'])
+            saved.pop('error', None)
+            if registry.get('backend_status'): saved['backend_status'] = registry['backend_status']
         except BaseException as exc:
             saved.update(status='failed', error=str(exc)); raise
         finally:
