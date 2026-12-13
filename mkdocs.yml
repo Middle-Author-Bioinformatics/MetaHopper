@@ -14,6 +14,8 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
+exclude_docs: |
+  kraken2.md
 validation:
   nav:
     omitted_files: warn
