@@ -1,3 +1,14 @@
+## V2 direct assignment and lasso preview (2.0.0-dev7)
+
+- Enable assigning/removing selected contigs without a separate start-curation
+  step. On the first edit or export, copy the complete displayed candidate set;
+  preserve untouched bins and make the first edit undoable. Keep explicit set
+  replacement available as **Use this bin set**.
+- Remove the browser assignment-file upload and its parser. Keep full TSV export
+  and backend expansion-file validation unchanged.
+- Close the lasso preview back to its starting point while drawing, matching
+  the polygon used for selection.
+
 ## V2 viewer restoration and optional Kraken2 depletion (2.0.0-dev6 / 1.227)
 
 - Restore the original report palette and BinaRena control layout. Bin-name links
