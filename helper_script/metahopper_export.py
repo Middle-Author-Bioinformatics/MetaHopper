@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Recover bin FASTAs or an explicitly selected graph path from a report TSV."""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import zipfile
+
+
+def sha(path):
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def opn(path):
+    return gzip.open(path, 'rt') if str(path).lower().endswith('.gz') else Path(path).open()
+
+
+def fingerprint(sequence):
+    return hashlib.sha256(sequence.encode('ascii')).hexdigest()
+
+
+def read_table(path, kind, header):
+    lines = Path(path).read_text(encoding='utf-8-sig').splitlines()
+    if len(lines) < 3 or lines[0] != f'# {kind}\t1' or not lines[1].startswith('# metadata\t') or lines[2] != header:
+        raise ValueError('Unrecognized TSV. Export it from the updated report.')
+    metadata = json.loads(lines[1][len('# metadata\t'):])
+    if not isinstance(metadata, dict):
+        raise ValueError('Invalid TSV metadata')
+    return metadata, [line.split('\t') for line in lines[3:] if line]
+
+
+def fasta_subset(path, wanted):
+    found, seen, name, parts = {}, set(), None, []
+
+    def finish():
+        if name not in wanted:
+            return
+        sequence = ''.join(parts)
+        if not sequence or not re.fullmatch('[ACGTRYSWKMBDHVN]+', sequence):
+            raise ValueError('Invalid DNA sequence: ' + name)
+        expected = wanted[name]
+        if expected.get('length') is not None and len(sequence) != expected['length']:
+            raise ValueError('FASTA length differs from the report: ' + name)
+        if expected.get('sha256') and fingerprint(sequence) != expected['sha256']:
+            raise ValueError('FASTA sequence differs from the report: ' + name)
+        found[name] = sequence
+
+    with opn(path) as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith('>'):
+                finish()
+                name = line[1:].split()[0] if line[1:].strip() else ''
+                if not name or name in seen:
+                    raise ValueError('Empty or duplicate FASTA identifier: ' + name)
+                seen.add(name)
+                parts = []
+            elif name is None:
+                raise ValueError('Sequence before the first FASTA header')
+            elif name in wanted:
+                parts.append(line.upper())
+        finish()
+    missing = wanted.keys() - found.keys()
+    if missing:
+        raise ValueError(f'{len(missing)} requested sequences missing, including {sorted(missing)[0]}. No partial export saved.')
+    return found
+
+
+def fasta_text(records):
+    return ''.join('>' + name + '\n' + '\n'.join(seq[i:i + 80] for i in range(0, len(seq), 80)) + '\n' for name, seq in records)
+
+
+def bin_archive(tsv, assembly, temporary):
+    metadata, rows = read_table(tsv, 'metahopper-v2-curation', 'contig\tbin')
+    if metadata.get('schema') != 'metahopper-v2-selection-1':
+        raise ValueError('Invalid bin-selection schema')
+    assignments = {}
+    for row in rows:
+        if len(row) != 2 or not all(row) or not row[1].strip() or len(row[1]) > 200 or row[0] in assignments:
+            raise ValueError('Invalid or duplicate bin assignment')
+        assignments[row[0]] = row[1]
+    if not assignments:
+        raise ValueError('No selected bins')
+    identities = metadata.get('sequences', {})
+    if identities and not isinstance(identities, dict):
+        raise ValueError('Invalid sequence identities')
+    verified = all(isinstance(identities.get(cid), dict) and re.fullmatch('[a-f0-9]{64}', identities[cid].get('sha256', '')) for cid in assignments)
+    if not verified:
+        if sha(assembly) != metadata.get('catalogue_sha256'):
+            raise ValueError('Older TSV has no sequence fingerprints. Use the exact catalogue FASTA from the run, or refresh the report and export a new TSV.')
+        identities = {}
+    wanted = {cid: identities.get(cid, {}) for cid in assignments}
+    sequences = fasta_subset(assembly, wanted)
+    manifest = dict(metadata, assignments=assignments, bins=[])
+    groups = {}
+    for cid, label in assignments.items():
+        groups.setdefault(label, []).append(cid)
+    with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        for i, (label, members) in enumerate(sorted(groups.items()), 1):
+            safe = re.sub('[^A-Za-z0-9._-]+', '_', label).lstrip('.')[:80] or 'bin'
+            name = f'bins/{i:04d}_{safe}.fasta'
+            members.sort()
+            archive.writestr(name, fasta_text((cid, sequences[cid]) for cid in members))
+            manifest['bins'].append(dict(label=label, members=members, file=name))
+        archive.writestr('selection.json', json.dumps(manifest, indent=2) + '\n')
+        archive.writestr('assignments.tsv', Path(tsv).read_text())
+    return f'{len(groups)} bin FASTAs'
+
+
+def graph_path(tsv, gfa, assembly, temporary):
+    metadata, rows = read_table(tsv, 'metahopper-graph-path', 'step\tsegment\torientation\toverlap_from_previous\tlength_bp\tsequence_sha256')
+    if metadata.get('schema') != 'metahopper-graph-path-1' or not rows:
+        raise ValueError('Invalid or empty graph path')
+    steps, wanted = [], {}
+    for i, row in enumerate(rows, 1):
+        if len(row) != 6 or row[0] != str(i) or not row[1] or row[2] not in ('+', '-'):
+            raise ValueError('Invalid ordered graph step')
+        length = int(row[4]) if row[4] else None
+        if length is not None and length < 1 or row[5] and not re.fullmatch('[a-f0-9]{64}', row[5]):
+            raise ValueError('Invalid graph sequence identity')
+        identity = dict(length=length, sha256=row[5])
+        if row[1] in wanted and wanted[row[1]] != identity:
+            raise ValueError('Conflicting identities for repeated graph segment')
+        wanted[row[1]] = identity
+        steps.append(dict(id=row[1], orientation=row[2], overlap=row[3]))
+    flip = {'+': '-', '-': '+'}
+    required = {(a['id'], a['orientation'], b['id'], b['orientation'], b['overlap']) for a, b in zip(steps, steps[1:])}
+    links, sequences, seen = set(), {}, set()
+    with opn(gfa) as handle:
+        for line in handle:
+            fields = line.rstrip('\r\n').split('\t')
+            if fields[0] == 'S' and len(fields) >= 3 and fields[1] in wanted:
+                cid = fields[1]
+                if cid in seen:
+                    raise ValueError('Duplicate graph segment: ' + cid)
+                seen.add(cid)
+                sequence = fields[2].upper()
+                tags = dict((tag[:2], tag[5:]) for tag in fields[3:] if len(tag) >= 5 and tag[2] == ':')
+                length = len(sequence) if sequence != '*' else int(tags['LN']) if 'LN' in tags else None
+                if wanted[cid]['length'] is not None and length is not None and length != wanted[cid]['length']:
+                    raise ValueError('GFA segment length differs from the TSV: ' + cid)
+                if sequence != '*':
+                    sequences[cid] = sequence
+            elif fields[0] == 'L' and len(fields) >= 6 and fields[2] in flip and fields[4] in flip:
+                edge = tuple(fields[1:6])
+                opposite = (fields[3], flip[fields[4]], fields[1], flip[fields[2]], fields[5])
+                links.update({edge, opposite} & required)
+    if set(wanted) != seen:
+        raise ValueError('Requested segments are missing from the GFA')
+    if required - links:
+        raise ValueError('GFA does not contain the requested oriented path links/overlaps')
+    missing = {cid: identity for cid, identity in wanted.items() if cid not in sequences}
+    if missing and assembly:
+        sequences.update(fasta_subset(assembly, missing))
+    if set(wanted) - sequences.keys():
+        raise ValueError('GFA has sequence-free segments. Supply --assembly with a matching segment FASTA.')
+    for cid, sequence in sequences.items():
+        identity = wanted[cid]
+        if not re.fullmatch('[ACGTRYSWKMBDHVN]+', sequence) or identity['length'] is not None and len(sequence) != identity['length']:
+            raise ValueError('Invalid graph DNA sequence: ' + cid)
+        if identity['sha256'] and fingerprint(sequence) != identity['sha256']:
+            raise ValueError('GFA/FASTA sequence differs from the exported graph: ' + cid)
+    complement = str.maketrans('ACGTRYSWKMBDHVN', 'TGCAYRSWMKVHDBN')
+    result, previous = '', ''
+    for i, step in enumerate(steps):
+        sequence = sequences[step['id']]
+        if step['orientation'] == '-':
+            sequence = sequence.translate(complement)[::-1]
+        if i:
+            if not re.fullmatch(r'\d+[M=]', step['overlap']):
+                raise ValueError('Unknown or complex overlap cannot be joined safely: ' + step['overlap'])
+            overlap = int(step['overlap'][:-1])
+            if overlap > min(len(previous), len(sequence)) or overlap and previous[-overlap:] != sequence[:overlap]:
+                raise ValueError('Sequences disagree at the overlap before ' + step['id'])
+            result += sequence[overlap:]
+        else:
+            result = sequence
+        previous = sequence
+    temporary.write_text(fasta_text([('selected_graph_path', result)]))
+    return f'one overlap-checked path ({len(steps)} segments, {len(result)} bp)'
+
+
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--bins', type=Path, help='Saved-bin assignment TSV from the report; produces a FASTA ZIP')
+    source.add_argument('--path', type=Path, help='Ordered graph-path TSV from the graph dialog; produces a path FASTA')
+    parser.add_argument('--assembly', type=Path, help='Matching assembly FASTA (.gz accepted); required for bins, optional for sequence-free graph segments')
+    parser.add_argument('--gfa', type=Path, help='Matching GFA1 graph (.gz accepted); required for graph paths')
+    parser.add_argument('-o', '--output', type=Path, required=True, help='New ZIP (bins) or FASTA (path); never overwrites an existing output')
+    args = parser.parse_args(argv)
+    if args.bins and not args.assembly:
+        parser.error('--bins requires --assembly')
+    if args.path and not args.gfa:
+        parser.error('--path requires --gfa')
+    output = args.output.expanduser().absolute()
+    if output.exists() or output.is_symlink():
+        parser.error('Output already exists; choose a new filename')
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix='.' + output.name + '.', dir=output.parent, delete=False) as handle:
+            temporary = Path(handle.name)
+        result = bin_archive(args.bins, args.assembly, temporary) if args.bins else graph_path(args.path, args.gfa, args.assembly, temporary)
+        os.link(temporary, output)  # Exclusive publication; a concurrent output is never replaced.
+        print(f'Exported {result}: {output}')
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.exit(1, f'Export failed: {error}\n')
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+if __name__ == '__main__':
+    cli()

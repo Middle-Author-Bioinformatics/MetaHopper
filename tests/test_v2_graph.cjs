@@ -1,7 +1,7 @@
 // GFA connectivity is independent of taxonomy and must never invent links.
 const assert=require('node:assert/strict'),{File}=require('node:buffer'),{gzipSync}=require('node:zlib'),{createHash,webcrypto}=require('node:crypto');
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-const {Parser,load,extract}=require('../helper_script/_internal/metahopper_v2_graph.js').core;
+const {Parser,load,extract,extendPath,reversePath,pathText}=require('../helper_script/_internal/metahopper_v2_graph.js').core;
 const sha=seq=>createHash('sha256').update(seq).digest('hex');
 const parse=(text,limits)=>{const p=new Parser([],limits);text.trimEnd().split('\n').forEach(line=>p.add(line));return p.finish();};
 const gfa=[
@@ -79,5 +79,19 @@ const points=[{id:'a',length:4,coverage:20},{id:'b',length:4,coverage:30},{id:'i
  loaded=await load(new File([gzipSync(gfa)],'test.gfa.gz'),[{id:'a',sequence_sha256:sha('AAAA')}]);
  assert.equal(extract(loaded,[points[0]]).matched,0);assert(extract(loaded,[points[0]]).missing[0].includes('fingerprint mismatch'));
  assert(!loaded.nodes.get('a').sequence,'loaded graphs retain metadata without segment sequences');
+ // A connector has its own measured depth even if it was outside the lasso.
+ loaded=await load(new File([gfa],'test.gfa'),[...points,{id:'bridge',length:4,coverage:7,sequence_sha256:sha('AAAA')}]);
+ result=extract(loaded,points.slice(0,2));assert.equal(result.nodes.find(n=>n.id==='bridge').depth,7);
+ assert.equal(result.nodes.find(n=>n.id==='bridge').selected,false);
+ loaded=await load(new File([gfa],'test.gfa'),[{id:'bridge',length:4,coverage:7,sequence_sha256:sha('CCCC')}]);
+ assert.equal(extract(loaded,points.slice(0,2)).nodes.find(n=>n.id==='bridge').depth,null,'mismatched contig sequences cannot supply connector coverage');
+ let selectedPath=extendPath([],'a',graph.nodes.get('a').edges);
+ selectedPath=extendPath(selectedPath,'bridge',result.edges);selectedPath=extendPath(selectedPath,'b',result.edges);
+ assert.deepEqual(selectedPath,[{id:'a',orientation:'+',overlap:''},{id:'bridge',orientation:'-',overlap:'1M'},{id:'b',orientation:'+',overlap:'1M'}]);
+ assert.deepEqual(reversePath(reversePath(selectedPath)),selectedPath);
+ assert.equal(extendPath(reversePath(selectedPath).slice(0,1),'bridge',result.edges)[1].orientation,'+');
+ assert.throws(()=>extendPath(selectedPath,'isolated',result.edges),/not linked/);
+ assert.throws(()=>extendPath(selectedPath.slice(0,1),'bridge',[...result.edges,{source:'a',source_orient:'+',target:'bridge',target_orient:'-',overlap:'0M'}]),/Multiple/);
+ assert(pathText(selectedPath,{schema:'metahopper-graph-path-1'}).includes('2\tbridge\t-\t1M'));
  console.log('V2 graph: streaming/gzip, verified mapping, real connecting paths, disconnected/unknown cases, limits, cycles, paths and malformed inputs passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

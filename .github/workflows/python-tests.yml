@@ -29,3 +29,5 @@ jobs:
           node tests/test_gene_content_browser.cjs
           node tests/test_v2_browser.cjs
           node tests/test_v2_graph.cjs
+          node tests/test_v2_sequences.cjs
+          node tests/test_v2_local_files.cjs
