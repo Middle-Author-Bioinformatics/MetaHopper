@@ -139,6 +139,43 @@ class V2Tests(unittest.TestCase):
         after={p.relative_to(self.fixture).as_posix():(b.sha(p),p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
         self.assertEqual(before,after)
 
+    def test_import_legacy_paired_qc_all_backends_resume_and_metadata_provenance(self):
+        from helper_script._internal import metahopper_v2_import as importer
+        original=self.legacy_source();qc=self.fixture/'qc'
+        (qc/'read_manifest.json').unlink();(qc/'qc.single.fq.gz').unlink()
+        report=dict(summary=dict(sequencing='paired end (4 cycles + 4 cycles)',
+                                 after_filtering=dict(total_reads=2,total_bases=8)),
+                    read1_after_filtering=dict(total_reads=1,total_bases=4),
+                    read2_after_filtering=dict(total_reads=1,total_bases=4))
+        b.atomic_json(qc/'fastp.json',report)
+        record=json.loads((self.fixture/'run.json').read_text())
+        record['version']='2.2.3';record['arguments'].update(read1='/old/server/R1.fq.gz',read2='/old/server/R2.fq.gz')
+        b.atomic_json(self.fixture/'run.json',record)
+        before={p.relative_to(self.fixture).as_posix():(b.sha(p),p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
+        registry=self.imported_v2()
+        self.assertEqual(dict(b.fasta(registry['catalogue'])),original);self.assertEqual(len(registry['sets']),11)
+        context=json.loads((self.output/'initial/import_manifest.json').read_text())['context']
+        self.assertEqual(context['inputs']['legacy_qc_metadata']['sha256'],b.sha(qc/'fastp.json'))
+        with patch.object(importer,'load_legacy_paired_qc',side_effect=AssertionError('Validated imported reads must not be rescanned')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
+            v2.cli(['--resume',str(self.output)])
+        self.assertEqual(before,{p.relative_to(self.fixture).as_posix():(b.sha(p),p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()})
+        report['summary']['fastp_version']='changed';b.atomic_json(qc/'fastp.json',report)
+        with self.assertRaisesRegex(ValueError,'Imported source changed'):importer.verify_import(self.output)
+
+    def test_import_legacy_qc_fails_before_binning_when_fastq_does_not_match_report(self):
+        self.legacy_source();qc=self.fixture/'qc'
+        (qc/'read_manifest.json').unlink();(qc/'qc.single.fq.gz').unlink()
+        b.atomic_json(qc/'fastp.json',dict(summary=dict(sequencing='paired end',after_filtering=dict(total_reads=4,total_bases=16)),
+                                        read1_after_filtering=dict(total_reads=2,total_bases=8),read2_after_filtering=dict(total_reads=2,total_bases=8)))
+        with self.assertRaisesRegex(SystemExit,'do not match fastp.json'):self.imported_v2()
+        self.assertFalse((self.output/'binning').exists())
+        self.assertEqual(json.loads((self.output/'initial/import_manifest.json').read_text())['status'],'failed')
+
+    def test_existing_invalid_modern_qc_manifest_does_not_use_legacy_fallback(self):
+        self.legacy_source()
+        b.atomic_json(self.fixture/'qc/read_manifest.json',dict(schema='unsupported'))
+        with self.assertRaisesRegex(ValueError,'Incompatible QC read manifest'):b.read_libraries([self.fixture])
+
     def test_import_rejects_changed_source_missing_reads_and_active_source_writer(self):
         import fcntl
         self.legacy_source()

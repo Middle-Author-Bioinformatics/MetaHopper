@@ -14,7 +14,7 @@ from helper_script._internal.metahopper_state import digest, output_lock
 from helper_script._internal import metahopper_v2_quality as quality
 from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import
 
-VERSION = '2.0.0-dev3'
+VERSION = '2.0.0-dev4'
 RANKS = ('phylum', 'class', 'order', 'family', 'genus', 'species')
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 

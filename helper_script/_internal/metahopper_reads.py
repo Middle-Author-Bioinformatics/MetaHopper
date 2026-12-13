@@ -112,3 +112,53 @@ def load_qc(out):
         return ReadSet(paired=(root / 'qc.R1.fq.gz', root / 'qc.R2.fq.gz') if data['unmerged_pairs'] else (),
                        singles=(root / 'qc.single.fq.gz',) if data['single_reads'] else ())
     return ReadSet(singles=(root / 'qc.R1.fq.gz',))
+
+
+def load_legacy_paired_qc(out, *, paired, validate=False):
+    """Read old paired-only QC without inventing a manifest or modifying its files.
+
+    Metadata establishes the expected streams. V2 imports additionally scan both
+    FASTQs once to check records, synchronized mates and fastp counts/base totals.
+    """
+    root = Path(out) / 'qc'
+    error = 'QC read_manifest.json is missing; legacy paired-only QC requires '
+    if not paired:
+        raise ValueError(error + 'a recorded paired-end run')
+    metadata = root / 'fastp.json'
+    if not metadata.is_file():
+        raise ValueError(error + 'fastp.json')
+    data = json.loads(metadata.read_text())
+    summary = data.get('summary', {})
+    if not str(summary.get('sequencing', '')).lower().startswith('paired end'):
+        raise ValueError(error + 'a paired-end fastp report')
+    # Never silently omit potentially retained merged/orphan streams, or guess
+    # their relation to the paired files when a modern manifest is absent.
+    extras = ('qc.single.fq.gz', 'qc.merged.fq.gz', 'qc.orphan.R1.fq.gz', 'qc.orphan.R2.fq.gz')
+    if any((root / name).exists() for name in extras) or any(
+            'merged' in str(key).lower() for section in (data, summary) for key in section):
+        raise ValueError(error + 'unambiguous paired-only output; merged/orphan output needs its original read manifest')
+    after = summary.get('after_filtering', {})
+    mates = [data.get('read1_after_filtering', {}), data.get('read2_after_filtering', {})]
+    values = [row.get(key) for row in [after, *mates] for key in ('total_reads', 'total_bases')]
+    if any(type(value) is not int or value <= 0 for value in values):
+        raise ValueError(error + 'positive integer fastp read/base counts')
+    if (mates[0]['total_reads'] != mates[1]['total_reads'] or
+            any(after[key] != sum(row[key] for row in mates) for key in ('total_reads', 'total_bases'))):
+        raise ValueError(error + 'matching mate counts and consistent fastp totals')
+    reads = ReadSet(paired=(root / 'qc.R1.fq.gz', root / 'qc.R2.fq.gz'))
+    if any(not path.is_file() or path.stat().st_size == 0 for path in reads):
+        raise ValueError(error + 'both nonempty qc.R1.fq.gz and qc.R2.fq.gz files')
+    if validate:
+        counts, bases = [0, 0], [0, 0]
+        for pair in itertools.zip_longest(*(fastq(path) for path in reads)):
+            if any(record is None for record in pair):
+                raise ValueError('Legacy QC FASTQs have unequal paired read counts')
+            labels = [record[0][1:].split()[0] for record in pair]
+            labels = [value[:-2] if value.endswith(('/1', '/2')) else value for value in labels]
+            if labels[0] != labels[1]:
+                raise ValueError('Legacy QC paired read identifiers are not synchronized')
+            for i, record in enumerate(pair):
+                counts[i] += 1; bases[i] += len(record[1])
+        if any(counts[i] != mates[i]['total_reads'] or bases[i] != mates[i]['total_bases'] for i in range(2)):
+            raise ValueError('Legacy QC FASTQ read/base counts do not match fastp.json')
+    return reads

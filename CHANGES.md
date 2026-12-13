@@ -1,3 +1,12 @@
+## V2 older paired-QC compatibility (2.0.0-dev4)
+
+- Import completed older paired-only runs that have fastp JSON and retained R1/R2
+  FASTQs but no read manifest. Validate pair synchronization and actual read/base
+  totals in one read-only scan, retain metadata hashes for resume/expansion, and
+  leave all source files unchanged. Existing raw-read paths can be obsolete.
+- Reject missing, inconsistent or ambiguous merged/orphan evidence; keep modern
+  QC and host-filter manifest requirements and the main pipeline unchanged.
+
 ## V2 completed-run import (2.0.0-dev3)
 
 - Add `--from-run` to import completed V1 preliminary assembly, taxonomy, retained

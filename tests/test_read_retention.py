@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import MetaHopper as pipeline
 from helper_script._internal.core import Pools, stream_mapping, downsample_pool
-from helper_script._internal.metahopper_reads import ReadSet, fastq, finish_qc, load_qc
+from helper_script._internal.metahopper_reads import ReadSet, fastq, finish_qc, load_qc, load_legacy_paired_qc
 from helper_script._internal.metahopper_recruit import bounded_walk
 
 
@@ -28,6 +28,49 @@ class Proof:
 
 
 class ReadRetentionTests(unittest.TestCase):
+    def legacy_qc(self, root):
+        qc = root / 'qc'
+        fq(qc / 'qc.R1.fq.gz', [('pair/1', 'ACGT')])
+        fq(qc / 'qc.R2.fq.gz', [('pair/2', 'ACG')])
+        report = dict(summary=dict(sequencing='paired end (4 cycles + 3 cycles)',
+                                   after_filtering=dict(total_reads=2,total_bases=7)),
+                      read1_after_filtering=dict(total_reads=1,total_bases=4),
+                      read2_after_filtering=dict(total_reads=1,total_bases=3))
+        (qc / 'fastp.json').write_text(json.dumps(report))
+        return qc, report
+
+    def test_legacy_paired_qc_validates_both_streams_without_creating_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);qc,_=self.legacy_qc(root)
+            before={p.name:(p.read_bytes(),p.stat().st_mtime_ns) for p in qc.iterdir()}
+            reads=load_legacy_paired_qc(root,paired=True,validate=True)
+            self.assertEqual(reads.paired,(qc/'qc.R1.fq.gz',qc/'qc.R2.fq.gz'));self.assertFalse(reads.singles)
+            self.assertEqual(before,{p.name:(p.read_bytes(),p.stat().st_mtime_ns) for p in qc.iterdir()})
+
+    def test_legacy_paired_qc_rejects_ambiguous_or_inconsistent_reports(self):
+        for fault, message in [('counts','matching mate counts'),('extra','merged/orphan'),
+                               ('merged','merged/orphan'),('missing','both nonempty'),('single','recorded paired-end')]:
+            with self.subTest(fault=fault),tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);qc,report=self.legacy_qc(root)
+                if fault=='counts':report['read2_after_filtering']['total_reads']=2
+                if fault=='merged':report['merged_and_filtered']={'total_reads':1}
+                if fault=='extra':fq(qc/'qc.single.fq.gz',[('orphan','ACGT')])
+                if fault=='missing':(qc/'qc.R2.fq.gz').unlink()
+                (qc/'fastp.json').write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError,message):load_legacy_paired_qc(root,paired=fault!='single',validate=True)
+
+    def test_legacy_paired_qc_scans_for_truncation_desynchronization_and_wrong_counts(self):
+        for records,message in [([], 'unequal'),([('other/2','ACG')],'not synchronized'),
+                                 ([('pair/2','ACGT')],'do not match')]:
+            with self.subTest(message=message),tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);qc,_=self.legacy_qc(root)
+                fq(qc/'qc.R2.fq.gz',records)
+                with self.assertRaisesRegex(ValueError,message):load_legacy_paired_qc(root,paired=True,validate=True)
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);qc,_=self.legacy_qc(root)
+            with gzip.open(qc/'qc.R2.fq.gz','wt') as handle:handle.write('@pair/2\nACG\n+\n')
+            with self.assertRaisesRegex(ValueError,'truncated'):load_legacy_paired_qc(root,paired=True,validate=True)
+
     def test_downsampling_keeps_walk_recruited_slash_mates_synchronized(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
