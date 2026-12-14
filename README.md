@@ -4,13 +4,13 @@
 
 MetaHopper assembles short-read metagenomes, generates candidate genome bins and
 provides a local interactive report for reviewing them. The main documentation
-follows **assemble → curate → expand**, using `MetaHopperV2.py`.
+follows **assemble → curate → expand**, using `MetaHopper-supervised.py`.
 
 1. Run read QC, MEGAHIT, taxonomy, MetaBAT2 presets, COMEbin and TaxVAMB.
 2. Compare QUAST/CheckM scores and review contigs in the standalone **Bins/BinaRena** HTML.
 3. Export the bins you saved as a small TSV; expand and annotate that chosen set on the backend.
 
-The existing **`MetaHopper.py` one-shot workflow is unchanged**. It remains available
+The existing **`MetaHopper-unsupervised.py` one-shot workflow is unchanged**. It remains available
 for continuous analyses and existing automation. Both routes accept raw reads
 with a supplied assembly/GFA; reads are still required.
 
@@ -66,7 +66,7 @@ preserve existing working databases when updating the code.
 ```bash
 conda activate metahopper-lean
 
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   -1 /data/reads/Sample01_R1.fq.gz -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01 -c "$HOME/.config/metahopper/config.json" \
   -t 24 --memory 128 --rescue-eukarya \
@@ -85,7 +85,7 @@ See [helpers and collections](docs/helpers.md).
 For the existing one-shot analysis:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopper.py" \
+python "$HOME/bin/MetaHopper/MetaHopper-unsupervised.py" \
   -1 /data/reads/Sample01_R1.fq.gz -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01_onepass -c "$HOME/.config/metahopper/config.json" \
   -t 24 --memory 128 --checkm --annotate bakta --pathways pathwaygenie
