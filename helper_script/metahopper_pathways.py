@@ -247,7 +247,10 @@ def import_results(root, source, rank='genus', stage='final', force=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['run', 'import', 'check'])
-    parser.add_argument('-i', '--input', type=Path, help='MetaHopper sample run directory (required for run/import)')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('-i', '--input', type=Path, help='MetaHopper sample run directory')
+    source.add_argument('--bins-dir', type=Path)
+    parser.add_argument('-o', '--out', type=Path)
     parser.add_argument('-c', '--config', type=Path, help='MetaHopper config.json (optional for standalone runs)')
     parser.add_argument('--rank', default='genus')
     parser.add_argument('--bin-set', choices=['final', 'preliminary'], default='final')
@@ -261,7 +264,11 @@ def main(argv=None):
     parser.add_argument('-j', '--jobs', type=int, default=3)
     parser.add_argument('--force-overwrite', action='store_true', help='Run: rerun external stages. Import: retain a backup and replace existing results.')
     args = parser.parse_args(argv)
-    if args.action != 'check' and args.input is None:
+    if args.bins_dir and (args.action != 'run' or not args.out):
+        parser.error('--bins-dir requires run and -o')
+    if args.out and not args.bins_dir:
+        parser.error('-o requires --bins-dir')
+    if args.action != 'check' and args.input is None and args.bins_dir is None:
         parser.error('run/import requires -i pointing to a MetaHopper sample directory')
     if args.panel_only and args.action != 'check':
         parser.error('--panel-only is only valid with check')
@@ -295,6 +302,11 @@ def main(argv=None):
                 preflight_runtime(config, args.threads, args.jobs)
                 print('PathwayGenie, Prodigal and HMMER checks passed in the selected environment.')
             return 0
+        if args.bins_dir:
+            from helper_script._internal.metahopper_standalone import standalone
+            with standalone(args.bins_dir, args.out) as root:
+                result = run_pathways(root, config, 'curated', 'final', args.threads, args.jobs, args.force_overwrite)
+                return 1 if result['status'] != 'completed' else 0
         result = run_pathways(args.input, config, args.rank, args.bin_set, args.threads, args.jobs, args.force_overwrite)
         return 1 if result['status'] != 'completed' else 0
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
