@@ -458,7 +458,3 @@ gene-by-sample plots coloured by contributing symbiont (Fig. 5). These are not
 inferred by this first matrix exporter. In particular, phylogenetic gene-loss
 reconstruction needs an explicit tree and evolutionary model, and complementary
 gene content does not by itself demonstrate metabolite exchange.
-
-## Phylogenomic analysis
-
-For a genome tree, select quality-screened FASTAs and suitable reference genomes. A standalone marker-based workflow such as GToTree can align conserved proteins and infer a tree. A dedicated general-purpose MetaHopper phylogenomics helper is not currently documented; do not assume it is available in the shared installation.
