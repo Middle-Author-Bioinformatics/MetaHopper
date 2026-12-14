@@ -8,7 +8,7 @@ plugins:
       cover: true
       cover_title: MetaHopper
       cover_subtitle: User Manual
-      cover_logo: docs/assets/metahopper-golden.png
+      cover_logo: docs/assets/metahopper.svg
       toc_title: Contents
       toc_level: 1
       ordered_chapter_level: 1
