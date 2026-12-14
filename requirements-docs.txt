@@ -1,1 +1,2 @@
 mkdocs==1.6.1
+mkdocs-to-pdf>=0.10,<0.12
