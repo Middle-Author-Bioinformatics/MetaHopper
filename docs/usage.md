@@ -11,7 +11,7 @@ After [installation](installation.md):
 ```bash
 conda activate metahopper-lean
 
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   -1 /data/reads/Sample01_R1.fq.gz \
   -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01 \
@@ -57,7 +57,7 @@ apply new read cleanup retrospectively to that assembly.
 ## Reuse a completed one-shot run
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   --from-run /data/project/Sample01_onepass \
   -o /data/project/Sample01_curated \
   -c "$HOME/.config/metahopper/config.json" \
@@ -74,34 +74,29 @@ run, including retained QC reads, available. The source is not modified.
 Continue an interrupted analysis:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" --resume /data/project/Sample01
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" --resume /data/project/Sample01
 ```
 
-Refresh only the HTML after a software update:
-
-```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sample01
-```
 
 Use `--resume` for an existing V2 output directory. Changed inputs, binning methods
 or cleanup settings need a new output directory. See the [workflow guide](v2.md)
 for the next stage and [resume details](resume.md) for the one-shot workflow.
 
-## One-shot workflow with MetaHopper.py
+## One-shot workflow with MetaHopper-unsupervised.py
 
 The existing command and defaults are unchanged. This route performs guarded
 reassembly during the initial run and can add annotation using explicit flags.
-The following sections describe **MetaHopper.py**, rather than the curation step above.
+The following sections describe **MetaHopper-unsupervised.py**, rather than the curation step above.
 
 Run from the complete checkout with the `metahopper-lean` environment active.
-`MetaHopper.py` is case-sensitive on Linux. Commands below assume the optional
+`MetaHopper-unsupervised.py` is case-sensitive on Linux. Commands below assume the optional
 environments and databases in [installation](installation.md) and
 [configuration](configuration.md) have been prepared.
 
 ### Paired short reads
 
 ```bash
-python MetaHopper.py \
+python MetaHopper-unsupervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01 \
   -t 24 --memory 128
@@ -114,7 +109,7 @@ is a pipeline/tool setting, not an operating-system memory limit.
 For a reduced workflow using only the base environment and NR/taxdump:
 
 ```bash
-python MetaHopper.py \
+python MetaHopper-unsupervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01 \
   -t 24 --memory 128 \
@@ -137,7 +132,7 @@ for cache settings, output counts and resume behavior.
 ### Existing assembly and matching graph
 
 ```bash
-python MetaHopper.py \
+python MetaHopper-unsupervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   --assembly assembly.fasta --assembly-graph assembly.gfa.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01 \
@@ -154,7 +149,7 @@ assembly connections. See [graph sources and mappings](graphs.md#graph-sources-a
 Append any of these options to a new analysis or an explicit resume:
 
 ```bash
-python MetaHopper.py --resume /data/project/Sample01 \
+python MetaHopper-unsupervised.py --resume /data/project/Sample01 \
   -c /data/config/metahopper.json -t 24 \
   --checkm --annotate bakta --annotation-rank genus \
   --pathways pathwaygenie --pathway-rank genus --pathway-jobs 3

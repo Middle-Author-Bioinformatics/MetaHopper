@@ -4,14 +4,14 @@ Activate `metahopper-lean`. Use one pair of FASTQ files and a **new output direc
 per sample. Reads remain required even when you supply an existing assembly.
 The examples use placeholder `/data/` paths; replace them with your own full paths.
 
-## Generate bins and the review report
+## Supervised workflow
 
 After [installation](https://metahopper.readthedocs.io/en/latest/installation/):
 
 ```bash
 conda activate metahopper-lean
 
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+python MetaHopper-supervised.py \
   -1 /data/reads/Sample01_R1.fq.gz \
   -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01 \
@@ -41,7 +41,7 @@ For host-heavy samples, [optional Kraken2 cleanup](https://metahopper.readthedoc
 classified eukaryotic reads before MEGAHIT. A known host FASTA can instead be
 supplied with `--host /data/references/host.fna.gz`.
 
-## Supply an existing assembly
+### Supply an existing assembly
 
 Use the same V2 command with these additional options:
 
@@ -54,10 +54,10 @@ The matching graph is optional; reads are still required for QC and coverage.
 The FASTA replaces the MEGAHIT step. Supplying an existing assembly does not
 apply new read cleanup retrospectively to that assembly.
 
-## Reuse a completed one-shot run
+### Reuse a completed one-shot run
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+python MetaHopper-supervised.py \
   --from-run /data/project/Sample01_onepass \
   -o /data/project/Sample01_curated \
   -c "$HOME/.config/metahopper/config.json" \
@@ -69,39 +69,34 @@ It does not repeat QC, MEGAHIT or DIAMOND. Binning still needs its own sorted
 coverage mapping, followed by candidate quality assessment. Keep the full source
 run, including retained QC reads, available. The source is not modified.
 
-## Continue or refresh a curation run
+### Continue a supervised run
 
 Continue an interrupted analysis:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" --resume /data/project/Sample01
+python MetaHopper-supervised.py --resume /data/project/Sample01
 ```
 
-Refresh only the HTML after a software update:
-
-```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sample01
-```
 
 Use `--resume` for an existing V2 output directory. Changed inputs, binning methods
 or cleanup settings need a new output directory. See the [workflow guide](https://metahopper.readthedocs.io/en/latest/v2/)
 for the next stage and [resume details](https://metahopper.readthedocs.io/en/latest/resume/) for the one-shot workflow.
 
-## One-shot workflow with MetaHopper.py
+## Unsupervised workflow
 
 The existing command and defaults are unchanged. This route performs guarded
 reassembly during the initial run and can add annotation using explicit flags.
-The following sections describe **MetaHopper.py**, rather than the curation step above.
+The following sections describe **MetaHopper-unsupervised.py**, rather than the curation step above.
 
 Run from the complete checkout with the `metahopper-lean` environment active.
-`MetaHopper.py` is case-sensitive on Linux. Commands below assume the optional
+`MetaHopper-unsupervised.py` is case-sensitive on Linux. Commands below assume the optional
 environments and databases in [installation](https://metahopper.readthedocs.io/en/latest/installation/) and
 [configuration](https://metahopper.readthedocs.io/en/latest/configuration/) have been prepared.
 
 ### Paired short reads
 
 ```bash
-python MetaHopper.py \
+python MetaHopper-unsupervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01 \
   -t 24 --memory 128
@@ -114,7 +109,7 @@ is a pipeline/tool setting, not an operating-system memory limit.
 For a reduced workflow using only the base environment and NR/taxdump:
 
 ```bash
-python MetaHopper.py \
+python MetaHopper-unsupervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01 \
   -t 24 --memory 128 \
@@ -137,7 +132,7 @@ for cache settings, output counts and resume behavior.
 ### Existing assembly and matching graph
 
 ```bash
-python MetaHopper.py \
+python MetaHopper-unsupervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   --assembly assembly.fasta --assembly-graph assembly.gfa.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01 \
@@ -154,7 +149,7 @@ assembly connections. See [graph sources and mappings](https://metahopper.readth
 Append any of these options to a new analysis or an explicit resume:
 
 ```bash
-python MetaHopper.py --resume /data/project/Sample01 \
+python MetaHopper-unsupervised.py --resume /data/project/Sample01 \
   -c /data/config/metahopper.json -t 24 \
   --checkm --annotate bakta --annotation-rank genus \
   --pathways pathwaygenie --pathway-rank genus --pathway-jobs 3

@@ -69,7 +69,7 @@ Host subtraction is **off unless `--host` is supplied**. Bowtie2 is already in t
 base environment; provide your own host reference, with no extra database download.
 
 ```bash
-python MetaHopperV2.py \
+python MetaHopper-supervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   --host /data/references/host.fna.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01-hostfiltered \
@@ -135,10 +135,10 @@ Report regeneration uses saved results. Apply host subtraction during analysis.
 ## Eukaryotic filtering with Kraken2
 
 Kraken2 filtering is **off by default**. Enable it with `--kraken2-db` in either
-`MetaHopper.py` or `MetaHopperV2.py` for a new analysis:
+`MetaHopper-unsupervised.py` or `MetaHopper-supervised.py` for a new analysis:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   -1 /data/reads/Sample01_R1.fq.gz \
   -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01_filtered \

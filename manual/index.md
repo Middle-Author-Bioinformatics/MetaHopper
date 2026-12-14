@@ -6,11 +6,11 @@ Use the shared installation and configuration provided by your administrator. Yo
 
 ```bash
 conda activate metahopper-lean
-repo=/path/to/shared/MetaHopper
+cd /path/to/shared/MetaHopper
 config=/path/to/shared/config.json
-python "$repo/MetaHopperV2.py" --version
+python MetaHopper-supervised.py --version
 ```
 
-Replace the two paths with your shared locations. Keep these variables in the same shell for the following commands.
+Replace the paths with your shared locations. Keep these variables in the same shell for the following commands.
 
 For installation or configuration details, see the [online documentation](https://metahopper.readthedocs.io/en/latest/installation/).

@@ -55,7 +55,7 @@ See [bin FASTA exports](v2.md#download-saved-bins-as-fastas) and
 
 ## Assess and annotate saved bins
 
-`metahopper_postprocess.py` runs CheckM, Bakta and PathwayGenie on saved final genus bins from a one-shot run. Use `--checkm-only` for quality assessment alone.
+`metahopper_assess_annotate.py` runs CheckM, Bakta and PathwayGenie on saved final genus bins from a one-shot run. Use `--checkm-only` for quality assessment alone.
 
 ```bash
 repo="$HOME/bin/MetaHopper"
@@ -65,7 +65,7 @@ config="$HOME/.config/metahopper/config.json"
 Run the following commands as needed:
 
 ```bash
-python "$repo/helper_script/metahopper_postprocess.py" \
+python "$repo/helper_script/metahopper_assess_annotate.py" \
   -i Sample01 -c "$config" -t 24
 python "$repo/helper_script/metahopper_pathways.py" run \
   -i Sample01 -c "$config" --rank genus -t 24 -j 3
@@ -116,8 +116,8 @@ matrix completeness check remains strict.
 
 ## Run a collection
 
-The manifest batch helper below targets **MetaHopper.py**. For V2, invoke
-MetaHopperV2.py once per library with a new output folder, as in [usage](usage.md).
+The manifest batch helper below targets **MetaHopper-unsupervised.py**. For V2, invoke
+MetaHopper-supervised.py once per library with a new output folder, as in [usage](usage.md).
 
 For a short list, a shell loop around the main command is sufficient. For a
 reusable list, create a tab-separated manifest (paths relative to that file):
