@@ -64,10 +64,7 @@ source "$HOME/miniforge3/etc/profile.d/conda.sh"
 conda init bash
 ```
 
-Examples keep software under `$HOME/bin/MetaHopper` and databases under
-`$HOME/databases/metahopper`. These are directory paths, not additional setup
-variables. If your group has prepared databases, use their full paths in step 7
-and skip those downloads. A new NR download/build needs terabyte-scale free space.
+For a shared installation, skip steps 1–6 and use the administrator-provided software, configuration and databases.
 
 ```bash
 mkdir -p "$HOME/bin" "$HOME/databases/metahopper" "$HOME/.config/metahopper"
@@ -357,19 +354,7 @@ The script prints the full filename when finished. Send that file to your
 instructor, even if some checks fail. Repeated runs keep previous logs and
 add a timestamp to the new filename.
 
-The diagnostic checks the configuration file, database paths, Conda environments,
-Python dependencies, core tool locations, bundled PathwayGenie and Tiara tests,
-phyloFlash dependencies, Unicycler, CheckM's interface and registered database,
-and Bakta's version and database compatibility. With `--v2` it also checks QUAST,
-all three binner interfaces and key CPU model dependencies. Command output and errors are
-recorded with a PASS/FAIL summary. It continues after failed checks and limits
-each command to three minutes; use `--timeout 600` if a slower system needs longer.
-
-You do not need to activate an environment first. The script uses Python's
-standard library and calls the installed Conda environments itself. For a
-configuration in another location, add `-c /path/to/config.json`.
-It only collects diagnostics and runs bundled checks; it does not download or
-repair software/databases or run a complete metagenome analysis.
+Send the diagnostic log to your administrator if any checks fail.
 
 ## 8. Run a sample
 

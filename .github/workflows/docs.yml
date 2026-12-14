@@ -18,6 +18,7 @@ jobs:
       - run: python -m pip install -r requirements-docs.txt
       - run: python -m mkdocs build --strict
       - run: python -m mkdocs build --strict -f mkdocs-pdf.yml --site-dir /tmp/metahopper-pdf-site
+      - run: python -c "from pypdf import PdfReader; p=PdfReader('/tmp/metahopper-pdf-site/pdf/MetaHopper_User_Manual.pdf'); print('PDF pages:',len(p.pages)); assert len(p.pages)<=50, 'PDF exceeds 50 pages'"
       - run: mkdir -p site/pdf && cp /tmp/metahopper-pdf-site/pdf/MetaHopper_User_Manual.pdf site/pdf/
       - uses: actions/upload-artifact@v4
         with:
