@@ -60,8 +60,3 @@ Even `--skip-reassembly` produces `final/`.
 Some files exist only when their stage was requested and completed. An empty or
 missing module is not a biological zero. A `completed` run may include optional
 stage warnings; read `pipeline_status.json` and the module manifests.
-
-
-## Expansion output
-
-The expansion output directory contains candidate versions, quality results and the chosen genome FASTAs in `metahopper_final_bins.zip`. Annotation and pathway outputs are included when those analyses complete.
