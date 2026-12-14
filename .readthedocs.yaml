@@ -1,6 +1,16 @@
 version: 2
 build:
   os: ubuntu-24.04
+  apt_packages:
+    - libpango-1.0-0
+    - libpangoft2-1.0-0
+    - libharfbuzz-subset0
+    - fonts-dejavu-core
+  jobs:
+    post_build:
+      - python -m mkdocs build --strict -f mkdocs-pdf.yml --site-dir /tmp/metahopper-pdf-site
+      - mkdir -p "$READTHEDOCS_OUTPUT/html/pdf"
+      - cp /tmp/metahopper-pdf-site/pdf/MetaHopper_User_Manual.pdf "$READTHEDOCS_OUTPUT/html/pdf/"
   tools:
     python: "3.12"
 mkdocs:

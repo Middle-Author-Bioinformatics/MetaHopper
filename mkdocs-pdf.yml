@@ -1,0 +1,15 @@
+INHERIT: mkdocs.yml
+theme:
+  name: material
+extra_css: []
+plugins:
+  - search
+  - to-pdf:
+      cover: true
+      cover_title: MetaHopper
+      cover_subtitle: User Manual
+      cover_logo: docs/assets/metahopper.svg
+      toc_title: Table of Contents
+      toc_level: 3
+      ordered_chapter_level: 2
+      output_path: pdf/MetaHopper_User_Manual.pdf
