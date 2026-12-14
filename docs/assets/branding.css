@@ -50,3 +50,7 @@
   font-weight: 600;
   letter-spacing: 0.015em;
 }
+
+/* Full artwork includes its own wordmark. */
+.wy-side-nav-search > a { font-size: 0; display: block; }
+.wy-side-nav-search > a::before { display: block; width: 100%; height: 130px; margin: 0; background-image: url('metahopper-current.svg'); filter: none; }
