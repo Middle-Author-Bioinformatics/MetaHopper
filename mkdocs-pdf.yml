@@ -1,15 +1,25 @@
-INHERIT: mkdocs.yml
+site_name: MetaHopper
+docs_dir: manual
 theme:
   name: material
-extra_css: []
 plugins:
   - search
   - to-pdf:
       cover: true
       cover_title: MetaHopper
       cover_subtitle: User Manual
-      cover_logo: docs/assets/metahopper.svg
-      toc_title: Table of Contents
-      toc_level: 3
-      ordered_chapter_level: 2
+      cover_logo: docs/assets/metahopper-current.svg
+      toc_title: Contents
+      toc_level: 1
+      ordered_chapter_level: 1
       output_path: pdf/MetaHopper_User_Manual.pdf
+markdown_extensions:
+  - tables
+  - toc
+nav:
+  - Getting started: index.md
+  - Read processing: reads.md
+  - Running an analysis: analysis.md
+  - Reviewing bins: review.md
+  - Downstream analysis: downstream.md
+  - Results and troubleshooting: results.md
