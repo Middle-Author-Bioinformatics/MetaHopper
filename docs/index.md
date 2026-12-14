@@ -1,5 +1,7 @@
 # MetaHopper
 
+[Download the PDF user manual](https://metahopper.readthedocs.io/en/latest/pdf/MetaHopper_User_Manual.pdf)
+
 MetaHopper turns metagenomic reads into candidate genome bins that you can review
 on your own computer. A **contig** is an assembled DNA sequence; a **bin** is a
 collection of contigs that may belong to the same genome.
