@@ -1,4 +1,9 @@
 article h1 { color: #123e45 !important; font-size: 25pt !important; font-weight: 700 !important; border-bottom: 2px solid #126a6d !important; padding-bottom: 5pt; }
-article h2 { color: #164f57 !important; font-size: 17pt !important; font-weight: 700 !important; border-bottom: none !important; margin-top: 18pt; }
+article h2 { color: #164f57 !important; font-size: 17pt !important; font-weight: 700 !important; border-bottom: none !important; margin-top: 12pt; }
 article h3 { color: #26383c !important; font-size: 13pt !important; font-weight: 700 !important; border-bottom: none !important; }
 article h1, article h2, article h3 { break-after: avoid; }
+
+article, article > section, article h1 { break-before: auto !important; page-break-before: auto !important; }
+article h1, article h2, article h3 { break-after: avoid !important; }
+article p { margin-top: 0.35em; margin-bottom: 0.55em; }
+article pre { break-inside: auto; page-break-inside: auto; }
