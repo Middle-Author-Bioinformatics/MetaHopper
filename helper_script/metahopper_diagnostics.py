@@ -222,7 +222,7 @@ def collect(args, report):
             return [conda, 'run', '--no-capture-output', '-n', ENVIRONMENTS[tool], tool]
         return main_prefix + [tool]
 
-    report.command('MetaHopper version', python + [str(HERE / 'MetaHopper.py'), '--version'])
+    report.command('MetaHopper version', python + [str(HERE / 'MetaHopper-unsupervised.py'), '--version'])
     report.command('Core Python dependencies and tool paths', python + ['-c', MAIN_PROBE])
     panel_args = ['-c', str(args.config)] if config else []
     report.command('PathwayGenie panel and dependencies', python + [str(HERE / 'helper_script/metahopper_pathways.py'), 'check'] + panel_args)
