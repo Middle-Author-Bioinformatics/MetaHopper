@@ -16,13 +16,14 @@ plugins:
 markdown_extensions:
   - tables
   - toc
+exclude_docs: |
+  binning.md
+  review.md
+  functions.md
+  comparison.md
 nav:
   - Getting started: index.md
-  - Read processing: reads.md
-  - Running an analysis: analysis.md
-  - Genome binning: binning.md
-  - Reviewing bins: review.md
-  - Downstream analysis: downstream.md
-  - Annotation and pathways: functions.md
-  - Comparative gene content: comparison.md
-  - Results and troubleshooting: results.md
+  - Read processing and assembly: reads.md
+  - Running MetaHopper: analysis.md
+  - Downstream genome analysis: downstream.md
+  - Output directories and files: results.md
