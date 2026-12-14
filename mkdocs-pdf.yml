@@ -8,7 +8,7 @@ plugins:
       cover: true
       cover_title: MetaHopper
       cover_subtitle: User Manual
-      cover_logo: docs/assets/metahopper-current.svg
+      cover_logo: docs/assets/metahopper-golden.png
       toc_title: Contents
       toc_level: 1
       ordered_chapter_level: 1
@@ -20,6 +20,9 @@ nav:
   - Getting started: index.md
   - Read processing: reads.md
   - Running an analysis: analysis.md
+  - Genome binning: binning.md
   - Reviewing bins: review.md
   - Downstream analysis: downstream.md
+  - Annotation and pathways: functions.md
+  - Comparative gene content: comparison.md
   - Results and troubleshooting: results.md

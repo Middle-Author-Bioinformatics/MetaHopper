@@ -4,7 +4,7 @@ repo_url: https://github.com/Middle-Author-Bioinformatics/MetaHopper
 edit_uri: edit/main/docs/
 theme:
   name: readthedocs
-  favicon: assets/metahopper-current.svg
+  favicon: assets/metahopper-golden.png
 extra_css:
   - assets/branding.css
 plugins:
