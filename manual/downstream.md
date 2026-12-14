@@ -2,6 +2,29 @@
 
 Run the helper commands from the shared MetaHopper `helper_script` directory. Use absolute paths for sample data and configuration.
 
+
+## Standalone genome folders
+
+Quality assessment, bacterial annotation and pathway analysis accept the same
+`--bins-dir`, `-o`, `-c` and `-t` options. Supply one uncompressed FASTA
+per genome (.fa, .fna or .fasta), with unique filename stems. The output
+directory stores a checksum-verified snapshot of the input genomes. Use the
+same output directory for successive modules on unchanged inputs.
+
+```bash
+python metahopper_qc.py --bins-dir genomes -o analysis -c config.json -t 24 --memory 128
+python metahopper_annotate.py --bins-dir genomes -o analysis -c config.json -t 24 --assume-bacterial
+python metahopper_pathways.py run --bins-dir genomes -o analysis -c config.json -t 24 -j 1
+```
+
+Only use the bacterial annotation option for genomes known to be bacterial.
+It does not infer taxonomy. Quality results are in `analysis/quality/quality.tsv`;
+annotation and pathway results are in `analysis/final/annotation/curated/`
+and `analysis/final/pathways/curated/`. Standalone modules do not require
+FASTQ reads or a completed MetaHopper run. Expansion still requires the
+original supervised run and matching curated contigs.
+
+
 ## Convert exported TSVs to genome FASTAs
 
 For saved bin assignments, use the matching assembly catalogue:

@@ -157,7 +157,7 @@ def summarize_json(path, output, rank, bin_name, valid_contigs):
 
 
 def annotate_run(root, config, rank='genus', stage='final', threads=16, mode='meta', timeout_h=6,
-                 force=False, translation_table=11, selected_bins=None, runner=None, log=print):
+                 force=False, translation_table=11, selected_bins=None, runner=None, log=print, assume_bacterial=False):
     root = Path(root).resolve()
     if rank in ('.', '..') or Path(rank).name != rank:
         raise ValueError('Annotation rank must be a single bin-folder name')
@@ -216,7 +216,7 @@ def annotate_run(root, config, rank='genus', stage='final', threads=16, mode='me
                       and taxonomy.get(c, {}).get('genus') not in (None, '', 'Unclassified')}
         # Explicit metadata can establish a bacterial bin and override taxon-based code hints.
         meta = metadata.get(name, {})
-        effective_domains = {meta['domain']} if meta.get('domain') else domains
+        effective_domains = {meta['domain']} if meta.get('domain') else ({'Bacteria'} if assume_bacterial and not domains else domains)
         hint = bool(CODE4.intersection(re.findall(r'[a-z]+', name.lower())))
         code = meta.get('translation_table', 4 if hint or hint_codes == {4} else translation_table)
         code_source = 'metadata' if meta.get('translation_table') else 'taxon_hint' if hint or hint_codes == {4} else 'default'
@@ -330,9 +330,18 @@ def annotate_run(root, config, rank='genus', stage='final', threads=16, mode='me
     return dict(bins=rows, warnings=warnings, summary=str(out / 'summary.tsv'))
 
 
+def sys_exit_if_failed(data):
+    if any(row['status'] == 'failed' for row in data['bins']):
+        raise SystemExit(1)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('-i', '--input', type=Path, required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument('-i', '--input', type=Path)
+    source.add_argument('--bins-dir', type=Path)
+    p.add_argument('-o', '--out', type=Path)
+    p.add_argument('--assume-bacterial', action='store_true', help='Explicitly confirm standalone inputs are bacterial')
     p.add_argument('-c', '--config', type=Path, required=True)
     p.add_argument('--rank', default='genus')
     p.add_argument('--bin-set', choices=['auto', 'final', 'preliminary'], default='auto')
@@ -343,6 +352,17 @@ def main():
     p.add_argument('--bins', help='Comma-separated bin filename stems to annotate')
     p.add_argument('--force', action='store_true', help='Reannotate, ignoring successful cache entries')
     a = p.parse_args()
+    if a.bins_dir:
+        if not a.out or not a.assume_bacterial:
+            p.error('--bins-dir requires -o and --assume-bacterial')
+        from helper_script._internal.metahopper_standalone import standalone
+        with standalone(a.bins_dir, a.out) as root:
+            data = annotate_run(root, resolve_config(a.config), 'curated', 'final', a.threads, a.mode, a.timeout_h,
+                                a.force, a.translation_table, a.bins.split(',') if a.bins else None, assume_bacterial=True)
+            print('Annotation summary:', data['summary'])
+            return sys_exit_if_failed(data)
+    if a.out or a.assume_bacterial:
+        p.error('-o and --assume-bacterial are standalone options')
     stage = 'final' if a.bin_set == 'auto' and (a.input / 'final/bins').is_dir() else a.bin_set
     if stage == 'auto':
         stage = 'preliminary'
