@@ -490,8 +490,12 @@ elif name=='comebin':
         html=(self.output/'metahopper_report.html').read_text()
         self.assertIn('id="showGraph"',html)
         self.assertIn('id="graphFile"',html)
+        self.assertIn('id="assemblyFile"',html)
+        self.assertIn('id="graphPathFasta"',html)
+        self.assertIn('const V2Sequences',html)
         self.assertIn('new Worker(url)',html)
         self.assertNotIn('__GRAPH_SCRIPT__',html)
+        self.assertNotIn('__SEQUENCE_SCRIPT__',html)
         self.assertNotIn('<script src=',html)
 
     def test_report_rejects_stale_scores_and_escapes_bin_labels(self):

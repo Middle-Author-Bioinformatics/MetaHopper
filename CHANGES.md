@@ -1,3 +1,20 @@
+## V2 local sequence exports and stable plotting (2.0.0-dev11)
+
+- Start coverage axes logarithmically, retaining zero-depth points, and use
+  uniform dot sizes by default. Keep the plot margin stable through zoom,
+  normalize wheel units and redraw at most once per animation frame.
+- Resolve graph coverage against all matching report contigs, including ones
+  outside the selection. Keep unavailable depths explicit and distinguish
+  selected/context colors from coverage.
+- Add ordered, oriented graph-path selection, undo/reverse/clear and TSV/FASTA
+  export. Join only exact verified overlaps; ambiguous links or missing sequence
+  cannot silently produce an assembled path.
+- Add local FASTA/gzip loading and saved/complete bin FASTA ZIP exports, with
+  sequence verification and existing expansion-helper manifest compatibility.
+  Standalone HTML/TSV review remains available without local sequences.
+- Add metahopper_export.py for backend bin-TSV/FASTA and path-TSV/GFA exports,
+  preserving source files and refusing existing output files. Add tests and docs.
+
 ## Curation documentation and eukaryotic reference updates
 
 - Present assemble/curate/expand as a main documented route while retaining the

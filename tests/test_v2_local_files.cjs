@@ -1,0 +1,59 @@
+// Exercise UI handlers and the actual generated worker programs with local Files.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{File}=require('node:buffer'),{webcrypto,createHash}=require('node:crypto');
+const root=path.join(__dirname,'../helper_script/_internal'),html=fs.readFileSync(path.join(root,'metahopper_v2_report.py'),'utf8');
+const hash=s=>createHash('sha256').update(s).digest('hex'),seqs={a:'ACGTT',bridge:'TTACC',b:'CCGGG'};
+const data={phase:'candidate',catalogue_sha256:'catalogue',candidate_signature:'signature',sets:['taxonomy_genus'],points:Object.entries(seqs).map(([id,s],i)=>({id,length:s.length,sequence_sha256:hash(s),coverage:[10,4,1000][i],GC:40+i*10,coding_density:.5+i*.1})),bins:[{id:'alpha',set:'taxonomy_genus',label:'Alpha',members:['a','b'],quality:{}},{id:'beta',set:'taxonomy_genus',label:'Beta',members:['bridge'],quality:{}}]};
+const elements=new Map(),blobs=new Map(),downloads=[],errors=[];let serial=0,arcs=[];
+class Element {
+ constructor(tag='div'){this.tag=tag;this.children=[];this.style={};this.value='';this.checked=false;this.hidden=false;this.disabled=false;this.clientWidth=800;this.clientHeight=540;this.attributes={};const classes=new Set();this.classList={add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)};}
+ append(...nodes){this.children.push(...nodes);for(const n of nodes)n.parentNode=this;}
+ prepend(...nodes){this.children.unshift(...nodes);for(const n of nodes)n.parentNode=this;}
+ replaceChildren(...nodes){this.children=[];this.append(...nodes);if(this.tag==='select')this.value=nodes[0]?.value||'';}
+ addEventListener(name,fn){this[name]=fn;}
+ setAttribute(name,value){this.attributes[name]=String(value);}
+ getAttribute(name){return this.attributes[name]??null;}
+ querySelectorAll(selector){return this.children.flatMap(n=>[...(selector==='[data-segment]'?n.getAttribute?.('data-segment')!==null&&n.getAttribute?.('data-segment')!==undefined:n.tag===selector)?[n]:[],...n.querySelectorAll?.(selector)||[]]);}
+ querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
+ closest(selector){return selector==='[data-segment]'&&this.getAttribute('data-segment')!==null?this:this.parentNode?.closest(selector);}
+ getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight};}
+ setPointerCapture(){}
+ showModal(){this.open=true;}
+ close(){this.open=false;this.closeEvent?.();}
+ focus(){}
+ getContext(){return new Proxy({clearRect:()=>{arcs=[];},arc:(...a)=>arcs.push(a),measureText:s=>({width:s.length*7})},{get:(o,k)=>o[k]||(()=>{})});}
+ click(){if(this.disabled)return;if(this.tag==='a')downloads.push({name:this.download,blob:blobs.get(this.href)});return this.onclick?.();}
+}
+for(const match of html.matchAll(/id="([^"]+)"/g))elements.set(match[1],new Element());
+for(const match of html.matchAll(/<select id="([^"]+)"/g))elements.set(match[1],new Element('select'));
+elements.get('graphLimit').value='500';elements.get('plotPanel').hidden=true;elements.get('hideSaved').checked=true;elements.get('data').textContent=JSON.stringify(data);
+const URLmock={createObjectURL:blob=>{const id='blob:'+ ++serial;blobs.set(id,blob);return id;},revokeObjectURL(){}};
+class Worker {
+ constructor(url){this.stopped=false;const owner=this;this.ready=blobs.get(url).text().then(code=>{const self={postMessage:data=>{if(!owner.stopped)owner.onmessage?.({data});}};this.context=vm.createContext({self,crypto:webcrypto,Blob,File,TextEncoder,TextDecoder,DecompressionStream,console});vm.runInContext(code,this.context);});}
+ postMessage(data){this.ready.then(()=>{if(!this.stopped)return this.context.self.onmessage({data});}).catch(error=>{errors.push(error);this.onerror?.(error);});}
+ terminate(){this.stopped=true;}
+}
+const document={body:new Element(),documentElement:new Element(),getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),createTextNode:text=>({textContent:text}),addEventListener(){}};
+const context=vm.createContext({document,window:{addEventListener(){}},crypto:webcrypto,Worker,console,Blob,File,TextEncoder,TextDecoder,DecompressionStream,URL:URLmock,devicePixelRatio:1,innerWidth:1200,innerHeight:900,confirm:()=>true,setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;}});
+for(const name of ['metahopper_v2_sequences.js','metahopper_v2_graph.js','metahopper_v2.js'])vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),context);
+const el=id=>elements.get(id),click=id=>el(id).click();
+async function until(check){for(let i=0;i<400;i++){if(check())return;await new Promise(r=>setTimeout(r,5));}throw Error('Timed out; '+el('assemblyStatus').textContent+' / '+el('graphStatus').textContent+' / '+el('graphPathStatus').textContent);}
+function graphClick(id,move=0){const svg=el('graphStage').children[0],node=svg.querySelectorAll('[data-segment]').find(n=>n.getAttribute('data-segment')===id);assert(node,'graph segment '+id+' must be displayed');svg.onpointerdown({button:0,target:node.querySelector('rect'),clientX:100,clientY:100,pointerId:1});svg.onpointerup({clientX:100+move,clientY:100,pointerId:1});}
+(async()=>{
+ el('rows').children[0].children[0].children[0].click();assert.equal(el('selected').textContent,'2 selected');
+ click('showGraph');el('graphFile').files=[new File(['S\ta\tACGTT\nS\tbridge\tTTACC\nS\tb\tCCGGG\nL\ta\t+\tbridge\t+\t2M\nL\tbridge\t+\tb\t+\t2M\n'],'assembly.gfa')];el('graphFile').onchange();
+ await until(()=>el('graphStage').children.length>0);
+ const bridge=el('graphStage').children[0].querySelectorAll('[data-segment]').find(n=>n.getAttribute('data-segment')==='bridge');bridge.onpointermove({clientX:10,clientY:20});assert(el('graphTip').textContent.includes('4.00× (mapped contig)'),'unselected report contig supplies connector coverage');
+ graphClick('a',20);assert(el('graphPathStatus').textContent.includes('Click linked'),'panning cannot select a path');
+ graphClick('a');graphClick('bridge');graphClick('b');assert.equal(el('graphPathStatus').textContent,'a+ → bridge+ → b+');
+ click('graphPathReverse');assert.equal(el('graphPathStatus').textContent,'b- → bridge- → a-');click('graphPathReverse');
+ click('graphPathFasta');await until(()=>downloads.some(d=>d.name==='metahopper_graph_path.fasta'));
+ assert((await downloads.at(-1).blob.text()).includes('ACGTTACCGGG'));
+ click('graphPathTsv');await until(()=>downloads.some(d=>d.name==='metahopper_graph_path.tsv'));
+ assert((await downloads.at(-1).blob.text()).includes('2\tbridge\t+\t2M\t5\t'+hash(seqs.bridge)));
+ click('graphPathUndo');assert.equal(el('graphPathStatus').textContent,'a+ → bridge+');click('graphPathClear');assert.equal(el('graphPathTsv').disabled,true);
+ click('closeGraph');el('label').value='Saved';click('assign');assert.equal(el('exportFasta').disabled,true);
+ el('assemblyFile').files=[new File(['>a\nACGTA\n>b\nCCGGG\n'],'wrong.fa')];await el('assemblyFile').onchange();assert(el('assemblyStatus').textContent.includes('sequence differs'));assert.equal(el('exportFasta').disabled,true);
+ el('assemblyFile').files=[new File([Object.entries(seqs).map(([id,s])=>'>'+id+'\n'+s+'\n').join('')],'assembly.fa')];await el('assemblyFile').onchange();assert(el('assemblyStatus').textContent.includes('3 / 3'));assert.equal(el('exportFasta').disabled,false);
+ await click('exportFasta');assert.equal(downloads.at(-1).name,'metahopper_saved_bins.zip');assert.equal(downloads.at(-1).blob.type,'application/zip');assert(el('status').textContent.includes('Exported 1 bins'));
+ assert.equal(errors.length,0);console.log('V2 local UI: generated workers, connector depth, path click/drag/reverse/FASTA/TSV and verified local bin ZIP passed');
+})().catch(error=>{console.error(error);process.exitCode=1;});

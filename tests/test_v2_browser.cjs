@@ -11,8 +11,9 @@ const data={catalogue_sha256:'catalogue',candidate_signature:'signature',backend
  {id:'set_c',set:'metabat2_standard',label:'Binner Alpha',members:['contig_a'],quality:{}},
  {id:'set_d',set:'metabat2_standard',label:'Binner Beta',members:['contig_b'],quality:{}}]};
 
-function boot(input=data){
+function boot(input=data,animationFrames=false){
  const elements=new Map(),arcs=[],paths=[],texts=[],handlers={},windowHandlers={};let lastBlob,lastFilename,currentPath=[],currentArcs=[];
+ const frames=[];
  const context=new Proxy({
    arc:(...args)=>{arcs.push(args);currentArcs.push(args);},clearRect:()=>{currentArcs=[];},beginPath:()=>{currentPath=[];},
    moveTo:(...args)=>currentPath.push(['M',...args]),lineTo:(...args)=>currentPath.push(['L',...args]),
@@ -35,9 +36,9 @@ function boot(input=data){
  elements.get('power').value='1';elements.get('hideSaved').checked=true;elements.get('plotPanel').hidden=true;elements.get('data').textContent=JSON.stringify(input);
  const document={body:new Element(),addEventListener:(name,fn)=>{handlers[name]=fn;},getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})};
  vm.runInNewContext(code,{document,module:{exports:{}},window:{addEventListener:(name,fn)=>{windowHandlers[name]=fn;}},console,Blob,TextEncoder,TextDecoder,DataView,Uint8Array,Map,Set,
-   devicePixelRatio:1,innerWidth:1200,innerHeight:900,confirm:()=>true,setTimeout:fn=>fn(),URL:{createObjectURL:blob=>{lastBlob=blob;return 'blob:x';},revokeObjectURL(){}},globalThis:{}});
+   devicePixelRatio:1,innerWidth:1200,innerHeight:900,confirm:()=>true,setTimeout:fn=>fn(),requestAnimationFrame:animationFrames?fn=>frames.push(fn):undefined,URL:{createObjectURL:blob=>{lastBlob=blob;return 'blob:x';},revokeObjectURL(){}},globalThis:{}});
  const el=id=>elements.get(id),click=id=>el(id).click();
- return {el,click,arcs,paths,texts,handlers,windowHandlers,document,currentArcs:()=>currentArcs,filename:()=>lastFilename,blob:()=>lastBlob};
+ return {el,click,arcs,paths,texts,handlers,windowHandlers,document,currentArcs:()=>currentArcs,filename:()=>lastFilename,blob:()=>lastBlob,frames,flush:()=>{for(const fn of frames.splice(0))fn();}};
 }
 
 async function exported(app,button='export'){
@@ -56,6 +57,8 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
  assert.equal(el('exportSaved').disabled,true);assert.equal(el('label').value,'');assert.equal(el('savedSummary').textContent,'No bins saved yet.');
  assert.equal(el('backendStatus').hidden,false);assert(el('backendStatus').textContent.includes('COMEbin skipped: insufficient marker seeds'));
  assert.equal(el('rows').children.length,2);click('plotTab');assert.equal(el('plotPanel').hidden,false);
+ assert.equal(el('power').value,'0');assert(app.currentArcs().every(arc=>arc[2]===3),'uniform dots are the initial size');
+ assert.equal(el('ys').value,'log1p');
 
  // Reproduce the screenshot: lasso plus a name works without pressing the set-copy button.
  // Hidden dots remain in the copied baseline and in the full backend export.
@@ -163,9 +166,9 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
  const sourceValues=JSON.stringify(coverageData.points),scales=boot(coverageData);scales.click('plotTab');
  for(const id of ['xs','ys']){
    const choices=scales.el(id).children.flatMap(node=>node.tag==='optgroup'?node.children:[node]);
-   assert.deepEqual(choices.map(node=>node.value),['log','cbrt','sqrt','lin','sq','cube']);
+   assert.deepEqual(choices.map(node=>node.value),['log1p','log','cbrt','sqrt','lin','sq','cube']);
    assert.deepEqual(scales.el(id).children.filter(node=>node.tag==='optgroup').map(node=>node.label),['Compress large values','Expand large values']);
-   assert.equal(scales.el(id).value,'lin');
+   assert.equal(scales.el(id).value,id==='ys'?'log1p':'lin');
  }
  for(const mode of ['lin','cbrt','sqrt','sq','cube','log']){
    scales.el('ys').value=mode;scales.texts.length=0;scales.el('ys').onchange();
@@ -181,6 +184,17 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
    assert(ticks[0]<0&&ticks.at(-1)>0,mode+' must keep signed PCA coordinates');
  }
  assert.equal(JSON.stringify(coverageData.points),sourceValues,'display scaling must not change coverage or other saved values');
+ const zero=boot({...data,points:data.points.map((p,i)=>({...p,coverage:i?100000:0}))});zero.click('plotTab');
+ assert.equal(zero.el('ys').value,'log1p');assert.equal(zero.currentArcs().length,2,'zero coverage stays visible on the default log scale');
+ for(const value of [0,.00001,1,100,100000])assert(Math.abs(V2.inverseScale(V2.scale(value,'log1p'),'log1p')-value)<Math.max(1,value)*1e-10);
+ // Vary tick widths through repeated zooms; a point under the cursor must stay there.
+ const stable=boot({...data,points:data.points.map((p,i)=>({...p,coverage:i?9999:1}))});stable.click('plotTab');stable.click('zoomMode');
+ const anchor=stable.currentArcs()[1].slice(0,2);
+ for(let i=0;i<20;i++){stable.el('canvas').wheel({deltaY:-12,clientX:anchor[0],clientY:anchor[1],preventDefault(){}});const point=stable.currentArcs().at(-1);assert(Math.abs(point[0]-anchor[0])<1e-7&&Math.abs(point[1]-anchor[1])<1e-7,'zoom must keep the cursor anchored despite changing labels');}
+ const batched=boot(coverageData,true);batched.click('plotTab');batched.click('zoomMode');const before=batched.arcs.length,cursor=batched.currentArcs()[1].slice(0,2);
+ for(let i=0;i<10;i++)batched.el('canvas').wheel({deltaY:-1,deltaMode:1,clientX:cursor[0],clientY:cursor[1],preventDefault(){}});
+ assert.equal(batched.frames.length,1,'a burst of wheel events schedules one redraw');assert.equal(batched.arcs.length,before);
+ batched.flush();assert(batched.arcs.length>before);assert(Math.abs(batched.currentArcs().at(-1)[0]-cursor[0])<1e-7);
 
  assert(!saved.text.includes('ACGTACGT'));assert(!saved.text.includes('GGCC'));
  assert.throws(()=>V2.exportText(data,{},'taxonomy_genus'),/No curated bins/);

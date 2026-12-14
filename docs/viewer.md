@@ -10,9 +10,12 @@ Export the TSV before closing the page.
 
 **Zoom** enables scroll zoom and drag-to-pan; turn it off to lasso. **Maximize**
 keeps both modes available full screen. **Exclude names** can hide `unassigned`
-dots. Point sizes can use coverage, length, GC or coding density; **Uniform size**
-restores very small dots. After selecting contigs, **Assembly graph → Load assembly
-graph** loads a local GFA. See [curation controls](v2.md#familiar-bin-exploration-controls).
+dots. **Uniform size** is the default; coverage axes start logarithmically, keeping
+zero-depth contigs visible. Sizes can also use coverage, length, GC or coding density.
+After selecting contigs, **Assembly graph → Load assembly graph** loads a local
+GFA; click linked segments in order for path TSV/FASTA export. **Load assembly FASTA**
+enables saved-bin ZIP downloads. Files stay on your computer. See
+[curation controls](v2.md#familiar-bin-exploration-controls).
 
 ## One-shot report
 

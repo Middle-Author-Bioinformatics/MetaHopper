@@ -11,7 +11,7 @@ python "$HOME/bin/MetaHopper/helper_script/metahopper_expand.py" \
   -t 24 --memory 128
 ```
 
-A saved curation JSON, older curated FASTA ZIP, or directory of unchanged
+A saved curation JSON, report-exported FASTA ZIP, or directory of unchanged
 catalogue-contig FASTAs is also accepted by `--bins`. Text inputs resolve sequences
 from the verified backend catalogue; older FASTA inputs also undergo exact sequence
 checks. Unknown IDs, altered sequences, overlapping ownership and wrong-run files
@@ -43,6 +43,15 @@ Rerun the same command after fixing a failure; completed assembly versions and
 quality results are verified and reused, while competitive recruitment and final
 coverage/feature generation are repeated. Changed inputs/settings require a new
 output directory.
+
+## Export bin or graph FASTAs
+
+`metahopper_export.py` takes a saved-bin TSV plus its matching assembly FASTA to
+create a bin FASTA ZIP. For a selected graph path, supply its path TSV and matching
+GFA to produce an overlap-checked FASTA. It extracts sequences without rerunning
+analysis and refuses incomplete exports or existing output filenames.
+See [bin FASTA exports](v2.md#download-saved-bins-as-fastas) and
+[graph-path exports](v2.md#select-and-export-a-graph-path).
 
 ## Assess and annotate saved bins
 

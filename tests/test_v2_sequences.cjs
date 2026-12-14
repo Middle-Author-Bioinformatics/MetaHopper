@@ -1,0 +1,32 @@
+// Real streamed local reads and a ZIP checked independently by Python below.
+const assert=require('node:assert/strict'),{File}=require('node:buffer'),{gzipSync}=require('node:zlib'),{webcrypto}=require('node:crypto'),fs=require('node:fs');
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const core=require('../helper_script/_internal/metahopper_v2_sequences.js').core,V2=require('../helper_script/_internal/metahopper_v2.js');
+(async()=>{
+ const a='ACGTT',b='TTAAA',text='>a description\r\nACG\r\nTT\r\n>b\r\nTTAAA\r\n>extra\nCCCC\n';
+ const wanted=new Map([['a',{length:5,sequence_sha256:await core.sha(a)}],['b',{length:5,sequence_sha256:await core.sha(b)}]]);
+ const file=new File([gzipSync(text)],'assembly.fasta.gz'),found=await core.readFasta(file,wanted);
+ assert.deepEqual([...found],[['a',a],['b',b]]);
+ assert.deepEqual([...await core.readFasta(file,wanted,{collect:false})],[['a',true],['b',true]]);
+ await assert.rejects(core.readFasta(new File(['>a\nACGTA\n'],'bad.fa'),wanted),/sequence differs/);
+ await assert.rejects(core.readFasta(new File(['>a\nACGTT\n'],'short.fa'),wanted),/missing.*No partial/);
+ await assert.rejects(core.readFasta(new File(['>a\nACGTT\n>a\nACGTT\n'],'duplicate.fa'),wanted),/duplicate/);
+ await assert.rejects(core.readFasta(new File(['ACGTT\n'],'bad.fa'),wanted),/before/);
+ await assert.rejects(core.readFasta(new File(['>a\nACGT!\n'],'bad.fa'),wanted),/Invalid/);
+ const graphFile=new File(['S\ta\tACGTT\nS\tb\tTTAAA\nS\tnoseq\t*\tLN:i:5\n'],'graph.gfa');
+ assert.deepEqual([...await core.readGfa(graphFile,wanted)],[['a',a],['b',b]]);
+ const steps=[{id:'a',orientation:'+',overlap:''},{id:'b',orientation:'+',overlap:'2M'}];
+ assert.equal(core.assemble(steps,found),'ACGTTAAA');
+ assert.equal(core.assemble([{id:'b',orientation:'-',overlap:''},{id:'a',orientation:'-',overlap:'2M'}],found),'TTTAACGT');
+ assert.throws(()=>core.assemble([steps[0],{...steps[1],overlap:'*'}],found),/cannot be joined/);
+ assert.throws(()=>core.assemble([steps[0],{...steps[1],overlap:'1M1I'}],found),/cannot be joined/);
+ assert.throws(()=>core.assemble([steps[0],{...steps[1],overlap:'3M'}],found),/disagree/);
+ assert.throws(()=>core.assemble(steps,new Map([['a',a]])),/unavailable/);
+ assert.equal(core.crc32(new TextEncoder().encode('123456789')),0xcbf43926);
+ assert.throws(()=>core.zip([['../escape','x']]),/Invalid/);
+ const data={catalogue_sha256:await core.sha('>a\nACGTT\n>b\nTTAAA\n'),candidate_signature:'signature',points:[...wanted].map(([id,p])=>({id,...p}))},assignments={a:'../Host α',b:'Host / β'};
+ const manifest=V2.selection(data,assignments,'taxonomy_genus'),tsv=V2.exportText(data,assignments,'taxonomy_genus'),zip=core.binZip(manifest,tsv,found);
+ assert.equal(zip.type,'application/zip');assert.throws(()=>core.binZip(manifest,tsv,new Map()),/Sequence missing/);
+ if(process.argv[2])fs.writeFileSync(process.argv[2],new Uint8Array(await zip.arrayBuffer()));
+ console.log('V2 sequences: streamed gzip, fingerprints, duplicate/missing protection, oriented overlaps and ZIP generation passed');
+})().catch(error=>{console.error(error);process.exitCode=1;});

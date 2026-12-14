@@ -70,7 +70,7 @@ const V2Graph = (() => {
             lengths.every(n => n !== null) && overlaps?.length === lengths.length - 1 && overlaps.every(s => /^\d+M$/.test(s)) ?
               lengths.reduce((a,b) => a+b, 0) - overlaps.reduce((n,s) => n+Number(s.slice(0,-1)), 0) : null;
         }
-        const graph = {nodes:this.nodes, paths:this.paths, linkCount:this.links.length,
+        const graph = {nodes:this.nodes, paths:this.paths, identities:this.identities, linkCount:this.links.length,
           ignored:[...this.ignored].map(([k,n]) => n + ' ' + k + ' records ignored').join('; '), metadata:this.metadata};
         this.links = []; return graph;
       }
@@ -163,36 +163,79 @@ const V2Graph = (() => {
       result.visited = visited.size;
       const edges = new Set();
       for (const id of chosen) {
-        const n = graph.nodes.get(id), depth = n.depth ?? coverage.get(id) ?? null;
-        result.nodes.push({id, length:n.length, depth, depthSource:n.depth !== null ? 'GFA depth' : coverage.has(id) ? 'mapped contig' : '',
+        const n = graph.nodes.get(id), p=graph.identities?.get(id);
+        // Context segments can match other report contigs, not only the lasso seeds.
+        if(p&&p.length===n.length&&!n.sequenceMismatch&&Number.isFinite(p.coverage)&&p.coverage>=0)coverage.set(id,p.coverage);
+        const mapped=coverage.get(id), depth=n.depth??(Number.isFinite(mapped)&&mapped>=0?mapped:null);
+        result.nodes.push({id, length:n.length, depth, depthSource:n.depth !== null ? 'GFA depth' : depth!==null ? 'mapped contig' : '',
           selected:seeds.has(id), owners:owners.get(id) || []});
         for (const e of n.edges) if (chosen.has(e.source) && chosen.has(e.target)) edges.add(e);
       }
       result.edges = [...edges];
       return result;
     }
-    return {Parser, load, extract};
+    const flip=o=>o==='+'?'-':'+';
+    const reversible=overlap=>overlap==='*'||/^\d+[M=]$/.test(overlap);
+    function extendPath(path,target,edges) {
+      if(!path.length)return [{id:target,orientation:'+',overlap:''}];
+      function candidates(last) {
+        const result=[];
+        for(const e of edges) {
+          if(e.source===last.id&&e.source_orient===last.orientation&&e.target===target)result.push({id:target,orientation:e.target_orient,overlap:e.overlap});
+          if(e.target===last.id&&flip(e.target_orient)===last.orientation&&e.source===target){
+            if(!reversible(e.overlap))throw Error('Reverse traversal of a complex overlap needs review on the backend. Choose another route.');
+            result.push({id:target,orientation:flip(e.source_orient),overlap:e.overlap});
+          }
+        }
+        return [...new Map(result.map(s=>[s.orientation+'\t'+s.overlap,s])).values()];
+      }
+      let base=path.map(s=>({...s})),choices=candidates(base.at(-1));
+      if(!choices.length&&base.length===1){base[0].orientation=flip(base[0].orientation);choices=candidates(base[0]);}
+      if(!choices.length)throw Error('That segment is not linked from the end of this oriented path. Choose a linked segment, undo, or clear the path.');
+      if(choices.length!==1)throw Error('Multiple orientations or overlaps connect these segments. Choose another route or review the GFA on the backend.');
+      return [...base,choices[0]];
+    }
+    function reversePath(path) {
+      if(path.slice(1).some(s=>!reversible(s.overlap)))throw Error('A path with complex overlaps cannot be reversed automatically. Export the TSV for review.');
+      return path.map((s,i)=>({id:s.id,orientation:flip(s.orientation),overlap:i<path.length-1?path[i+1].overlap:''})).reverse();
+    }
+    function pathText(steps,metadata) {
+      return '# metahopper-graph-path\t1\n# metadata\t'+JSON.stringify(metadata)+'\nstep\tsegment\torientation\toverlap_from_previous\tlength_bp\tsequence_sha256\n'+
+        steps.map((s,i)=>[i+1,s.id,s.orientation,s.overlap,s.length??'',s.sha256||''].join('\t')).join('\n')+'\n';
+    }
+    return {Parser, load, extract,extendPath,reversePath,pathText};
   }
-  function workerMain(core) {
-    let graph = null;
+  function workerMain(core,sequences) {
+    let graph = null,file=null;
     self.onmessage = async event => {
       const request = event.data;
       try {
         if (request.type === 'load') {
           graph = null;
           graph = await core.load(request.file, request.identities, text => self.postMessage({type:'progress',text}));
+          file=request.file;
           self.postMessage({type:'loaded', name:request.file.name, nodes:graph.nodes.size, links:graph.linkCount});
+        } else if(request.type==='path') {
+          if(!graph||!file)throw Error('Load a GFA graph first.');
+          const wanted=new Map(request.steps.map(s=>[s.id,graph.nodes.get(s.id)])),found=await sequences.readGfa(file,wanted);
+          const missing=new Map([...wanted].filter(([id])=>!found.has(id)).map(([id,n])=>[id,{length:n.length,sequence_sha256:graph.identities.get(id)?.sequence_sha256}]));
+          if(missing.size&&request.assembly)for(const [id,seq]of await sequences.readFasta(request.assembly,missing,{requireAll:false}))found.set(id,seq);
+          const steps=[];
+          for(const step of request.steps)steps.push({...step,length:wanted.get(step.id).length,sha256:found.has(step.id)?await sequences.sha(found.get(step.id)):''});
+          const fasta=request.fasta?sequences.assemble(steps,found):null;
+          self.postMessage({type:'pathResult',requestId:request.requestId,steps,fasta,metadata:{schema:'metahopper-graph-path-1',source_graph:file.name,source_size:file.size}});
         } else {
           if (!graph) throw Error('Load a GFA graph first.');
           self.postMessage({type:'result', requestId:request.requestId, result:core.extract(graph, request.selection, request.limit)});
         }
-      } catch (error) { self.postMessage({type:'error', text:error.message}); }
+      } catch (error) { self.postMessage({type:request.type==='path'?'pathError':'error',requestId:request.requestId,text:error.message}); }
     };
   }
-  function mount({points, getSelection}) {
+  function mount({points, getSelection,getAssembly=()=>null}) {
     const $ = id => document.getElementById(id), dialog = $('graphDialog'), stage = $('graphStage'), tip = $('graphTip');
     let worker = null, loaded = false, snapshot = [], requestId = 0, currentResult = null, svg = null, group = null, drag = null;
-    let transform = {x:0,y:0,k:1}, bounds = null, source = '';
+    let transform = {x:0,y:0,k:1}, bounds = null, source = '',chosenPath=[],pathBusy=false;
+    let displayedNodes=new Map(),pathJob=0,exportId=0;
     const message = text => { $('graphStatus').textContent = text; };
     const element = (tag, attrs = {}, text) => {
       const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -208,9 +251,22 @@ const V2Graph = (() => {
       transform.x = (w-bounds.w*transform.k)/2 - bounds.x*transform.k;
       transform.y = (h-bounds.h*transform.k)/2 - bounds.y*transform.k; apply();
     }
-    function clear() { currentResult=null; $('graphComponent').disabled=true; stage.replaceChildren(); tip.hidden = true; bounds = null; svg = null; group = null; $('graphDownload').disabled = true; }
+    function save(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
+    function pathSummary(error='') {
+      for(const id of ['graphPathUndo','graphPathClear','graphPathReverse','graphPathTsv','graphPathFasta'])$(id).disabled=pathBusy||!chosenPath.length;
+      $('graphPathStatus').textContent=error||(chosenPath.length?chosenPath.map(s=>s.id+s.orientation).join(' → '):'Click linked segments in order to select a path.');
+      if(group)for(const node of group.querySelectorAll('[data-segment]')) {
+        const selected=chosenPath.some(s=>s.id===node.getAttribute('data-segment')),rect=node.querySelector('rect');
+        rect.setAttribute('stroke',selected?'#258bd2':'#314853');rect.setAttribute('stroke-width',selected?'3':'1');rect.setAttribute('vector-effect','non-scaling-stroke');
+      }
+    }
+    function choose(id) {
+      if(pathBusy||!currentResult)return;
+      try{chosenPath=V2Graph.core.extendPath(chosenPath,id,currentResult.edges);pathSummary();}catch(error){pathSummary(error.message);}
+    }
+    function clear() { currentResult=null;displayedNodes.clear();$('graphComponent').disabled=true;stage.replaceChildren();tip.hidden=true;bounds=null;svg=null;group=null;$('graphDownload').disabled=true;pathSummary(); }
     function request() {
-      clear(); $('graphMapping').textContent = ''; if (!loaded) return;
+      chosenPath=[];clear(); $('graphMapping').textContent = ''; if (!loaded) return;
       message('Finding connecting paths for ' + snapshot.length + ' selected contigs…');
       worker.postMessage({type:'extract',requestId:++requestId,selection:snapshot,limit:Number($('graphLimit').value) || 500});
     }
@@ -255,6 +311,7 @@ const V2Graph = (() => {
       if(active!=='all'&&!components[Number(active)])active='all';
       $('graphComponent').value=active;$('graphComponent').disabled=false;
       const shownNodes=[...nodes.values()].filter(n=>active==='all'||n.component===Number(active)), shownIds=new Set(shownNodes.map(n=>n.id));
+      displayedNodes=new Map(shownNodes.map(n=>[n.id,n]));
       const connectors=shownNodes.filter(n=>!n.selected).length;
       details.push(shownNodes.length+' segments displayed, including '+connectors+' connecting '+(connectors===1?'segment':'segments')+'.');
       if(active!=='all')details.push('Showing component '+(Number(active)+1)+' of '+components.length+' displayed groups.');
@@ -273,12 +330,13 @@ const V2Graph = (() => {
         path.append(element('title',{},e.source+e.source_orient+' → '+e.target+e.target_orient+'; overlap '+e.overlap)); group.append(path);
       }
       for (const n of shownNodes) {
-        const node = element('g',{'data-segment':n.id,transform:'translate('+n.x+' '+n.y+')'});
+        const node = element('g',{'data-segment':n.id,transform:'translate('+n.x+' '+n.y+')',role:'button',tabindex:0,'aria-label':'Add '+n.id+' to path'});
         node.append(element('rect',{x:-n.width/2,y:-8,width:n.width,height:16,rx:3,fill:n.selected?'#c57a30':'#98a9b4',stroke:'#314853'}));
         node.append(element('text',{x:0,y:27,'text-anchor':'middle',fill:'var(--ink)','font-size':12},n.id));
+        node.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(n.id);}};
         node.onpointermove = event => {
           tip.textContent = n.id+'\nLength: '+(n.length===null?'unknown':n.length.toLocaleString()+' bp')+
-            '\nCoverage: '+(Number.isFinite(n.depth)?n.depth.toFixed(2)+'× ('+n.depthSource+')':'unavailable')+
+            '\nCoverage: '+(Number.isFinite(n.depth)?n.depth.toFixed(2)+'× ('+n.depthSource+')':'unavailable — no GFA depth or matching mapped report contig')+
             '\n'+(n.selected?'Selected contigs: '+n.owners.join(', '):'Connecting segment');
           tip.hidden=false; tip.style.left=Math.max(4,Math.min(event.clientX+12,innerWidth-(tip.offsetWidth||320)-12))+'px';
           tip.style.top=Math.max(4,Math.min(event.clientY+12,innerHeight-(tip.offsetHeight||120)-12))+'px';
@@ -291,10 +349,11 @@ const V2Graph = (() => {
         const next=Math.max(.005,Math.min(100,transform.k*Math.exp(-Math.max(-300,Math.min(300,event.deltaY))*.002))), ratio=next/transform.k;
         transform.x=x-(x-transform.x)*ratio; transform.y=y-(y-transform.y)*ratio; transform.k=next; apply();
       },{passive:false});
-      svg.onpointerdown=event => { if(event.button!==0)return; drag={x:event.clientX,y:event.clientY,tx:transform.x,ty:transform.y};svg.setPointerCapture(event.pointerId);tip.hidden=true; };
+      svg.onpointerdown=event => { if(event.button!==0||pathBusy)return;drag={x:event.clientX,y:event.clientY,tx:transform.x,ty:transform.y,node:event.target.closest('[data-segment]')?.getAttribute('data-segment'),moved:false};svg.setPointerCapture(event.pointerId);tip.hidden=true; };
       svg.onpointermove=event => { if(!drag)return;const r=svg.getBoundingClientRect();transform.x=drag.tx+(event.clientX-drag.x)*w/r.width;transform.y=drag.ty+(event.clientY-drag.y)*h/r.height;apply(); };
-      svg.onpointerup=svg.onpointercancel=() => { drag=null; };
-      $('graphDownload').disabled=false; fit();
+      svg.onpointerup=event => {if(drag&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<4&&drag.node)choose(drag.node);drag=null;};
+      svg.onpointercancel=()=>{drag=null;};
+      $('graphDownload').disabled=false;fit();pathSummary();
     }
     $('showGraph').onclick=() => {
       snapshot=getSelection().map(p => ({id:p.id,length:p.length,coverage:p.coverage}));
@@ -304,25 +363,37 @@ const V2Graph = (() => {
     $('loadGraph').onclick=() => $('graphFile').click();
     $('graphFile').onchange=() => {
       const file=$('graphFile').files?.[0]; if(!file)return;
-      worker?.terminate(); worker=null; loaded=false; source=''; clear(); $('graphMapping').textContent='';
+      worker?.terminate();worker=null;loaded=false;source='';chosenPath=[];pathBusy=false;pathJob=0;clear();$('graphMapping').textContent='';
       if(typeof Worker==='undefined'){message('Local graph loading requires browser Web Worker support.');return;}
       try {
-        const url=URL.createObjectURL(new Blob(['('+workerMain.toString()+')(('+graphCore.toString()+')());'],{type:'text/javascript'}));
+        const url=URL.createObjectURL(new Blob(['('+workerMain.toString()+')(('+graphCore.toString()+')(),('+V2Sequences.factory.toString()+')());'],{type:'text/javascript'}));
         worker=new Worker(url); URL.revokeObjectURL(url);
         worker.onmessage=event => {
           const reply=event.data;
           if(reply.type==='progress')message(reply.text);
+          else if((reply.type==='pathResult'||reply.type==='pathError')&&reply.requestId===pathJob){
+            pathBusy=false;pathJob=0;
+            if(reply.type==='pathError'){pathSummary(reply.text);return;}
+            if(reply.fasta!==null)save('metahopper_graph_path.fasta',new Blob(['>selected_graph_path source='+encodeURIComponent(reply.metadata.source_graph)+' steps='+reply.steps.map(s=>encodeURIComponent(s.id)+s.orientation).join(',')+'\n'+V2Sequences.core.wrap(reply.fasta)+'\n'],{type:'text/plain'}));
+            else save('metahopper_graph_path.tsv',new Blob([V2Graph.core.pathText(reply.steps,reply.metadata)],{type:'text/tab-separated-values;charset=utf-8'}));
+            pathSummary('Exported '+reply.steps.length+' ordered segments'+(reply.fasta!==null?' as an overlap-checked path sequence.':' as a path TSV for the backend export helper.'));
+          }
           else if(reply.type==='error'){clear();message(reply.text);}
           else if(reply.type==='loaded'){loaded=true;source=reply.name+' ('+reply.nodes.toLocaleString()+' segments, '+reply.links.toLocaleString()+' links)';request();}
           else if(reply.type==='result'&&reply.requestId===requestId)render(reply.result);
         };
-        worker.onerror=() => { loaded=false;clear();message('Graph worker failed. Try a smaller GFA or a current browser.'); };
+        worker.onerror=() => { loaded=false;pathBusy=false;chosenPath=[];clear();message('Graph worker failed. Try a smaller GFA or a current browser.'); };
         message('Reading '+file.name+' locally…');
-        worker.postMessage({type:'load',file,identities:points.map(p => ({id:p.id,sequence_sha256:p.sequence_sha256}))});
+        worker.postMessage({type:'load',file,identities:points.map(p => ({id:p.id,length:p.length,coverage:p.coverage,sequence_sha256:p.sequence_sha256}))});
       } catch(error){message('Could not start the local graph reader: '+error.message);}
     };
-    $('graphComponent').onchange=()=>{if(currentResult)render(currentResult,$('graphComponent').value);};
+    $('graphComponent').onchange=()=>{if(currentResult){chosenPath=[];render(currentResult,$('graphComponent').value);}};
     $('graphLimit').onchange=request; $('graphFit').onclick=fit;
+    $('graphPathUndo').onclick=()=>{chosenPath.pop();pathSummary();};
+    $('graphPathClear').onclick=()=>{chosenPath=[];pathSummary();};
+    $('graphPathReverse').onclick=()=>{try{chosenPath=V2Graph.core.reversePath(chosenPath);pathSummary();}catch(error){pathSummary(error.message);}};
+    function exportPath(fasta){if(!chosenPath.length||pathBusy||!loaded)return;pathBusy=true;pathJob=++exportId;pathSummary('Reading path sequences locally…');worker.postMessage({type:'path',requestId:pathJob,steps:chosenPath,fasta,assembly:getAssembly()});}
+    $('graphPathTsv').onclick=()=>exportPath(false);$('graphPathFasta').onclick=()=>exportPath(true);
     $('closeGraph').onclick=() => { dialog.close();tip.hidden=true; };
     dialog.addEventListener('close',() => {tip.hidden=true;});
     $('graphDownload').disabled=true;

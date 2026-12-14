@@ -1,5 +1,14 @@
 # Version history
 
+## V2 local exports and plotting — 2.0.0-dev11
+
+Coverage axes now start logarithmically (including zero), with uniform dot sizes.
+Scroll zoom keeps a stable plot margin and batches redraws. The graph can use
+coverage from matching report contigs outside the selection and lets users choose
+an oriented path for TSV or overlap-checked FASTA export. Local FASTA loading enables
+saved-bin ZIP downloads; `metahopper_export.py` provides the equivalent backend
+exports. The one-shot runtime remains **1.227**. See [curation](v2.md).
+
 ## Documentation and optional database growth
 
 The main guide now follows the curation workflow: assemble, review, export and
@@ -8,9 +17,8 @@ cleanup. The eukaryotic-reference helper builds a new mixed Kraken2 version from
 a completed run or reviewed FASTAs. It leaves the previous database unchanged.
 See the [reviewable change list](documentation-update.md).
 
-The runtime identifiers remain `MetaHopper.py` **1.227** and `MetaHopperV2.py`
-**2.0.0-dev10**. Documentation changes do not relabel historical results or claim
-that a new stable release was made.
+That documentation-only update kept `MetaHopper.py` at **1.227** and `MetaHopperV2.py`
+at **2.0.0-dev10**. Historical results were not relabeled.
 
 ## Unreleased — helper scripts in one directory
 
