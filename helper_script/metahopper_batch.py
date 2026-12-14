@@ -65,11 +65,11 @@ def batch_command(row, task, extra):
         args = ['-1', row['read1'], '-o', row['run']]
         for key, flag in [('read2', '-2'), ('assembly', '--assembly'), ('assembly_graph', '--assembly-graph'), ('host', '--host')]:
             if row.get(key): args += [flag, row[key]]
-        script = 'MetaHopper.py'
+        script = 'MetaHopper-unsupervised.py'
     elif task == 'resume':
-        script, args = 'MetaHopper.py', ['--resume', row['run']]
+        script, args = 'MetaHopper-unsupervised.py', ['--resume', row['run']]
     else:
-        script, args = {'postprocess': 'helper_script/metahopper_postprocess.py', 'report': 'helper_script/metahopper_report.py'}[task], ['-i', row['run']]
+        script, args = {'postprocess': 'helper_script/metahopper_assess_annotate.py', 'report': 'helper_script/metahopper_report.py'}[task], ['-i', row['run']]
     return [sys.executable, str(HERE / script), *args, *extra]
 
 

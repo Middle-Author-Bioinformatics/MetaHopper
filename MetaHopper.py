@@ -112,7 +112,7 @@ def checkpoint_context(args, config):
         'preliminary_prodigal': {'tool': tool('prodigal')},
         'tiara': dict(options('min_contig_len'), tool=tool('tiara')),
         'preliminary_diamond': dict(filtering, **options('max_orfs_per_contig', 'orf_selection'),
-                                    database=fingerprint(config.get('diamond_db')),
+                                    database=fingerprint(config.get('diamond_db')), imported_hits=fingerprint(getattr(args, 'diamond_hits', None)),
                                     arguments=config.get('diamond_args', DEFAULT_DIAMOND_ARGS), tool=tool('diamond')),
         'preliminary_votes': vote,
         'mapping': dict(partitions, **options('bounded_kmer_walk', 'walk_rounds', 'walk_timeout'), tool=tool('bwa'), read_stream_schema=2),
@@ -436,7 +436,9 @@ def candidate_decision(before, after, retained, min_retained=0.95, max_inflation
 # Validation
 # ---------------------------------------------------------------------------------------
 def validate(args, config):
-    for p in [args.read1, args.read2, args.assembly, getattr(args, 'assembly_graph', None), getattr(args, 'host', None)]:
+    if getattr(args, 'diamond_hits', None) and not args.assembly:
+        raise ValueError('--diamond-hits requires --assembly')
+    for p in [getattr(args, 'diamond_hits', None), args.read1, args.read2, args.assembly, getattr(args, 'assembly_graph', None), getattr(args, 'host', None)]:
         if p and not Path(p).is_file(): raise ValueError(f'Input file does not exist: {p}')
     for key in ('diamond_db', 'taxdump'):
         if not config.get(key): raise ValueError(f'Missing config key: {key}')
@@ -686,6 +688,8 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
     hits = (out / 'diamond' / 'hits.tsv') if label == 'preliminary' else (out / 'final' / 'diamond' / 'hits.tsv')
     hits.parent.mkdir(parents=True, exist_ok=True)
     diamond_inputs = [faa] + ([cdir / 'tiara.tsv'] if args.prefilter == 'tiara' and label == 'preliminary' else [])
+    imported = getattr(args, 'diamond_hits', None) if label == 'preliminary' else None
+    if imported: diamond_inputs.append(Path(imported))
     if not ck.get(f'{label}_diamond', inputs=diamond_inputs, required=[hits],
                   legacy_path=out / 'logs/previous_run.json'):
         query = cdir / 'diamond_query.faa'
@@ -693,7 +697,19 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
         total, sent = write_query(faa, query, selected, orfs, cap, args.orf_selection)
         note(f'5    {label}: DIAMOND on {sent:,}/{total:,} proteins ({100 * sent / max(1, total):.1f}%), '
              f'ORF cap {args.max_orfs_per_contig} ({args.orf_selection})')
-        if sent: run_diamond(runner, args, config, query, hits, out / 'work' / f'{label}_diamond_tmp', f'{label}_diamond')
+        if imported:
+            allowed = {line[1:].split()[0] for line in query.open() if line.startswith('>')}
+            tmp = hits.with_suffix('.partial')
+            with open(imported) as src, tmp.open('w') as dst:
+                for n, line in enumerate(src, 1):
+                    fields = line.rstrip('\r\n').split('\t')
+                    if len(fields) != 7 or fields[0] not in allowed:
+                        raise ValueError(f'Incompatible imported DIAMOND row {n}: expected seven columns and a current query ID')
+                    for value in fields[2:6]: float(value)
+                    dst.write(line)
+            tmp.replace(hits)
+            note(f'     Reused supplied DIAMOND hits: {imported}')
+        elif sent: run_diamond(runner, args, config, query, hits, out / 'work' / f'{label}_diamond_tmp', f'{label}_diamond')
         else: hits.write_text('')
         query.unlink(missing_ok=True)
         ck.done(f'{label}_diamond', [hits], proteins_total=total, proteins_sent=sent)
@@ -728,7 +744,7 @@ def main(args):
         if config.get(key):
             p = Path(os.path.expandvars(config[key])).expanduser()
             config[key] = str((config_path.parent / p).resolve())
-    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'references', 'host', 'host_cache_dir', 'kraken2_db'):
+    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'diamond_hits', 'references', 'host', 'host_cache_dir', 'kraken2_db'):
         if getattr(args, key, None): setattr(args, key, str(Path(getattr(args, key)).resolve()))
     validate(args, config)
     out = Path(args.out).resolve()
@@ -1379,6 +1395,7 @@ def parse_args(argv=None):
     p.add_argument('--version', action='version', version=f'MetaHopper {VERSION}')
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2')
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
+    p.add_argument('--diamond-hits', help='Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings')
     p.add_argument('--assembly', help='Skip MEGAHIT and use this FASTA')
     p.add_argument('--assembly-graph', help='GFA1 (.gfa or .gfa.gz) matching --assembly; retained for report graphs')
     host = p.add_mutually_exclusive_group()

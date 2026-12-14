@@ -122,8 +122,8 @@ def candidate_registry(root):
 
 
 def parser():
-    p = argparse.ArgumentParser(description='MetaHopper V2: evaluate candidate bins and stop for manual curation. V1 remains MetaHopper.py.',
-                                epilog='Additional initial-assembly/taxonomy/QC options are accepted from MetaHopper.py. Expansion: helper_script/metahopper_expand.py.')
+    p = argparse.ArgumentParser(description='MetaHopper V2: evaluate candidate bins and stop for manual curation. V1 remains MetaHopper-unsupervised.py.',
+                                epilog='Additional initial-assembly/taxonomy/QC options are accepted from MetaHopper-unsupervised.py. Expansion: helper_script/metahopper_expand.py.')
     p.add_argument('--version', action='version', version='MetaHopper V2 ' + VERSION)
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2'); p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
     p.add_argument('--from-run', type=Path, help='Import completed V1 preliminary results read-only; requires a separate empty -o directory')
