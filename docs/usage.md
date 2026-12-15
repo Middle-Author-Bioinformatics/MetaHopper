@@ -1,5 +1,8 @@
 # Running an analysis
 
+For the revised concise workflow, read [Running MetaHopper](manual/analysis.md).
+The detailed examples below cover additional input and reuse options.
+
 Activate `metahopper-lean`. Use one pair of FASTQ files and a **new output directory**
 per sample. Reads remain required even when you supply an existing assembly.
 The examples use placeholder `/data/` paths; replace them with your own full paths.

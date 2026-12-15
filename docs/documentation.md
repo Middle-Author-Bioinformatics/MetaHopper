@@ -1,11 +1,23 @@
 # Maintaining the documentation
 
-## One source, two reading modes
+## Manual and detailed guides
 
-The authoritative manual is Markdown under `docs/`, reviewed with the code.
-The root README is a short entry point. MkDocs builds the same files into a
-searchable website with navigation; they also remain readable on GitHub.
-This avoids a separate wiki drifting from the implementation.
+The concise five-chapter manual is Markdown under `manual/`, reviewed with the
+code. `mkdocs-pdf.yml` builds the PDF from those files. The web configuration
+uses `hooks/manual.py` to publish those exact files under **User manual** without
+maintaining another copy. Editing a chapter updates both reading modes at the
+next successful build. The detailed guides under `docs/` cover installation,
+operations and reference material. The root README is a short entry point.
+
+Validate both builds before publishing:
+
+```bash
+python -m mkdocs build --strict
+python -m mkdocs build --strict -f mkdocs-pdf.yml --site-dir /tmp/metahopper-pdf-site
+```
+
+The hosted `latest` version is built from merged `main`. An open pull request
+has a separate preview URL; a successful preview does not update `latest`.
 
 Use four documentation types consistently:
 

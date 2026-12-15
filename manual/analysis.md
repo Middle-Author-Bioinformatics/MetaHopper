@@ -5,8 +5,8 @@
 The supervised workflow generates candidate genomes for manual review. Taxonomic partitions use protein homology, while MetaBAT2, COMEbin and TaxVAMB provide complementary evidence based on coverage and sequence composition. The workflow writes an interactive HTML report and stops; it does not automatically expand or annotate the candidate bins.
 
 ```bash
-python MetaHopper-supervised.py \\
-  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \\
+python MetaHopper-supervised.py \
+  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
   -o Sample01 -c config.json -t 24 --memory 128
 ```
 
@@ -23,9 +23,9 @@ These settings alter candidate membership; they are not rankings of genome quali
 ### Supply an existing assembly
 
 ```bash
-python MetaHopper-supervised.py \\
-  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \\
-  --assembly assembly.fasta --assembly-graph assembly.gfa \\
+python MetaHopper-supervised.py \
+  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
+  --assembly assembly.fasta --assembly-graph assembly.gfa \
   -o Sample01 -c config.json -t 24 --memory 128
 ```
 
@@ -42,8 +42,8 @@ python MetaHopper-supervised.py --resume Sample01
 To reuse a completed unsupervised analysis for supervised curation, supply the previous run directory. The original analysis remains intact.
 
 ```bash
-python MetaHopper-supervised.py \\
-  --from-run Sample01_unsupervised -o Sample01 \\
+python MetaHopper-supervised.py \
+  --from-run Sample01_unsupervised -o Sample01 \
   -c config.json -t 24 --memory 128
 ```
 
@@ -58,8 +58,8 @@ In BinaRena, select contigs using coverage, GC content, composition and taxonomi
 The unsupervised workflow uses taxonomic bins as seeds for automatic targeted reassembly. Read recruitment concentrates reads associated with each bin, potentially improving genome contiguity.
 
 ```bash
-python MetaHopper-unsupervised.py \\
-  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \\
+python MetaHopper-unsupervised.py \
+  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
   -o Sample01_unsupervised -c config.json -t 24 --memory 128
 ```
 
@@ -74,9 +74,9 @@ python MetaHopper-unsupervised.py --resume Sample01_unsupervised
 Add the following options to a new run or a resume command to evaluate genome quality, annotate bacterial genes and reconstruct selected metabolic pathways:
 
 ```bash
-python MetaHopper-unsupervised.py --resume Sample01_unsupervised \\
-  -c config.json -t 24 \\
-  --checkm --annotate bakta --annotation-rank genus \\
+python MetaHopper-unsupervised.py --resume Sample01_unsupervised \
+  -c config.json -t 24 \
+  --checkm --annotate bakta --annotation-rank genus \
   --pathways pathwaygenie --pathway-rank genus --pathway-jobs 3
 ```
 

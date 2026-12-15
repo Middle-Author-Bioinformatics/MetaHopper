@@ -1,7 +1,10 @@
 site_name: MetaHopper
 site_description: Installation, analysis, results and local report sharing for MetaHopper
 repo_url: https://github.com/Middle-Author-Bioinformatics/MetaHopper
+site_url: https://metahopper.readthedocs.io/en/latest/
 edit_uri: edit/main/docs/
+hooks:
+  - hooks/manual.py
 theme:
   name: readthedocs
   favicon: assets/metahopper.svg
@@ -24,6 +27,12 @@ validation:
     anchors: warn
 nav:
   - Home: index.md
+  - User manual:
+      - Getting started: manual/index.md
+      - Read processing and assembly: manual/reads.md
+      - Running MetaHopper: manual/analysis.md
+      - Downstream genome analysis: manual/downstream.md
+      - Output directories and files: manual/results.md
   - Getting started:
       - Installation: installation.md
       - Configuration and databases: configuration.md

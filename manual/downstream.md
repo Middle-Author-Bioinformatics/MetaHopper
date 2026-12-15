@@ -7,9 +7,9 @@ Run the examples from the shared MetaHopper `helper_script` directory. Use the a
 Convert saved bin assignments into a ZIP containing one FASTA per bin. Use the exact assembly catalogue from which the contigs were selected.
 
 ```bash
-python metahopper_export.py \\
-  --bins saved_bins.tsv \\
-  --assembly Sample01/initial/final/assembly/consolidated_contigs.fasta \\
+python metahopper_export.py \
+  --bins saved_bins.tsv \
+  --assembly Sample01/initial/final/assembly/consolidated_contigs.fasta \
   -o bins.zip
 unzip bins.zip -d genomes
 ```
@@ -17,8 +17,8 @@ unzip bins.zip -d genomes
 An ordered assembly-graph path can also be exported as a sequence, respecting segment orientation and overlap.
 
 ```bash
-python metahopper_export.py \\
-  --path graph_path.tsv --gfa assembly.gfa \\
+python metahopper_export.py \
+  --path graph_path.tsv --gfa assembly.gfa \
   --assembly assembly.fasta -o graph_path.fasta
 ```
 
@@ -29,8 +29,8 @@ For the unsupervised workflow, the consolidated catalogue is under `final/assemb
 Fragmentation of metagenome-assembled genomes reflects uneven sequencing coverage, repeat regions and strain variation. Targeted read recruitment reduces assembly complexity by concentrating reads associated with the selected microbial genome.
 
 ```bash
-python metahopper_expand.py \\
-  -i Sample01 --bins saved_bins.tsv \\
+python metahopper_expand.py \
+  -i Sample01 --bins saved_bins.tsv \
   -o Sample01_expanded -c config.json -t 24 --memory 128
 ```
 
@@ -45,7 +45,7 @@ The expanded genome FASTAs are in `Sample01_expanded/final/bins/curated/`. Use `
 CheckM estimates completeness and contamination using lineage-associated marker genes. QUAST describes assembly size, fragmentation and contiguity. Reduced symbionts may naturally lack conserved markers, so interpret marker estimates alongside genomic context and expected genome size.
 
 ```bash
-python metahopper_qc.py --bins-dir genomes \\
+python metahopper_qc.py --bins-dir genomes \
   -o analysis -c config.json -t 24 --memory 128
 ```
 
@@ -66,14 +66,14 @@ Quality results are in `analysis/quality/quality.tsv`.
 Bakta predicts coding sequences, RNA genes and other genomic features and assigns functions using curated reference data. These annotations provide the foundation for investigating genome reduction, functional specialization and metabolic complementarity.
 
 ```bash
-python metahopper_annotate.py --bins-dir genomes \\
+python metahopper_annotate.py --bins-dir genomes \
   -o analysis -c config.json -t 24 --assume-bacterial
 ```
 
 Use this option for bacterial genomes only. To annotate an existing unsupervised run instead:
 
 ```bash
-python metahopper_annotate.py -i Sample01_unsupervised \\
+python metahopper_annotate.py -i Sample01_unsupervised \
   -c config.json --rank genus --bin-set final -t 24
 ```
 
@@ -94,14 +94,14 @@ Standalone annotations are under `analysis/final/annotation/curated/`.
 PathwayGenie uses profile hidden Markov models (HMMs) to identify homologs of enzymes and other proteins associated with selected pathways. Its independent Prodigal/HMMER search complements general gene annotations, especially when gene names vary across organisms.
 
 ```bash
-python metahopper_pathways.py run --bins-dir genomes \\
+python metahopper_pathways.py run --bins-dir genomes \
   -o analysis -c config.json -t 24 -j 1
 ```
 
 For saved genus bins in an unsupervised run:
 
 ```bash
-python metahopper_pathways.py run -i Sample01_unsupervised \\
+python metahopper_pathways.py run -i Sample01_unsupervised \
   -c config.json --rank genus --bin-set final -t 24 -j 1
 ```
 
@@ -123,7 +123,7 @@ Standalone results are under `analysis/final/pathways/curated/`.
 Comparisons across related symbiont genomes can reveal conserved functions, lineage-specific gene loss and complementary biosynthetic capacities. MetaHopper generates gene-content matrices from saved CheckM, Bakta and PathwayGenie analyses.
 
 ```bash
-python metahopper_gene_content.py \\
+python metahopper_gene_content.py \
   --source /data/project -o Symbiont_gene_content
 ```
 

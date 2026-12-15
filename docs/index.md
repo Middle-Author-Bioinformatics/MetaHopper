@@ -2,6 +2,10 @@
 
 [Download the PDF user manual](https://metahopper.readthedocs.io/en/latest/pdf/MetaHopper_User_Manual.pdf)
 
+Read the same revised [user manual online](manual/index.md). Its five chapters
+and the PDF are built from the same Markdown under `manual/`; the detailed
+installation, workflow and reference guides remain available below.
+
 MetaHopper turns metagenomic reads into candidate genome bins that you can review
 on your own computer. A **contig** is an assembled DNA sequence; a **bin** is a
 collection of contigs that may belong to the same genome.
@@ -13,7 +17,7 @@ available for a continuous, one-shot analysis.
 ## Start here
 
 1. [Use the shared installation](installation.md) or install the software once on the analysis server.
-2. [Run a sample](usage.md) to assemble reads, generate candidate bins and assess quality.
+2. [Run a sample](manual/analysis.md) to assemble reads and generate candidate bins; add `--checkm` for optional candidate quality assessment.
 3. [Review and export bins](v2.md#2-review-and-save-bins) in the standalone HTML report.
 4. [Expand the chosen bins](helpers.md#expand-the-chosen-bins) and add functional analyses.
 
