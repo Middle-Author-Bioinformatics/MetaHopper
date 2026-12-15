@@ -131,6 +131,7 @@ def parser():
     p.add_argument('--refresh-report', metavar='V2_RUN', help='Refresh an existing completed candidate HTML from saved results; no analysis tools run')
     p.add_argument('--binning', nargs='+', choices=['none', *b.METHODS], help='Default: metabat2 comebin taxvamb; none enables taxonomy-only curation')
     p.add_argument('--binning-device', choices=['cpu', 'cuda']); p.add_argument('--seed', type=int)
+    p.add_argument('--checkm', action='store_true', help='Optional candidate CheckM and QUAST before exit')
     return p
 
 
@@ -176,7 +177,11 @@ def run(args, extra):
     if args.resume and (methods != saved.get('binning') or device != saved.get('device') or seed != saved.get('seed')):
         raise ValueError('Changing candidate methods/device/seed requires a new V2 output directory')
     config = load_config(config_path)
-    tools, identities = quality.preflight(config)
+    # COMEbin uses CheckM markers internally, independently of candidate QC.
+    if args.checkm or 'comebin' in methods:
+        tools, identities = quality.preflight(config)
+    else:
+        tools, identities = dict(config.get('tools', {})), {}
     config = dict(config, tools=tools)
     for method in methods: b.check_method(tools, method)
     root.mkdir(parents=True, exist_ok=True)
@@ -189,8 +194,11 @@ def run(args, extra):
             else:
                 initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(RANKS)
                 initial_args.reassemble_rank = 'genus'; initial_args.bounded_kmer_walk = False
+                initial_args.supervised_no_expansion = True
+                initial_args.rescue_eukarya = True
                 initial_args.skip_reassembly = True; initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
                 initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'; initial_args.binning = []
+                print('Supervised mode: eukaryotic coding-density rescue enabled; automatic genome expansion disabled.', flush=True)
                 legacy.main(initial_args)
             if methods:
                 work = root / 'binning'
@@ -234,11 +242,15 @@ def run(args, extra):
                                 if previous_db is None: os.environ.pop('CHECKM_DATA_PATH', None)
                                 else: os.environ['CHECKM_DATA_PATH'] = previous_db
             registry = candidate_registry(root)
-            metrics = quality.assess(registry['bins'], root / 'quality', config, threads, memory, identities)
+            metrics = {}
+            if args.checkm:
+                metrics = quality.assess(registry['bins'], root / 'quality', config, threads, memory, identities)
+            else:
+                print('Candidate binning complete; skipping optional CheckM/QUAST and writing report.', flush=True)
             if source_run: verify_import(root)
             from helper_script._internal.metahopper_v2_report import write_report
             write_report(root, registry, metrics)
-            saved.update(status='completed', phase='awaiting_curation', candidate_signature=registry['signature'])
+            saved.update(status='completed', phase='awaiting_curation', candidate_signature=registry['signature'], candidate_quality=bool(args.checkm))
             saved.pop('error', None)
             if registry.get('backend_status'): saved['backend_status'] = registry['backend_status']
         except BaseException as exc:

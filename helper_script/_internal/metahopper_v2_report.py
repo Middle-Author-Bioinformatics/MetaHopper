@@ -104,6 +104,9 @@ def refresh_report(root):
         for row in registry['bins']:
             if b.sha(b.within(row['fasta'], root)) != row['input_sha256']:
                 raise ValueError('Candidate FASTA changed: ' + row['id'])
+        if state.get('candidate_quality') is False:
+            write_report(root, registry, {})
+            return
         quality = root / 'quality'
         proof = json.loads((quality / 'quality_manifest.json').read_text())
         if proof.get('status') != 'completed' or b.sha(quality / 'quality.json') != proof['files'].get('quality.json'):
