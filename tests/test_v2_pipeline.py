@@ -239,22 +239,6 @@ class V2Tests(unittest.TestCase):
         commands=[json.loads(s)['command'] for s in (self.output/'binning/commands.jsonl').read_text().splitlines() if 'command' in json.loads(s)]
         maxps=[c[c.index('--maxP')+1] for c in commands if '--maxP' in c];self.assertEqual(maxps,['99','95','90'])
 
-    def test_generic_refresh_without_optional_quality_keeps_catalogue_and_custom_output(self):
-        from helper_script import metahopper_report
-        self.prepare_v2(['none'])
-        self.assertFalse((self.output/'quality').exists())
-        paths=[self.output/'v2_run.json',self.output/'candidate_bins.json',
-               self.output/'initial/final/assembly/consolidated_contigs.fasta']
-        before={str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
-        target=self.root/'reports/custom.html'
-        with patch.object(sys,'argv',['report','-i',str(self.output),'-o',str(target)]), \
-             patch.object(legacy,'main',side_effect=AssertionError('No pipeline on refresh')), \
-             patch.object(quality,'preflight',side_effect=AssertionError('No quality on refresh')):
-            self.assertEqual(metahopper_report.main(),0)
-        self.assertIn('id="binsTab"',target.read_text())
-        self.assertEqual(before,{str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths})
-        self.assertFalse((self.output/'quality').exists())
-
     def test_report_only_refresh_preserves_analysis_and_curation_identity(self):
         self.prepare_v2(['none'],checkm=True)
         paths=[self.output/'v2_run.json',self.output/'candidate_bins.json',self.output/'quality/quality.json',

@@ -116,6 +116,27 @@ class ReportRefreshTests(unittest.TestCase):
         self.assertEqual(target.read_text(), 'previous report')
         self.assertFalse(list(self.root.glob('.metahopper_report.html-*')))
 
+    def test_supervised_refresh_without_optional_quality_keeps_catalogue_and_custom_output(self):
+        from tests.test_v2_pipeline import V2Tests
+        import MetaHopper as legacy
+        from helper_script._internal import metahopper_v2_quality as quality
+        fixture = V2Tests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.prepare_v2(['none'])
+        self.assertFalse((fixture.output / 'quality').exists())
+        paths = [fixture.output / 'v2_run.json', fixture.output / 'candidate_bins.json',
+                 fixture.output / 'initial/final/assembly/consolidated_contigs.fasta']
+        before = {str(p): (p.read_bytes(), p.stat().st_mtime_ns) for p in paths}
+        target = fixture.root / 'reports/custom.html'
+        with patch.object(sys, 'argv', ['report', '-i', str(fixture.output), '-o', str(target)]), \
+             patch.object(legacy, 'main', side_effect=AssertionError('No pipeline on refresh')), \
+             patch.object(quality, 'preflight', side_effect=AssertionError('No quality on refresh')):
+            self.assertEqual(report.main(), 0)
+        self.assertIn('id="binsTab"', target.read_text())
+        self.assertEqual(before, {str(p): (p.read_bytes(), p.stat().st_mtime_ns) for p in paths})
+        self.assertFalse((fixture.output / 'quality').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
