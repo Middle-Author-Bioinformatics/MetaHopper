@@ -108,6 +108,10 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
    assert(Math.abs(V2.inverseScale(scaled,mode)-raw)<Math.max(1,Math.abs(raw))*1e-10,mode+' must round trip raw units');
  }
  assert.equal(V2.formatTick(0),'0');assert.equal(V2.formatTick(1e10),'1e10');assert.equal(V2.formatTick(1e-8),'1e-8');
+ const savedView=boot({...data,phase:'saved',points:data.points.map((p,i)=>({...p,'4PC1':i,'4PC2':i*2}))});
+ assert.equal(savedView.el('x').value,'4PC1');assert.equal(savedView.el('y').value,'4PC2');
+ savedView.click('plotTab');selectFirst(savedView);savedView.el('label').value='Saved legacy bin';savedView.click('assign');savedView.click('exportSaved');
+ assert(savedView.el('status').textContent.includes('metahopper_export.py'));assert(!savedView.el('status').textContent.includes('for backend expansion'));
  const beforeZoom=JSON.stringify(arcs.slice(-2));click('zoomMode');canvas.wheel({deltaY:-50,clientX:400,clientY:250,preventDefault(){}});assert.notEqual(JSON.stringify(arcs.slice(-2)),beforeZoom);assert.equal(el('zoomMode')['aria-pressed'],'true');click('zoomMode');click('fit');
  el('exclude').value='beta';el('exclude').oninput();assert(el('shown').textContent.startsWith('1 of 2'));
  assert.equal((await exported(app)).assignments.contig_b,'Beta');

@@ -8,17 +8,47 @@ covered in [MetaBAT2, COMEbin and TaxVAMB](secondary-binning.md).
 
 ## Refresh a local report
 
+To use the current two-tab **Bins / BinaRena** viewer with an existing
+unsupervised run, rebuild from its saved final bins:
+
+```bash
+conda activate metahopper-lean
+python "$HOME/bin/MetaHopper/helper_script/metahopper_report.py" \
+  -i /data/project/Sample01 --bin-set final --view curation \
+  -o /data/project/reports/Sample01.html
+```
+
+This uses the same viewer as supervised runs, including live selected sequence
+length, saved bins, fullscreen, local FASTA ZIP exports and graph-path exports.
+It reads the saved matching assembly, feature table and bin FASTAs; it does not
+run read QC, assembly, binning, CheckM or annotation. Only existing taxonomic
+bin sets appear. To generate additional MetaBAT2/COMEbin/TaxVAMB candidates,
+use the separate supervised [reuse workflow](v2.md#reuse-a-completed-v1-run).
+Saved CheckM scores are labelled as saved summaries, not newly measured scores.
+Use `--bin-set preliminary` to review the original bins instead.
+
+`-o` writes exactly the requested file; without it the output is
+`Sample01/metahopper_report.html`. Refreshing that file does not update a
+previously copied `reports/Sample01.html` automatically. The curation HTML is
+standalone and does not create a portable ZIP. Exported TSVs work with
+`metahopper_export.py` and the matching assembly; targeted expansion requires
+a supervised run and its candidate registry.
+
 For a completed curation run, refresh only the standalone HTML:
 
 ```bash
 python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sample01
 ```
 
-For a one-shot run, rebuild the HTML and ZIP from saved results:
+The shared report helper also detects supervised runs with `v2_run.json` and
+refreshes their verified candidate catalogue, preserving curation identities.
+
+For a one-shot run's three-tab **Bins / BinaRena / Annotation** report, rebuild
+the HTML and ZIP from saved results:
 
 ```bash
 conda activate metahopper-lean
-python "$HOME/bin/MetaHopper/helper_script/metahopper_report.py" -i /data/project/Sample01
+python "$HOME/bin/MetaHopper/helper_script/metahopper_report.py" -i /data/project/Sample01 --view analysis
 ```
 
 This uses saved results and does not rerun assembly, classification, CheckM,

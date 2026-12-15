@@ -1865,6 +1865,9 @@ def render_annotation(layout, rows=None):
 
 
 def build_report(layout: RunLayout, args) -> str:
+    if getattr(args, 'view', 'auto') == 'curation':
+        from helper_script._internal.metahopper_saved_report import build_saved_report
+        return build_saved_report(layout)
     layout.pathways_rank = getattr(args, 'pathways_rank', 'genus')
     directory = getattr(args, 'pathways_dir', None)
     layout.pathways_dir = (directory if directory.is_absolute() else layout.root / directory) if directory is not None else None
@@ -1931,6 +1934,10 @@ def parse_args():
                    help="Output HTML file (default: <input>/metahopper_report.html)")
     p.add_argument("--bin-set", choices=("auto", "preliminary", "final"), default="auto",
                    help="Which bin set to report: auto prefers final/ when present.")
+    p.add_argument('--view', choices=('auto', 'curation', 'analysis'), default='auto',
+                   help='curation: current two-tab Bins/BinaRena viewer from saved bins, no analysis; '
+                        'analysis: original three-tab report with annotations/portable ZIP; '
+                        'auto: detect supervised runs, otherwise retain the analysis report')
     p.add_argument("--title", default=None, help="Report title")
     p.add_argument("--min-length", type=int, default=1000,
                    help="Minimum contig length shown in the BinaRena tab (default 1000)")
@@ -1966,6 +1973,12 @@ def main():
     root = args.input
     if not root.is_dir():
         raise SystemExit(f"Not a directory: {root}")
+    if (root / 'v2_run.json').is_file():
+        if args.view == 'analysis' or args.apply_split or args.bin_set != 'auto':
+            raise SystemExit('Supervised runs use their verified candidate catalogue. Use --view curation without --bin-set or --apply-split.')
+        from helper_script._internal.metahopper_v2_report import refresh_report
+        refresh_report(root, output=args.output)
+        return 0
     layout = RunLayout(root, args.bin_set)
 
     if args.apply_split:
@@ -1979,9 +1992,13 @@ def main():
         )
     out_path = args.output or (layout.root / "metahopper_report.html")
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(build_report(layout, args))
+    from helper_script._internal.metahopper_v2_report import save_html
+    save_html(out_path, build_report(layout, args))
     size_kb = out_path.stat().st_size / 1024
     print(f"Wrote {out_path} ({size_kb:,.0f} kB)", file=sys.stderr)
+    if args.view == 'curation':
+        print('View: curation (standalone HTML; saved bins only; no analysis or portable ZIP).', file=sys.stderr)
+        return 0
     if not args.skip_portable:
         from helper_script.metahopper_package import create_package
         try:

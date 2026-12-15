@@ -89,9 +89,10 @@ class V2Tests(unittest.TestCase):
         if not Path(args.out).exists():shutil.copytree(self.fixture,args.out)
         return 0
 
-    def prepare_v2(self,methods=None):
+    def prepare_v2(self,methods=None,checkm=False):
         argv=['-1',str(self.fixture/'qc/qc.R1.fq.gz'),'-2',str(self.fixture/'qc/qc.R2.fq.gz'),'-o',str(self.output),'-c',str(self.config),'-t','2']
         if methods is not None:argv+=['--binning',*methods]
+        if checkm:argv+=['--checkm']
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
             v2.cli(argv)
         return json.loads((self.output/'candidate_bins.json').read_text())
@@ -214,9 +215,9 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(json.loads((out/'chosen_bins.json').read_text())[0]['mode'],'normal')
         self.assertTrue((out/'metahopper_final_bins.zip').exists())
 
-    def test_default_all_backends_profiles_quality_and_standalone_report(self):
+    def test_default_all_backends_with_opt_in_quality_and_standalone_report(self):
         before=b.sha(Path(legacy.__file__))
-        registry=self.prepare_v2()
+        registry=self.prepare_v2(checkm=True)
         sets={r['set'] for r in registry['bins']}
         self.assertEqual(sets,{'taxonomy_'+r for r in v2.RANKS}|{'metabat2_sensitive','metabat2_standard','metabat2_specific','comebin','taxvamb'})
         metrics=json.loads((self.output/'quality/quality.json').read_text())
@@ -238,8 +239,24 @@ class V2Tests(unittest.TestCase):
         commands=[json.loads(s)['command'] for s in (self.output/'binning/commands.jsonl').read_text().splitlines() if 'command' in json.loads(s)]
         maxps=[c[c.index('--maxP')+1] for c in commands if '--maxP' in c];self.assertEqual(maxps,['99','95','90'])
 
-    def test_report_only_refresh_preserves_analysis_and_curation_identity(self):
+    def test_generic_refresh_without_optional_quality_keeps_catalogue_and_custom_output(self):
+        from helper_script import metahopper_report
         self.prepare_v2(['none'])
+        self.assertFalse((self.output/'quality').exists())
+        paths=[self.output/'v2_run.json',self.output/'candidate_bins.json',
+               self.output/'initial/final/assembly/consolidated_contigs.fasta']
+        before={str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
+        target=self.root/'reports/custom.html'
+        with patch.object(sys,'argv',['report','-i',str(self.output),'-o',str(target)]), \
+             patch.object(legacy,'main',side_effect=AssertionError('No pipeline on refresh')), \
+             patch.object(quality,'preflight',side_effect=AssertionError('No quality on refresh')):
+            self.assertEqual(metahopper_report.main(),0)
+        self.assertIn('id="binsTab"',target.read_text())
+        self.assertEqual(before,{str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths})
+        self.assertFalse((self.output/'quality').exists())
+
+    def test_report_only_refresh_preserves_analysis_and_curation_identity(self):
+        self.prepare_v2(['none'],checkm=True)
         paths=[self.output/'v2_run.json',self.output/'candidate_bins.json',self.output/'quality/quality.json',
                self.output/'initial/final/assembly/consolidated_contigs.fasta']
         before={str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
@@ -286,7 +303,7 @@ elif name=='comebin':
         b.atomic_json(self.config,dict(tools=self.tools))
 
     def test_insufficient_comebin_seeds_continue_to_taxvamb_quality_and_explicit_report_status(self):
-        self.failing_marker_backend();registry=self.prepare_v2()
+        self.failing_marker_backend();registry=self.prepare_v2(checkm=True)
         self.assertNotIn('comebin',registry['sets']);self.assertIn('taxvamb',registry['sets'])
         skipped=registry['backend_status'][0];self.assertEqual(skipped['status'],'skipped')
         self.assertEqual(skipped['marker_evidence']['contigs_per_marker'],{'1':38,'2':2})

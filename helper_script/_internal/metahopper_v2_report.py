@@ -2,7 +2,10 @@
 from __future__ import annotations
 import json
 import hashlib
+import html
+from datetime import datetime, timezone
 from pathlib import Path
+import tempfile
 from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_report_theme import THEME_CSS, THEME_SCRIPT
 
@@ -68,11 +71,19 @@ __THEME_CSS__
 <p class="hint">Share this HTML file by itself. Load local FASTA/GFA files for sequence downloads, or pass the exported TSV to the backend helper.</p></div>
 <script id="data" type="application/json">__DATA__</script><script>__SEQUENCE_SCRIPT__</script><script>__GRAPH_SCRIPT__</script><script>__SCRIPT__</script></body></html>'''
 
-def write_report(root, registry, metrics, features=None, phase='candidate'):
-    root = Path(root); data = report_data(root, registry, metrics, features); data['phase'] = phase
+def render_report(data, run_name=None):
+    """One viewer for supervised candidates and saved unsupervised bins."""
+    phase = data.get('phase', 'candidate')
     script = Path(__file__).with_name('metahopper_v2.js').read_text()
     payload = json.dumps(data, separators=(',', ':'), allow_nan=False).replace('<', '\\u003c')
     text = HTML.replace('__THEME_CSS__', THEME_CSS).replace('__THEME_SCRIPT__', THEME_SCRIPT)
+    if run_name is not None:
+        built = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+        detail = html.escape(f"{run_name} · {data.get('stage', phase)} bins · built {built}")
+        text = text.replace('<header><h1>MetaHopper</h1>', '<header><h1>MetaHopper</h1><p class="sub">' + detail + '</p>')
+    if phase == 'saved':
+        text = text.replace('Give the TSV and the saved run directory to the backend expansion helper.',
+                            'Use the TSV with metahopper_export.py and the matching assembly to recover FASTAs. Targeted expansion requires a supervised run.')
     if phase == 'expanded':
         text = text.replace('Compare bins, inspect contigs and export your curated bin assignments.',
                             'Chosen final bins and their exact-sequence quality scores. Final FASTAs are in the backend ZIP.')
@@ -80,13 +91,30 @@ def write_report(root, registry, metrics, features=None, phase='candidate'):
                             'Keep this TSV with the expanded run. Expanded-contig assignments cannot be sent back to the original-catalogue expansion helper.')
     text = text.replace('__SEQUENCE_SCRIPT__', Path(__file__).with_name('metahopper_v2_sequences.js').read_text())
     text = text.replace('__GRAPH_SCRIPT__', Path(__file__).with_name('metahopper_v2_graph.js').read_text()).replace('__SCRIPT__', script).replace('__DATA__', payload)
-    temporary = root / 'metahopper_report.html.tmp'
-    temporary.write_text(text)
-    temporary.replace(root / 'metahopper_report.html')
-    print('Standalone V2 report: ' + str(root / 'metahopper_report.html'), flush=True)
+    return text
 
 
-def refresh_report(root):
+def save_html(output, text):
+    """Publish a complete HTML, preserving the previous report on write failure."""
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix='.' + output.name + '-') as directory:
+        temporary = Path(directory) / 'report.html'
+        temporary.write_text(text, encoding='utf-8')
+        if output.is_file():
+            temporary.chmod(output.stat().st_mode & 0o777)
+        temporary.replace(output)
+    return output
+
+
+def write_report(root, registry, metrics, features=None, phase='candidate', output=None):
+    root = Path(root); data = report_data(root, registry, metrics, features); data['phase'] = phase
+    output = save_html(output or root / 'metahopper_report.html', render_report(data, root.name))
+    print('Standalone curation report: ' + str(output), flush=True)
+    return output
+
+
+def refresh_report(root, output=None):
     """Change presentation only; preserve catalogue identity and exported TSVs."""
     from helper_script._internal.metahopper_state import output_lock, digest
     root = Path(root).expanduser().resolve()
@@ -105,10 +133,9 @@ def refresh_report(root):
             if b.sha(b.within(row['fasta'], root)) != row['input_sha256']:
                 raise ValueError('Candidate FASTA changed: ' + row['id'])
         if state.get('candidate_quality') is False:
-            write_report(root, registry, {})
-            return
+            return write_report(root, registry, {}, output=output)
         quality = root / 'quality'
         proof = json.loads((quality / 'quality_manifest.json').read_text())
         if proof.get('status') != 'completed' or b.sha(quality / 'quality.json') != proof['files'].get('quality.json'):
             raise ValueError('Saved quality results changed or are incomplete')
-        write_report(root, registry, json.loads((quality / 'quality.json').read_text()))
+        return write_report(root, registry, json.loads((quality / 'quality.json').read_text()), output=output)

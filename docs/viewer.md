@@ -2,11 +2,18 @@
 
 ## Bins and BinaRena curation report
 
-The `MetaHopperV2.py` report is a single offline HTML file with two tabs. Each
+The supervised report is a single offline HTML file with two tabs. Existing
+unsupervised runs can use the same viewer with
+`helper_script/metahopper_report.py -i Sample01 --view curation`; see
+[report refresh commands](backend.md#refresh-a-local-report). Each
 point in BinaRena is a contig. Click a bin name in **Bins** to select its contigs,
 or drag a lasso in BinaRena. Enter a name, then **Save selection as bin**; saved
 contigs leave the working plot. Click their saved-bin name to review them again.
 Export the TSV before closing the page.
+
+**Selected genome size** shows the summed length of selected contigs before
+you name or save a bin. It is assembled length, not a completeness-corrected
+estimate of genome size.
 
 **Zoom** enables scroll zoom and drag-to-pan; turn it off to lasso. **Maximize**
 keeps both modes available full screen. **Exclude names** can hide `unassigned`

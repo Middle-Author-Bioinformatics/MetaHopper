@@ -266,3 +266,14 @@ fastp, MEGAHIT, Prodigal, DIAMOND (database with taxonomy), bwa, Tiara and phylo
 - Inspection: bowtie2 and samtools.
 - `--checkm`: CheckM.
 
+## Report refresh for existing runs
+
+- Add `metahopper_report.py --view curation` to display saved unsupervised bins
+  in the current supervised Bins/BinaRena viewer without rerunning analysis.
+  Preserve original results and validate bin sequences against the selected
+  assembly. Label saved CheckM results and preserve TSV/FASTA export identity.
+- Detect supervised runs before legacy layout discovery so a report refresh
+  cannot replace the current viewer with the older analysis report. Support
+  custom output paths and atomic HTML replacement. Explain the two report
+  views and separate copied report paths in the documentation.
+
