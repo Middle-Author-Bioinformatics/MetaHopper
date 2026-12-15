@@ -49,8 +49,9 @@ COMEbin uses bundled markers and the existing CheckM 1 data.
 `MetaHopperV2.py` runs all three backends by default, alongside six taxonomic
 ranks. MetaBAT2 produces sensitive, standard and specific presets. These are
 alternative partitions of the **same original contigs**, not separate organisms.
-Prokaryotic genus taxonomy bins and all exported additional-binner bins receive
-QUAST and CheckM evaluation before the report opens.
+With `--checkm`, prokaryotic genus taxonomy bins and exported additional-binner
+bins receive QUAST and CheckM evaluation before the report opens. This candidate
+quality assessment is optional; the default run stops after binning and the report.
 
 One biological library yields one BAM combining retained paired/single streams.
 Saved mean coverage is reused for the plot, but a new sorted mapping is needed

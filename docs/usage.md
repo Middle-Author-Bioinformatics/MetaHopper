@@ -23,20 +23,22 @@ python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   --binning metabat2 comebin taxvamb --binning-device cpu
 ```
 
-This runs read QC, MEGAHIT, taxonomy, candidate binning, QUAST and CheckM, then
+This runs read QC, MEGAHIT, taxonomy and candidate binning, then
 writes `metahopper_report.html` and **stops for manual review**. It does not run
 bin expansion, Bakta or PathwayGenie. `--memory` is in GB; it is a tool setting,
 not an operating-system memory limit.
 
-Taxonomic bins are saved at six ranks, from phylum to species. The genus bins
-and additional prokaryotic bin sets receive quality assessment. MetaBAT2 runs
+Taxonomic bins are saved at six ranks, from phylum to species. Add `--checkm`
+to assess prokaryotic genus bins and additional bin sets with QUAST and CheckM
+before the report opens; candidate quality assessment is optional. MetaBAT2 runs
 three presets. COMEbin and TaxVAMB also run on CPUs. All three are the default;
 `--binning metabat2` selects only MetaBAT2, and `--binning none` selects taxonomy only.
-Do not add the one-shot workflow's `--checkm`, `--annotate`, `--pathways` or
+Do not add the one-shot workflow's `--annotate`, `--pathways` or
 `--ranks` flags to this command.
 
-`--rescue-eukarya` gives high-coding-density contigs predicted as eukaryotic by
-Tiara a second taxonomic check. It acts after assembly and cannot recover reads
+Eukaryotic coding-density rescue is enabled by default. It gives high-coding-density
+contigs predicted as eukaryotic by Tiara a second taxonomic check. Use
+`--no-rescue-eukarya` to disable it. It acts after assembly and cannot recover reads
 already removed by preassembly cleanup.
 
 Next: [review bins and export assignments](v2.md#2-review-and-save-bins).
@@ -69,7 +71,8 @@ python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
 
 This reuses preliminary assembly, taxonomy, coverage and plot coordinates.
 It does not repeat QC, MEGAHIT or DIAMOND. Binning still needs its own sorted
-coverage mapping, followed by candidate quality assessment. Keep the full source
+coverage mapping, followed by optional candidate quality assessment when `--checkm`
+is supplied. Keep the full source
 run, including retained QC reads, available. The source is not modified.
 
 ## Continue or refresh a curation run
