@@ -738,6 +738,9 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
 
 
 def main(args):
+    if getattr(args, 'supervised_no_expansion', False):
+        args.skip_reassembly = True
+        args.bounded_kmer_walk = False
     config_path = Path(args.config).resolve(); config = json.loads(config_path.read_text())
     for key in ('diamond_db', 'taxdump', 'phyloflash_db', 'bakta_db', 'annotation_metadata',
                 'pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config'):
@@ -829,7 +832,7 @@ def run_pipeline(args, config, out):
                        f'(~{est / 1e6:.2f} Mbp of removed sequence estimated prokaryotic; top genera: '
                        f'{", ".join(g for g, _ in Counter(r["audit_genus"] for r in prok).most_common(4))}).')
                 note('     ' + msg)
-                if prok: warnings.append(msg + ' Consider --rescue-eukarya or --prefilter none for this sample.')
+                if prok: warnings.append(msg + (' Coding-density rescue is enabled; consider --prefilter none for broader search.' if args.rescue_eukarya else ' Enable --rescue-eukarya or consider --prefilter none.'))
         if excluded:
             write_fasta(out / 'classification' / 'excluded_animal_plant_contamination.fasta',
                         ((c, seqs[c]) for c in ids if c in excluded_kingdom))
@@ -930,6 +933,8 @@ def run_pipeline(args, config, out):
         # 9: guarded Unicycler reassembly at one rank.
         accepted = {}
         if not args.skip_reassembly:
+            if getattr(args, 'supervised_no_expansion', False):
+                raise RuntimeError('Automatic expansion is forbidden in supervised mode')
             accepted = stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly)
         else:
             note('9    Reassembly skipped'); ck.skip('reassembly', 'Disabled by --skip-reassembly')
@@ -1419,7 +1424,7 @@ def parse_args(argv=None):
     g.add_argument('--prefilter', choices=['tiara', 'none'], default='tiara')
     g.add_argument('--rescue-coding-density', type=float, default=0.40,
                    help='Tiara unknown/organelle contigs are still searched if coding density is greater than this')
-    g.add_argument('--rescue-eukarya', action='store_true', help='Also apply --rescue-coding-density to Tiara eukarya')
+    g.add_argument('--rescue-eukarya', action=argparse.BooleanOptionalAction, default=True, help='Apply coding-density rescue to Tiara eukarya (default: enabled)')
     g.add_argument('--prefilter-audit', type=float, default=0.02,
                    help='Fraction of removed contigs searched anyway (same DIAMOND run) to measure losses')
     g = p.add_argument_group('DIAMOND and taxonomy vote (7.4 algorithm)')
@@ -1493,6 +1498,8 @@ def parse_args(argv=None):
             # Force applies only to this invocation, and explicit CLI choices can
             # add optional stages or adjust resources on a resumed run.
             prev['force_overwrite'] = False
+            # Enable rescue on continuation unless explicitly disabled on this invocation.
+            prev['rescue_eukarya'] = True
             explicit = set()
             for token in tokens:
                 action = p._option_string_actions.get(token.split('=', 1)[0])
