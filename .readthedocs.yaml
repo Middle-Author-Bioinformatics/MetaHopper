@@ -9,6 +9,7 @@ build:
   jobs:
     post_build:
       - python -m mkdocs build --strict -f mkdocs-pdf.yml --site-dir /tmp/metahopper-pdf-site
+      - python tests/check_manual_pdf.py /tmp/metahopper-pdf-site/pdf/MetaHopper_User_Manual.pdf
       - mkdir -p "$READTHEDOCS_OUTPUT/html/pdf"
       - cp /tmp/metahopper-pdf-site/pdf/MetaHopper_User_Manual.pdf "$READTHEDOCS_OUTPUT/html/pdf/"
   tools:
