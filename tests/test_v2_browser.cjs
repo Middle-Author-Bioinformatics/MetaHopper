@@ -69,9 +69,9 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
  canvas.onpointermove({clientX:end[0],clientY:end[1]});
  const preview=paths.at(-1);assert.deepEqual(preview[0],['M',...start]);assert.deepEqual(preview.at(-1),['Z'],'lasso must close back to its start while drawing');
  canvas.onpointerup({clientX:end[0],clientY:end[1]});
- assert.equal(el('selected').textContent,'1 selected');assert.equal(el('assign').disabled,false);
+ assert.equal(el('selected').textContent,'1 selected');assert.equal(el('selectionSize').textContent,'8 bp');assert.equal(el('assign').disabled,false);
  el('label').value='Merged';click('assign');assert(el('status').textContent.includes('Saved 1 contigs as “Merged”'));
- assert.equal(el('label').value,'');assert.equal(el('selected').textContent,'0 selected');assert.equal(el('assign').disabled,true);assert.equal(el('plotTitle').textContent,'Contig explorer');
+ assert.equal(el('label').value,'');assert.equal(el('selected').textContent,'0 selected');assert.equal(el('selectionSize').textContent,'0 bp');assert.equal(el('assign').disabled,true);assert.equal(el('plotTitle').textContent,'Contig explorer');
  assert(el('shown').textContent.startsWith('0 of 2'));assert(el('shown').textContent.includes('1 saved contigs hidden'));
  assert.equal(el('savedBins').children[0].children[0].textContent,'Merged');
  assert.deepEqual((await exported(app,'exportSaved')).assignments,{contig_a:'Merged'});assert.equal(app.filename(),'metahopper_saved_bins.tsv');

@@ -973,10 +973,10 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
 
   function status(){
     var lens = num('length'), gc = num('GC'), cov = num('coverage');
-    var bp = 0, n = 0, gsum = 0, gn = 0, csum = 0, cn = 0;
+    var bp = 0, knownLengths = 0, n = 0, gsum = 0, gn = 0, csum = 0, cn = 0;
     selected.forEach(function(id){
       var i = IDX[id]; if (i === undefined) return; n++;
-      if (lens.length && lens[i] !== null) bp += lens[i];
+      if (lens.length && Number.isFinite(lens[i])) { bp += lens[i]; knownLengths++; }
       if (gc.length && gc[i] !== null){ gsum += gc[i]; gn++; }
       if (cov.length && cov[i] !== null){ csum += cov[i]; cn++; }
     });
@@ -986,6 +986,7 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
       : '<b>' + n + '</b> selected &middot; ' + (bp / 1e6).toFixed(3) + ' Mb' +
         (gn ? ' &middot; GC ' + (gsum / gn).toFixed(1) + '%' : '') +
         (cn ? ' &middot; cov ' + (csum / cn).toFixed(1) + '&times;' : '');
+    el('selection-size').textContent = (n && !knownLengths ? 'Unavailable' : bp.toLocaleString('en-US') + ' bp' + (bp >= 1e6 ? ' (' + (bp / 1e6).toFixed(3) + ' Mbp)' : bp >= 1000 ? ' (' + (bp / 1000).toFixed(2) + ' kbp)' : '')) + (knownLengths && knownLengths < n ? ' (partial)' : '');
     el('assign').disabled = n === 0;
     el('graph-open').disabled = n === 0;
     var host = el('sblist'); host.innerHTML = '';
@@ -1576,6 +1577,7 @@ def render_binarena(scatter):
     <div>
       <h2>Split a bin</h2>
       <p id="selinfo" class="note" style="margin-bottom:11px"></p>
+      <div style="margin-bottom:14px"><div class="note">Selected genome size</div><strong id="selection-size" aria-live="polite" style="font-size:1.15rem">0 bp</strong></div>
       <label for="lbl">Sub-bin name</label>
       <input id="lbl" placeholder="e.g. Symbiopectobacterium_cluster_01">
       <div class="row" style="margin:10px 0 14px">
