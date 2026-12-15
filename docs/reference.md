@@ -12,7 +12,7 @@ standard library. External analyses need their configured tools/databases.
 | `python helper_script/metahopper_batch.py --help` | Run an explicit sample manifest sequentially with logs and status |
 | `python helper_script/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
 | `python helper_script/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
-| `python MetaHopperV2.py` | Reads → candidate bins + quality → standalone curation report |
+| `python MetaHopperV2.py` | Reads → candidate bins → standalone curation report; optional quality with `--checkm` |
 | `python helper_script/metahopper_expand.py -i RUN --bins FILE.tsv -o OUT` | Expand and assess the chosen bins; optional annotation |
 | `python helper_script/metahopper_kraken_db.py --help` | Extend a rebuildable mixed database with eukaryotic references as a new version |
 | `python helper_script/metahopper_config.py --add-tools --output CONFIG` | Add missing launchers, preserving custom settings and a backup |
@@ -82,7 +82,7 @@ See [host subtraction](host-filtering.md) for reference choice and limitations.
 | `--min-contig-len` | `1000` | Contig length filter (bp), preliminary and reassembled |
 | `--prefilter` | `tiara` |  Choices: tiara, none. |
 | `--rescue-coding-density` | `0.4` | Tiara unknown/organelle contigs are still searched if coding density is greater than this |
-| `--rescue-eukarya` | `False` | Also apply --rescue-coding-density to Tiara eukarya |
+| `--rescue-eukarya` | `True` | Apply --rescue-coding-density to Tiara eukarya; disable with `--no-rescue-eukarya` |
 | `--prefilter-audit` | `0.02` | Fraction of removed contigs searched anyway (same DIAMOND run) to measure losses |
 
 ### Diamond and taxonomy vote (7.4 algorithm)
