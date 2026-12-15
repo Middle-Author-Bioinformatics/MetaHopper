@@ -189,8 +189,11 @@ def run(args, extra):
             else:
                 initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(RANKS)
                 initial_args.reassemble_rank = 'genus'; initial_args.bounded_kmer_walk = False
+                initial_args.supervised_no_expansion = True
+                initial_args.rescue_eukarya = True
                 initial_args.skip_reassembly = True; initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
                 initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'; initial_args.binning = []
+                print('Supervised mode: eukaryotic coding-density rescue enabled; automatic genome expansion disabled.', flush=True)
                 legacy.main(initial_args)
             if methods:
                 work = root / 'binning'
