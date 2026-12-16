@@ -1,7 +1,8 @@
-"""Display saved unsupervised bins with the shared curation viewer; no analysis."""
+"""Display saved contigs and candidate bins with the shared curation viewer."""
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 
 from helper_script import metahopper_binning as b
@@ -55,9 +56,14 @@ def saved_report_data(layout):
 
     summaries = {(row['rank'], row['bin']): row for row in collect_bins(layout, compute_missing=False)}
     bins, sets, occupied = [], [], set()
-    for rank in layout.ranks():
-        set_id = 'taxonomy_' + rank
-        paths = sorted((layout.bins_dir / rank).glob('*.fasta'))
+    folders = [('taxonomy_' + rank, rank, layout.bins_dir / rank) for rank in layout.ranks()]
+    for folder in sorted((layout.root / 'binning').glob('*')):
+        proof = folder / 'result.json'
+        if folder.is_dir() and '.previous-' not in folder.name and proof.is_file():
+            if json.loads(proof.read_text()).get('status') == 'completed':
+                folders.append((folder.name, '', folder / 'bins'))
+    for set_id, rank, folder in folders:
+        paths = sorted(folder.glob('*.fasta'))
         if paths:
             sets.append(set_id)
         for index, path in enumerate(paths, 1):
@@ -80,8 +86,6 @@ def saved_report_data(layout):
                     note = 'Saved CheckM summary; quality assessment was not rerun.'
             bins.append(dict(id=f'{set_id}__{index:05d}', set=set_id, rank=rank, label=path.stem,
                              members=members, input_sha256=b.sha(path), quality=quality, quality_note=note))
-    if not bins:
-        raise ValueError('No saved bin FASTAs under ' + str(layout.bins_dir))
     catalogue_sha = b.sha(catalogue)
     signature = digest(dict(schema='metahopper-saved-bins-1', stage=layout.stage,
                             catalogue_sha256=catalogue_sha,

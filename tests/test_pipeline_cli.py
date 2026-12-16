@@ -38,7 +38,8 @@ class PipelineCLITests(unittest.TestCase):
             self.assertIn('--assembly', output)
             self.assertIn('--qc-min-length', output)
             self.assertIn('--skip-phyloflash', output)
-            self.assertIn('taxonomy-only binning', ' '.join(output.split()))
+            self.assertIn('none skips all binning', ' '.join(output.split()))
+            self.assertIn('spraynpray makes genus-level', ' '.join(output.split()))
             self.assertNotIn('[inactive]', output)
             self.assertNotIn('[unavailable]', output)
 
@@ -59,9 +60,24 @@ class PipelineCLITests(unittest.TestCase):
                         self.assertEqual(getattr(first[flag], name), getattr(second[flag], name))
                 if flag != '--binning':
                     self.assertEqual(first[flag].default, second[flag].default)
-        self.assertEqual(first['--binning'].default, [])
-        self.assertEqual(second['--binning'].default, ['metabat2', 'comebin', 'taxvamb'])
-        self.assertIn('Supervised defaults to all three', second['--binning'].help)
+        self.assertEqual(first['--binning'].default, ['spraynpray'])
+        self.assertEqual(second['--binning'].default, list(pipeline.BINNING_METHODS))
+        self.assertIn('Supervised defaults to all', second['--binning'].help)
+
+    def test_explicit_binning_choices_lists_and_metabat_alias_in_both_workflows(self):
+        cases = [(['none'], []), (['all'], list(pipeline.BINNING_METHODS)),
+                 (['spraynpray'], ['spraynpray']), (['metabat'], ['metabat2']),
+                 (['metabat,spraynpray'], ['metabat2', 'spraynpray']),
+                 (['metabat2', 'spraynpray'], ['metabat2', 'spraynpray']),
+                 (['metabat,metabat2', 'taxvamb'], ['metabat2', 'taxvamb'])]
+        for parser in (pipeline.argument_parser(), supervised.parser()):
+            for values, expected in cases:
+                with self.subTest(workflow=parser.description, values=values):
+                    self.assertEqual(parser.parse_args(['--binning', *values]).binning, expected)
+            for value in ('none,metabat', 'none,all', 'metabat,missing', 'metabat,'):
+                with self.subTest(value=value), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as stopped:
+                    parser.parse_args(['--binning', value])
+                self.assertEqual(stopped.exception.code, 2)
 
     def test_removed_controls_and_abbreviations_are_rejected_in_both_workflows(self):
         for parser in (pipeline.argument_parser(), supervised.parser()):

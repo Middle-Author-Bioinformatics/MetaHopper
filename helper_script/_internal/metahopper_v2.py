@@ -17,7 +17,7 @@ from helper_script._internal.metahopper_v2_import import import_initial, read_so
 from helper_script._internal.metahopper_v2_comebin import recover_no_seeds, read_skip
 
 VERSION = '2.0.0-dev11'
-RANKS = ('phylum', 'class', 'order', 'family', 'genus', 'species')
+RANKS = ('genus',)
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 
 
@@ -80,14 +80,18 @@ def metabat_profiles(work, tools, threads, seed=42, minimum_bin=50000):
 
 
 def candidate_registry(root):
+    state = json.loads((root / 'v2_run.json').read_text())
+    methods = legacy.saved_binning(state)
+    tax_ranks = state.get('taxonomy_ranks', b.RANKS[1:] if state.get('binning_schema', 1) < 2 else RANKS)
     initial = root / 'initial/final'
     catalogue = initial / 'assembly/consolidated_contigs.fasta'
     seqs = dict(b.fasta(catalogue))
     calls = {r['contig']: r for r in b.read_table(initial / 'classification/contig_classification.tsv', ['contig'])}
     bins = []
-    folders = [(f'taxonomy_{rank}', rank, initial / 'bins' / rank) for rank in RANKS]
+    folders = [(f'taxonomy_{rank}', rank, initial / 'bins' / rank) for rank in tax_ranks] if 'spraynpray' in methods else []
     folders += [(p.name, '', p / 'bins') for p in sorted((root / 'binning').glob('*'))
                 if p.is_dir() and '.previous-' not in p.name and (p / 'result.json').is_file()
+                and ('metabat2' if p.name.startswith('metabat2_') else p.name) in methods
                 and json.loads((p / 'result.json').read_text()).get('status') == 'completed'] if (root / 'binning').exists() else []
     for set_id, rank, folder in folders:
         for n, path in enumerate(sorted(folder.glob('*.fasta')), 1):
@@ -114,7 +118,7 @@ def candidate_registry(root):
                   classification=str((initial / 'classification/contig_classification.tsv').resolve()),
                   classification_sha256=b.sha(initial / 'classification/contig_classification.tsv'),
                   sets=[name for name, _, _ in folders])
-    skipped = read_skip(root / 'binning')
+    skipped = read_skip(root / 'binning') if 'comebin' in methods else None
     if skipped:
         record['backend_status'] = [{key: skipped[key] for key in ('method', 'status', 'reason_code', 'reason', 'marker_evidence')}]
     record['signature'] = digest(record)
@@ -165,40 +169,44 @@ def run(args, supplied):
     threads = args.threads if 'threads' in supplied else saved.get('threads', args.threads)
     memory = args.memory if 'memory' in supplied else saved.get('memory', args.memory)
     if threads < 1 or memory < 1: raise ValueError('Threads and memory must be positive')
-    methods = args.binning if 'binning' in supplied else saved.get('binning', args.binning)
-    if 'none' in methods:
-        if len(methods) != 1: raise ValueError('none cannot be combined with binning methods')
-        methods = []
-    methods = list(dict.fromkeys(methods)); device = saved.get('device', 'cpu')
+    saved_methods = legacy.saved_binning(saved) if args.resume else args.binning
+    methods = legacy.binning_methods(args.binning if 'binning' in supplied else saved_methods)
+    tax_ranks = list(saved.get('taxonomy_ranks', RANKS)) if 'spraynpray' in methods else []
+    if args.resume and saved.get('binning_schema', 1) < 2 and 'spraynpray' in methods:
+        tax_ranks = json.loads((root / 'initial/run.json').read_text())['arguments']['ranks']
+    device = saved.get('device', 'cpu')
     seed = args.seed if 'seed' in supplied else saved.get('seed', args.seed)
     if not 0 <= seed < 2**31: raise ValueError('Seed must be within 0..2147483647')
-    if args.resume and (methods != saved.get('binning') or device != saved.get('device') or seed != saved.get('seed')):
+    if args.resume and (methods != saved_methods or device != saved.get('device') or seed != saved.get('seed')):
         raise ValueError('Changing candidate methods/device/seed requires a new V2 output directory')
     config = load_config(config_path)
     # COMEbin uses CheckM markers internally, independently of candidate QC.
-    if args.checkm or 'comebin' in methods:
+    if (args.checkm and methods) or 'comebin' in methods:
         tools, identities = quality.preflight(config)
     else:
         tools, identities = dict(config.get('tools', {})), {}
     config = dict(config, tools=tools)
-    for method in methods: b.check_method(tools, method)
+    for method in methods:
+        if method != 'spraynpray': b.check_method(tools, method)
     root.mkdir(parents=True, exist_ok=True)
     with output_lock(root), source_lock(source_run):
-        saved.update(version=VERSION, status='running', config=str(Path(config_path).resolve()), threads=threads, memory=memory, binning=methods, device=device, seed=seed)
+        saved.update(version=VERSION, status='running', config=str(Path(config_path).resolve()), threads=threads, memory=memory,
+                     binning=methods, binning_schema=2, taxonomy_ranks=tax_ranks, device=device, seed=seed)
         b.atomic_json(root / 'v2_run.json', saved)
         try:
             if source_run:
-                import_initial(source_run, root / 'initial', RANKS)
+                import_initial(source_run, root / 'initial', tax_ranks)
             else:
-                initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(RANKS)
+                initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(tax_ranks or RANKS)
                 initial_args.reassemble_rank = 'genus'; initial_args.bounded_kmer_walk = False
                 initial_args.supervised_no_expansion = True
                 initial_args.rescue_eukarya = True
                 initial_args.skip_reassembly = True; initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
-                initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'; initial_args.binning = []
+                initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'
+                initial_args.binning = ['spraynpray'] if tax_ranks else []
                 print('Supervised mode: eukaryotic coding-density rescue enabled; automatic genome expansion disabled.', flush=True)
                 legacy.main(initial_args)
-            if methods:
+            if any(method != 'spraynpray' for method in methods):
                 work = root / 'binning'
                 with b.locked(work):
                     b.prepare(root / 'initial', work, minimum=2500, include_unclassified=True)
@@ -241,14 +249,16 @@ def run(args, supplied):
                                 else: os.environ['CHECKM_DATA_PATH'] = previous_db
             registry = candidate_registry(root)
             metrics = {}
-            if args.checkm:
+            if args.checkm and registry['bins']:
                 metrics = quality.assess(registry['bins'], root / 'quality', config, threads, memory, identities)
             else:
-                print('Candidate binning complete; skipping optional CheckM/QUAST and writing report.', flush=True)
+                print('Candidate binning complete; skipping optional CheckM/QUAST and writing report.' if methods else
+                      'Binning skipped (--binning none); writing the contig report.', flush=True)
             if source_run: verify_import(root)
             from helper_script._internal.metahopper_v2_report import write_report
             write_report(root, registry, metrics)
-            saved.update(status='completed', phase='awaiting_curation', candidate_signature=registry['signature'], candidate_quality=bool(args.checkm))
+            saved.update(status='completed', phase='awaiting_curation', candidate_signature=registry['signature'],
+                         candidate_quality=bool(args.checkm and registry['bins']))
             saved.pop('error', None)
             if registry.get('backend_status'): saved['backend_status'] = registry['backend_status']
         except BaseException as exc:

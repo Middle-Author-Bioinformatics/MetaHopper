@@ -51,6 +51,13 @@ async function exported(app,button='export'){
 function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});app.el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});}
 
 (async()=>{
+ const unbinned=boot({...data,bins:[],sets:[],backend_status:[]});
+ assert.equal(unbinned.el('rows').children.length,0);
+ assert.equal(unbinned.el('set').children[0].textContent,'Unbinned contigs');
+ unbinned.click('plotTab');assert.equal(unbinned.currentArcs().length,2);
+ selectFirst(unbinned);unbinned.el('label').value='Manual';unbinned.click('assign');
+ assert.deepEqual((await exported(unbinned,'exportSaved')).assignments,{contig_a:'Manual'});
+ assert.deepEqual((await exported(unbinned)).assignments,{contig_a:'Manual'});
  const app=boot(),{el,click,arcs,paths}=app;
  assert.equal(el('load'),undefined);assert(!htmlSource.includes('Load assignments'));assert.equal(V2.parseText,undefined);
  assert.equal(el('assign').disabled,true);assert.equal(el('unassign').disabled,true);

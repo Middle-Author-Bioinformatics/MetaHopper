@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -98,6 +99,28 @@ class ReportRefreshTests(unittest.TestCase):
         data = saved_report_data(report.RunLayout(self.root, 'preliminary'))
         self.assertEqual([p['id'] for p in data['points']], ['original'])
         self.assertEqual(data['stage'], 'preliminary')
+
+    def test_unbinned_run_refresh_keeps_the_contig_plot_without_inventing_bins(self):
+        shutil.rmtree(self.root / 'final/bins')
+        self.write('final/classification/contig_classification.tsv', 'contig\nfinal_a\nfinal_b\nunbinned\n')
+        data = saved_report_data(report.RunLayout(self.root))
+        self.assertEqual(data['stage'], 'final')
+        self.assertEqual(data['bins'], [])
+        self.assertEqual(data['sets'], [])
+        self.assertEqual(len(data['points']), 3)
+        with patch.object(sys, 'argv', ['report', '-i', str(self.root), '--view', 'curation']), \
+             patch('subprocess.run', side_effect=AssertionError('No analysis during refresh')):
+            self.assertEqual(report.main(), 0)
+        self.assertIn('id="canvas"', (self.root / 'metahopper_report.html').read_text())
+        self.assertFalse((self.root / 'final/bins').exists())
+
+    def test_external_only_bins_are_visible_without_taxonomic_partitions(self):
+        shutil.rmtree(self.root / 'final/bins')
+        self.write('binning/metabat2/bins/Bin1.fasta', '>final_a\nACGTACGT\n')
+        self.write('binning/metabat2/result.json', json.dumps(dict(status='completed')))
+        data = saved_report_data(report.RunLayout(self.root))
+        self.assertEqual(data['sets'], ['metabat2'])
+        self.assertEqual(data['bins'][0]['members'], ['final_a'])
 
     def test_generic_helper_routes_supervised_runs_before_legacy_discovery(self):
         self.write('v2_run.json', '{}')

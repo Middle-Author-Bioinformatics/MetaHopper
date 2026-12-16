@@ -2,8 +2,10 @@
 import argparse
 from collections import Counter
 import contextlib
+import csv
 import io
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -198,7 +200,7 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(methods, ['metabat2'])
             return write(root / 'binning/binning_manifest.json', '{"status":"completed","methods":[]}')
         with patch('helper_script.metahopper_binning.run_pipeline_methods', side_effect=candidate) as backend:
-            self.execute(['--binning', 'metabat2'], resume=True)
+            self.execute(['--binning', 'metabat2,spraynpray'], resume=True)
             self.assertEqual(backend.call_count, 1)
         self.assertEqual(self.counts, first)
         self.assertEqual(json.loads((self.out / 'pipeline_status.json').read_text())['steps']['binning']['status'], 'completed')
@@ -210,6 +212,52 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.counts, first)
         self.execute(['--binning', 'none'], resume=True)
         self.assertNotIn('binning', json.loads((self.out / 'pipeline_status.json').read_text())['steps'])
+
+    def test_none_creates_no_bins_or_reassembly_and_keeps_a_working_plot(self):
+        with patch.object(pipeline.tb, 'partition', side_effect=AssertionError('No taxonomic partitioning')), \
+             patch.object(pipeline, 'stage_binning', side_effect=AssertionError('No secondary binning')):
+            self.execute(['--binning', 'none'])
+            first = self.counts.copy()
+            self.execute(resume=True)
+            self.assertEqual(self.counts, first)
+        self.assertFalse((self.out / 'bins').exists())
+        self.assertFalse((self.out / 'final/bins').exists())
+        self.assertFalse((self.out / 'binning').exists())
+        self.assertEqual(set(dict(pipeline.fasta(self.out / 'final/assembly/consolidated_contigs.fasta'))), {'c1', 'c2'})
+        with (self.out / 'final/binarena/binarena_input.tsv').open() as handle:
+            rows = list(csv.DictReader(handle, delimiter='\t'))
+        self.assertTrue(rows)
+        self.assertTrue(all(not row['bin'] for row in rows))
+        self.assertEqual(self.counts['unicycler'], 0)
+        self.assertEqual(self.counts['checkm'], 0)
+        steps = json.loads((self.out / 'pipeline_status.json').read_text())['steps']
+        for stage in ('preliminary_bins', 'reassembly', 'checkm'):
+            self.assertEqual(steps[stage]['status'], 'skipped')
+        html = (self.out / 'metahopper_report.html').read_text()
+        payload = json.loads(re.search(r'var DATA = (.*?);\s*/\*', html, re.S)[1])
+        self.assertEqual(len(payload['scatter']['ids']), 2)
+        self.assertTrue((self.out / 'metahopper_portable.zip').is_file())
+
+    def test_spraynpray_defaults_to_genus_and_none_archives_previous_bins(self):
+        self.execute(['--binning', 'spraynpray', '--ranks', 'genus'])
+        self.assertEqual({p.name for p in (self.out / 'bins').iterdir()}, {'genus'})
+        self.execute(['--binning', 'none'], resume=True)
+        self.assertFalse((self.out / 'bins').exists())
+        self.assertFalse((self.out / 'final/bins').exists())
+        self.assertTrue(list(self.out.glob('bins.previous-*/genus/*.fasta')))
+        self.assertTrue(list((self.out / 'final').glob('bins.previous-*/genus/*.fasta')))
+
+    def test_legacy_saved_none_keeps_its_original_taxonomic_binning_on_resume(self):
+        self.execute()
+        first = self.counts.copy()
+        path = self.out / 'run.json'
+        saved = json.loads(path.read_text())
+        saved['arguments'].pop('binning_schema')
+        saved['arguments']['binning'] = []
+        path.write_text(json.dumps(saved))
+        self.execute(resume=True)
+        self.assertEqual(self.counts, first)
+        self.assertEqual(json.loads(path.read_text())['arguments']['binning'], ['spraynpray'])
 
     def test_resume_discards_retired_ai_settings_and_rejects_removed_option(self):
         self.execute(); first = self.counts.copy()
