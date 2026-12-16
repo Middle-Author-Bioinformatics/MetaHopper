@@ -234,7 +234,7 @@ def run_command(command, logfile, commands_file):
 def read_libraries(roots):
     from helper_script._internal.metahopper_reads import load_qc, load_legacy_paired_qc
     from helper_script._internal.metahopper_host import load_host_reads
-    from helper_script._internal.metahopper_kraken import load_filtered_reads
+    from helper_script._internal.metahopper_reads import load_legacy_kraken_reads
     result = []
     if len({Path(r).resolve().name for r in roots}) != len(roots): raise ValueError('Coverage sample folder names must be unique')
     for root in roots:
@@ -243,7 +243,7 @@ def read_libraries(roots):
         kraken = manifest.get('arguments', {}).get('kraken2_db')
         legacy_qc = not host and not kraken and not (root / 'qc/read_manifest.json').exists()
         if kraken:
-            reads = load_filtered_reads(root)
+            reads = load_legacy_kraken_reads(root)
         elif host:
             reads = load_host_reads(root)
         elif legacy_qc:

@@ -43,7 +43,7 @@ class ConfigSetupTests(unittest.TestCase):
         self.assertEqual(config['tools']['checkm'],
                          ['conda', 'run', '--no-capture-output', '-n', 'checkm_env', 'checkm'])
         self.assertEqual(set(config['tools']),
-                         {'tiara', 'phyloFlash.pl', 'unicycler', 'checkm', 'bakta', 'quast', 'metabat2', 'jgi_summarize_bam_contig_depths', 'comebin', 'vamb', 'kraken2', 'kraken2-build', 'kraken2-inspect'})
+                         {'tiara', 'phyloFlash.pl', 'unicycler', 'checkm', 'bakta', 'quast', 'metabat2', 'jgi_summarize_bam_contig_depths', 'comebin', 'vamb'})
 
     def test_missing_databases_report_paths_without_creating_config(self):
         result = self.run_setup()

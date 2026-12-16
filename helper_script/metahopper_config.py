@@ -26,9 +26,6 @@ ENVIRONMENTS = {
     'jgi_summarize_bam_contig_depths': 'mh-metabat2',
     'comebin': 'mh-comebin',
     'vamb': 'mh-taxvamb',
-    'kraken2': 'mh-kraken2',
-    'kraken2-build': 'mh-kraken2',
-    'kraken2-inspect': 'mh-kraken2',
 }
 
 

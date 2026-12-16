@@ -114,6 +114,24 @@ def load_qc(out):
     return ReadSet(singles=(root / 'qc.R1.fq.gz',))
 
 
+def load_legacy_kraken_reads(out):
+    """Read existing retained FASTQs from retired Kraken2 runs; never run Kraken2."""
+    root = Path(out) / 'kraken_filter'
+    error = 'Kraken2 filtering has been removed; this legacy run requires its saved retained reads: '
+    try:
+        data = json.loads((root / 'summary.json').read_text())
+        if not isinstance(data, dict) or data.get('schema') != 'metahopper-kraken-filter-1':
+            raise ValueError('incompatible summary.json')
+        counts = data['counts']
+        reads = ReadSet(paired=(root / 'retained.R1.fq.gz', root / 'retained.R2.fq.gz') if counts['retained_pairs'] else (),
+                        singles=(root / 'retained.single.fq.gz',) if counts['retained_singles'] else ())
+        if not reads or any(not p.is_file() or not p.stat().st_size for p in reads):
+            raise ValueError('missing or empty retained FASTQs')
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError(error + str(exc)) from None
+    return reads
+
+
 def load_legacy_paired_qc(out, *, paired, validate=False):
     """Read old paired-only QC without inventing a manifest or modifying its files.
 

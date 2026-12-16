@@ -33,7 +33,9 @@ def manifest_rows(path, task):
         if not (row.get('run') or '').strip():
             raise ValueError(sample + ': run directory is empty')
         values = dict(sample=sample)
-        for key in ('run', 'read1', 'read2', 'assembly', 'assembly_graph', 'host'):
+        if task == 'run' and (row.get('assembly_graph') or '').strip():
+            raise ValueError(sample + ': assembly_graph is no longer supported; supply only assembly')
+        for key in ('run', 'read1', 'read2', 'assembly', 'host'):
             if task != 'run' and key != 'run': continue
             value = (row.get(key) or '').strip()
             if value:
@@ -47,8 +49,6 @@ def manifest_rows(path, task):
             raise ValueError(sample + ': read1 is empty')
         if task != 'run' and not (Path(values['run']) / 'run.json').is_file():
             raise ValueError(sample + ': saved run.json missing')
-        if values.get('assembly_graph') and not values.get('assembly'):
-            raise ValueError(sample + ': assembly_graph requires assembly')
         samples.add(sample); roots.add(values['run']); result.append(values)
     return result
 
@@ -63,7 +63,7 @@ def batch_command(row, task, extra):
         raise ValueError('Put per-sample input/output paths in the manifest, not after --')
     if task == 'run':
         args = ['-1', row['read1'], '-o', row['run']]
-        for key, flag in [('read2', '-2'), ('assembly', '--assembly'), ('assembly_graph', '--assembly-graph'), ('host', '--host')]:
+        for key, flag in [('read2', '-2'), ('assembly', '--assembly'), ('host', '--host')]:
             if row.get(key): args += [flag, row[key]]
         script = 'MetaHopper-unsupervised.py'
     elif task == 'resume':

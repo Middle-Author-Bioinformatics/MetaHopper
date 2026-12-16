@@ -30,7 +30,7 @@ sys.path.insert(0, str(HERE))
 from helper_script._internal.core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mapping, downsample_pool, opn  # noqa: E402
 from helper_script._internal import taxbin as tb  # noqa: E402
 from helper_script._internal.metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
-from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc  # noqa: E402
+from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc, load_legacy_kraken_reads  # noqa: E402
 
 VERSION = '1.227'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
@@ -105,9 +105,6 @@ def checkpoint_context(args, config):
         'qc': dict(options('qc_min_length', 'no_merge_reads'), tool=tool('fastp'), retention_schema=2),
         'host_filter': dict(options('host_keep_orphans'), reference=fingerprint(getattr(args, 'host', None)),
                             aligner=tool('bowtie2'), builder=tool('bowtie2-build'), schema=1),
-        'kraken_filter': dict(options('kraken2_confidence'),
-                              database=[fingerprint(Path(args.kraken2_db) / name) for name in ('hash.k2d','opts.k2d','taxo.k2d')] if getattr(args, 'kraken2_db', None) else None,
-                              classifier=tool('kraken2'), schema=1),
         'assembly': dict(options('min_contig_len'), tool=tool('megahit') if not args.assembly else None),
         'preliminary_prodigal': {'tool': tool('prodigal')},
         'tiara': dict(options('min_contig_len'), tool=tool('tiara')),
@@ -131,8 +128,6 @@ def checkpoint_context(args, config):
     # Per-bin reuse must also change when host filtering changes, even if a
     # supplied assembly and aggregate coverage/pool counts happen to be equal.
     if getattr(args, 'host', None): contexts['reassembly']['host_filter'] = contexts['host_filter']
-    if getattr(args, 'kraken2_db', None):
-        for name in ('mapping', 'reassembly', 'final'): contexts[name]['kraken_filter'] = contexts['kraken_filter']
     return contexts
 
 
@@ -173,13 +168,9 @@ def audit_reuse(args, config, out):
         reads = host_reads
     kraken = getattr(args, 'kraken2_db', None)
     if kraken:
-        from helper_script._internal.metahopper_kraken import filter_outputs, load_filtered_reads
-        try: filtered = list(load_filtered_reads(out))
-        except (OSError, ValueError, KeyError): filtered = filter_outputs(out)[:-1]
-        specs.append(('kraken_filter', [*reads], filter_outputs(out), ['host_filter' if host else 'qc']))
-        reads = filtered
+        reads = list(load_legacy_kraken_reads(out))
     specs += [('assembly', ([args.assembly] if args.assembly else reads) + [getattr(args, 'assembly_graph', None)],
-               assembly_outputs, [] if args.assembly else ['kraken_filter' if kraken else 'host_filter' if host else 'qc']),
+               assembly_outputs, [] if args.assembly else ['host_filter' if host else 'qc']),
               ('preliminary_prodigal', [assembly], [cdir / 'orfs.faa', cdir / 'orfs.gff'], ['assembly'])]
     if args.prefilter == 'tiara':
         specs.append(('tiara', [assembly], [cdir / 'tiara.tsv'], ['assembly']))
@@ -451,11 +442,6 @@ def validate(args, config):
         raise ValueError('--reassemble-rank must be one of --ranks')
     required = ['fastp', 'prodigal', 'diamond', 'bwa']
     if getattr(args, 'host', None): required += ['bowtie2', 'bowtie2-build']
-    if getattr(args, 'kraken2_db', None):
-        from helper_script._internal.metahopper_kraken import database_identity
-        database_identity(args.kraken2_db)
-        if not 0 <= args.kraken2_confidence <= 1: raise ValueError('--kraken2-confidence must be within 0..1')
-        required.append('kraken2')
     if not args.skip_phyloflash:
         required.append('phyloFlash.pl')
         if not config.get('phyloflash_db') or not Path(config['phyloflash_db']).exists():
@@ -565,19 +551,22 @@ def stage_host_filter(runner, args, out, reads, ck):
     return retained
 
 
-def stage_kraken_filter(runner, args, out, reads, ck):
-    database = getattr(args, 'kraken2_db', None)
-    if not database: return reads
-    from helper_script._internal.metahopper_kraken import filter_reads, filter_outputs, load_filtered_reads
-    outputs = filter_outputs(out)
-    if ck.get('kraken_filter', inputs=list(reads), required=outputs): return load_filtered_reads(out)
-    note('2c   Kraken2: remove confidently classified eukaryotic fragments before assembly')
-    retained = filter_reads(runner, database, reads, out, args.threads, args.kraken2_confidence)
-    counts = json.loads(outputs[-1].read_text())['counts']
-    note(f'     Kraken2 removed {counts["removed_reads"]:,} / {counts["input_reads"]:,} reads; '
-         f'retained {counts["retained_reads"]:,}, including {counts["retained_unclassified_reads"]:,} unclassified reads')
-    ck.done('kraken_filter', outputs)
-    return retained
+def stage_retained_reads(runner, args, out, ck):
+    if not getattr(args, 'kraken2_db', None):
+        reads = stage_qc(runner, args, out, ck)
+        return stage_host_filter(runner, args, out, reads, ck)
+    # Old runs may reuse their saved reads, but cannot rerun the retired filter.
+    reads = load_legacy_kraken_reads(out)
+    reusable = ck.peek('qc', inputs=[args.read1, args.read2], required=qc_paths(out, bool(args.read2)),
+                       legacy_path=out / 'logs/previous_run.json')
+    if reusable and getattr(args, 'host', None):
+        from helper_script._internal.metahopper_host import host_outputs
+        reusable = ck.peek('host_filter', inputs=[*load_qc(out), args.host], required=host_outputs(out))
+    if not reusable:
+        raise ValueError('Kraken2 filtering has been removed. This saved run needs read processing again; '
+                         'use its original MetaHopper version or start a new output directory without Kraken2.')
+    note('     reuse: saved reads from a legacy Kraken2-filtered run; Kraken2 is not run')
+    return reads
 
 
 def stage_megahit_graph(out, ck, force=False):
@@ -747,7 +736,7 @@ def main(args):
         if config.get(key):
             p = Path(os.path.expandvars(config[key])).expanduser()
             config[key] = str((config_path.parent / p).resolve())
-    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'diamond_hits', 'references', 'host', 'host_cache_dir', 'kraken2_db'):
+    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'diamond_hits', 'references', 'host', 'host_cache_dir'):
         if getattr(args, key, None): setattr(args, key, str(Path(getattr(args, key)).resolve()))
     validate(args, config)
     out = Path(args.out).resolve()
@@ -788,9 +777,7 @@ def run_pipeline(args, config, out):
         if not ck.get('dbinfo'):
             runner.run('diamond', ['dbinfo', '--db', config['diamond_db']], 'database_preflight'); ck.done('dbinfo')
         stage_phyloflash(runner, args, config, out, ck)
-        reads = stage_qc(runner, args, out, ck)
-        reads = stage_host_filter(runner, args, out, reads, ck)
-        reads = stage_kraken_filter(runner, args, out, reads, ck)
+        reads = stage_retained_reads(runner, args, out, ck)
         assembly = stage_assembly(runner, args, out, reads, ck)
         seqs = load_sequences(assembly)
         ids = list(seqs); lengths = {c: len(s) for c, s in seqs.items()}
@@ -1413,10 +1400,8 @@ def argument_parser(*, supervised=False, version=VERSION):
     p.add_argument('--memory', type=int, default=64, help='Memory in GB; resume keeps the saved value unless supplied')
     p.add_argument('--diamond-hits', help='Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings')
     p.add_argument('--assembly', help='Skip MEGAHIT and use this FASTA')
-    p.add_argument('--assembly-graph', help='GFA1 (.gfa or .gfa.gz) matching --assembly; retained for report graphs')
     p.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
-    p.add_argument('--kraken2-db', metavar='DIRECTORY', help='Optional mixed Kraken2 database for eukaryotic-read depletion after QC and before MEGAHIT')
-    p.set_defaults(host_cache_dir=None, host_keep_orphans=False, kraken2_confidence=.1,
+    p.set_defaults(host_cache_dir=None, host_keep_orphans=False,
                    rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
     g = p.add_argument_group('read QC and retention (shared)')
     g.add_argument('--qc-min-length', type=int, default=50, help='Minimum passing read/merged-fragment length; quality thresholds are unchanged')
@@ -1510,8 +1495,6 @@ def validate_options(args):
             raise ValueError('--binning none cannot be combined with a method')
         args.binning = []
     args.binning = list(dict.fromkeys(args.binning))
-    if args.assembly_graph and not args.assembly:
-        raise ValueError('--assembly-graph requires --assembly with its matching FASTA')
     if args.bounded_kmer_walk and args.skip_reassembly:
         raise ValueError('--bounded-kmer-walk requires reassembly')
     if args.bounded_kmer_walk and not 0 < args.walk_timeout <= 1800:

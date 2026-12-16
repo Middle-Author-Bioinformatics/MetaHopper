@@ -88,30 +88,6 @@
       "-n",
       "mh-taxvamb",
       "vamb"
-    ],
-    "kraken2": [
-      "conda",
-      "run",
-      "--no-capture-output",
-      "-n",
-      "mh-kraken2",
-      "kraken2"
-    ],
-    "kraken2-build": [
-      "conda",
-      "run",
-      "--no-capture-output",
-      "-n",
-      "mh-kraken2",
-      "kraken2-build"
-    ],
-    "kraken2-inspect": [
-      "conda",
-      "run",
-      "--no-capture-output",
-      "-n",
-      "mh-kraken2",
-      "kraken2-inspect"
     ]
   },
   "bakta_db": "/data/databases/bakta/db",

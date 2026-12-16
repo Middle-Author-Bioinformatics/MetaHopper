@@ -1,13 +1,12 @@
-"""Coverage provenance and supplied-graph CLI regressions with tiny inputs."""
-import contextlib
+"""Coverage provenance, standalone FASTA input and saved-graph compatibility."""
 import gzip
-import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
 from helper_script._internal import metahopper_pipeline as pipeline
+from helper_script._internal import metahopper_v2 as supervised
 from tests.graph_browser_fixture import fixture
 from helper_script.metahopper_graph import build_catalog
 from helper_script._internal.metahopper_state import Checkpoints
@@ -49,12 +48,24 @@ class GraphCoverageTests(unittest.TestCase):
                 self.assertIsNone(nodes['seg_1']['depth'])
 
 
-class SuppliedGraphTests(unittest.TestCase):
-    def test_graph_requires_a_supplied_fasta(self):
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            pipeline.parse_args(['-1', 'reads', '-o', 'out', '-c', 'config', '--assembly-graph', 'source.gfa'])
+class AssemblyInputTests(unittest.TestCase):
+    def test_supplied_fasta_works_without_a_graph_or_assembler(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'source.fasta'
+            source.write_text('>source_segment\n' + 'ACGT' * 250 + '\n')
+            tokens = ['-1', 'reads', '-o', str(root / 'run'), '-c', 'config', '--assembly', str(source)]
+            for parser in (pipeline.argument_parser(), supervised.parser()):
+                self.assertEqual(parser.parse_args(tokens).assembly, str(source))
+            args = pipeline.parse_args(tokens)
+            runner = Mock()
+            out = Path(args.out)
+            assembly = pipeline.stage_assembly(runner, args, out, [], Checkpoints(out, log=lambda _: None))
+            self.assertEqual(assembly.read_text(), source.read_text())
+            self.assertEqual(build_catalog(out, stage='preliminary')['counts']['matched_contigs'], 0)
+            runner.run.assert_not_called()
 
-    def test_gzipped_graph_is_retained_and_mapped_without_running_an_assembler(self):
+    def test_saved_legacy_graph_settings_remain_readable(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'source.fasta'
@@ -64,7 +75,9 @@ class SuppliedGraphTests(unittest.TestCase):
                 handle.write('S\tsource_segment\t' + 'ACGT' * 250 + '\tdp:f:12\n')
             out = root / 'run'
             args = pipeline.parse_args(['-1', 'reads', '-o', str(out), '-c', 'config',
-                                        '--assembly', str(source), '--assembly-graph', str(graph)])
+                                        '--assembly', str(source)])
+            # Retired graph options can still occur in existing run.json files.
+            args.assembly_graph = str(graph)
             runner = Mock()
             checkpoints = Checkpoints(out, log=lambda _: None)
             pipeline.stage_assembly(runner, args, out, [], checkpoints)
