@@ -42,9 +42,14 @@ class PipelineCLITests(unittest.TestCase):
             self.assertNotIn('[unavailable]', output)
 
     def test_shared_flags_have_identical_definitions(self):
-        first = pipeline.argument_parser()._option_string_actions
-        second = supervised.parser()._option_string_actions
-        for flag in first.keys() & second.keys():
+        def shared_options(parser):
+            return {flag: action for group in parser._action_groups
+                    if 'workflow only' not in group.title
+                    for action in group._group_actions for flag in action.option_strings}
+        first = shared_options(pipeline.argument_parser())
+        second = shared_options(supervised.parser())
+        self.assertEqual(first.keys(), second.keys())
+        for flag in first:
             with self.subTest(flag=flag):
                 for name in ('dest', 'type', 'choices', 'nargs', 'const', 'help'):
                     if name == 'type' and flag in ('--binarena-kmers', '--binarena-methods'):
