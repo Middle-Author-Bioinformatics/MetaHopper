@@ -170,7 +170,8 @@ class RunLayout:
 
     def __init__(self, root: Path, prefer: str = "auto"):
         self.root = root.resolve()
-        self.has_final = (self.root / "final" / "bins").is_dir()
+        self.has_final = ((self.root / "final" / "bins").is_dir() or
+                          (self.root / "final/assembly/consolidated_contigs.fasta").is_file())
         self.has_reassembly = (self.root / "reassembly").is_dir()
         if prefer == "final" and not self.has_final:
             raise SystemExit(
@@ -1985,7 +1986,7 @@ def main():
         outdir = args.split_outdir or (layout.root / "manual_bins")
         return apply_split(layout, args.apply_split, args.contigs, outdir)
 
-    if not layout.bins_dir.is_dir():
+    if not layout.bins_dir.is_dir() and not (layout.classification and layout.default_contigs()):
         raise SystemExit(
             f"No bins directory under {layout.base}. Point -i at a MetaHopper run "
             "directory (the one containing bins/, classification/, prodigal/)."

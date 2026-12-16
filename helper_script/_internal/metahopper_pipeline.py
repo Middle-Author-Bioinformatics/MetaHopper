@@ -35,6 +35,46 @@ from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths
 VERSION = '1.227'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
+BINNING_METHODS = ('spraynpray', 'metabat2', 'comebin', 'taxvamb')
+
+
+def binning_methods(values):
+    """One method list for comma-separated and space-separated CLI input."""
+    if isinstance(values, str): values = [values]
+    names = [name.strip().lower() for value in values for name in value.split(',')]
+    names = ['metabat2' if name == 'metabat' else name for name in names]
+    unknown = set(names) - {*BINNING_METHODS, 'none', 'all'}
+    if unknown: raise ValueError('Unknown binning method: ' + ', '.join(sorted(unknown)) +
+                                 '; choose none, all, ' + ', '.join(BINNING_METHODS))
+    names = list(dict.fromkeys(names))
+    if 'none' in names:
+        if len(names) != 1: raise ValueError('--binning none cannot be combined with a method')
+        return []
+    if 'all' in names: return list(BINNING_METHODS)
+    return names
+
+
+class BinningAction(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        try: methods = binning_methods(values)
+        except ValueError as exc: parser.error(str(exc))
+        setattr(namespace, self.dest, methods)
+
+
+def saved_binning(arguments):
+    methods = binning_methods(arguments.get('binning', []))
+    # Older releases always did taxonomic binning, including --binning none.
+    if arguments.get('binning_schema', 1) < 2 and 'spraynpray' not in methods:
+        methods.insert(0, 'spraynpray')
+    return methods
+
+
+def taxonomic_bin_ranks(args):
+    return args.ranks if 'spraynpray' in saved_binning(vars(args)) else []
+
+
+def external_binning_methods(args):
+    return [method for method in binning_methods(args.binning) if method != 'spraynpray']
 
 
 def note(message):
@@ -96,6 +136,7 @@ def checkpoint_context(args, config):
     vote['taxdump'] = fingerprint(config.get('taxdump'))
     partitions = dict(vote, **options('exclude_kingdoms', 'ranks', 'min_bin_length', 'min_bin_contigs',
                                      'reassemble_rank', 'reassemble_categories', 'max_bin_mbp', 'skip_reassembly'))
+    partitions['ranks'] = taxonomic_bin_ranks(args)
     ordination = options('binarena_kmers', 'binarena_methods', 'binarena_min_length',
                          'binarena_max_contigs', 'binarena_force', 'binarena_seed', 'binarena_include_excluded')
     filtering = options('prefilter', 'rescue_coding_density', 'rescue_eukarya', 'prefilter_audit')
@@ -114,6 +155,7 @@ def checkpoint_context(args, config):
         'preliminary_votes': vote,
         'mapping': dict(partitions, **options('bounded_kmer_walk', 'walk_rounds', 'walk_timeout'), tool=tool('bwa'), read_stream_schema=2),
         'preliminary_bins': dict(partitions, **ordination),
+        'preliminary_plot': dict(partitions, **ordination),
         'reassembly': dict(partitions, **options('min_contig_len', 'target_coverage', 'mode',
                                                'min_retained', 'max_length_inflation', 'bounded_kmer_walk', 'walk_rounds', 'walk_timeout'),
                             unicycler=tool('unicycler'), minimap2=tool('minimap2'),
@@ -351,7 +393,7 @@ def write_binarena(path, ids, seqs, calls, labels_by_rank, bin_rank, part, cov, 
                    f'{d:.4f}' if d is not None else '', f'{b:.4f}' if b is not None else '',
                    f'{min(1.0, coding[c] / n):.4f}' if n and c in coding else 'NA', orfs.get(c, 'NA')]
             row += [labels_by_rank[r].get(c, tb.UNCLASSIFIED) for r in bin_ranks]
-            row += [tb.sanitize(part.get(c, 'excluded') if c not in excluded else 'excluded'),
+            row += [tb.sanitize(part[c]) if c in part and c not in excluded else 'excluded' if c in excluded else '',
                     f'{res[bin_rank][1]:.4f}', pre.get(c, {}).get('decision', 'NA'), 'not_evaluated',
                     'false', 'false', 'false', 'false' if c in excluded else 'true']
             for nm in names:
@@ -437,8 +479,10 @@ def validate(args, config):
     for name in ('nodes.dmp', 'names.dmp'):
         if not (Path(config['taxdump']) / name).is_file(): raise ValueError(f'Missing taxdump/{name}')
     bad = [r for r in args.ranks if r not in tb.ORDER[2:]]
+    if not args.ranks: raise ValueError('--ranks must contain at least one taxonomic rank')
     if bad: raise ValueError(f'--ranks must be drawn from {",".join(tb.ORDER[2:])}; got {bad}')
-    if not args.skip_reassembly and args.reassemble_rank not in args.ranks:
+    tax_ranks = taxonomic_bin_ranks(args)
+    if tax_ranks and not args.skip_reassembly and args.reassemble_rank not in tax_ranks:
         raise ValueError('--reassemble-rank must be one of --ranks')
     required = ['fastp', 'prodigal', 'diamond', 'bwa']
     if getattr(args, 'host', None): required += ['bowtie2', 'bowtie2-build']
@@ -448,34 +492,34 @@ def validate(args, config):
             raise ValueError('phyloflash_db missing from config (or use --skip-phyloflash)')
     if args.prefilter == 'tiara': required.append('tiara')
     if not args.assembly: required.append('megahit')
-    if not args.skip_reassembly: required += ['unicycler', 'minimap2']
-    if args.checkm: required.append('checkm')
+    if tax_ranks and not args.skip_reassembly: required += ['unicycler', 'minimap2']
+    if args.checkm and tax_ranks: required.append('checkm')
     for name in required:
         command = config.get('tools', {}).get(name, [name])
         if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
             raise ValueError(f'tools.{name} must be an executable/prefix array')
         if not shutil.which(command[0]): raise ValueError(f'Missing executable for {name}: {command[0]}')
-    if args.inspect != 'off' and not (HERE / 'helper_script/metahopper_inspect.py').is_file():
+    if tax_ranks and args.inspect != 'off' and not (HERE / 'helper_script/metahopper_inspect.py').is_file():
         raise ValueError('helper_script/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
     if not (HERE / 'helper_script/metahopper_report.py').is_file() and not args.skip_report:
         raise ValueError('helper_script/metahopper_report.py is missing from this checkout (or use --skip-report)')
     if args.threads < 1 or args.memory < 4: raise ValueError('Use at least 1 thread and 4 GB memory.')
     if getattr(args, 'qc_min_length', 50) < 30: raise ValueError('--qc-min-length must be at least 30 bp')
-    if getattr(args, 'annotate', None) == 'bakta':
+    if tax_ranks and getattr(args, 'annotate', None) == 'bakta':
         from helper_script.metahopper_annotate import validate_config
         validate_config(config)
         if args.annotation_rank not in args.ranks:
             raise ValueError('--annotation-rank must be one of --ranks')
         if args.annotation_timeout_h < 0:
             raise ValueError('--annotation-timeout-h must be nonnegative')
-    if getattr(args, 'pathways', None) == 'pathwaygenie':
+    if tax_ranks and getattr(args, 'pathways', None) == 'pathwaygenie':
         from helper_script.metahopper_pathways import preflight_runtime
         preflight_runtime(config, args.threads, args.pathway_jobs)
         if args.pathway_rank not in args.ranks:
             raise ValueError('--pathway-rank must be one of --ranks')
-    if getattr(args, 'binning', []):
+    if external_binning_methods(args):
         from helper_script.metahopper_binning import check_method
-        for method in args.binning: check_method(config.get('tools', {}), method)
+        for method in external_binning_methods(args): check_method(config.get('tools', {}), method)
     import pysam, sklearn, numpy  # noqa: F401  (fail early if missing)
 
 
@@ -752,6 +796,17 @@ def run_pipeline(args, config, out):
         if not isinstance(previous, dict): previous = None
     except (OSError, ValueError):
         pass
+    tax_ranks = taxonomic_bin_ranks(args)
+    if previous:
+        old = previous.get('arguments', {})
+        old_ranks = old.get('ranks', list(tb.DEFAULT_BIN_RANKS)) if 'spraynpray' in saved_binning(old) else []
+        inactive = []
+        if old_ranks != tax_ranks: inactive += [out / 'bins', out / 'final/bins']
+        if [m for m in saved_binning(old) if m != 'spraynpray'] != external_binning_methods(args):
+            inactive.append(out / 'binning')
+        for path in inactive:
+            if path.exists():
+                path.rename(path.with_name(path.name + '.previous-' + str(time.time_ns())))
     previous_contexts = None
     if previous and previous.get('arguments') and previous.get('config'):
         try:
@@ -767,7 +822,7 @@ def run_pipeline(args, config, out):
     ck = Checkpoints(out, force=getattr(args, 'force_overwrite', False),
                      contexts=checkpoint_context(args, config), previous_contexts=previous_contexts, log=note)
     ck.status['steps'].pop('ai_summary', None)
-    if not getattr(args, 'binning', []): ck.status['steps'].pop('binning', None)
+    if not external_binning_methods(args): ck.status['steps'].pop('binning', None)
     manifest = dict(version=VERSION, arguments={k: v for k, v in vars(args).items()}, config=config,
                     start=time.strftime('%FT%T%z'), status='running')
     atomic_json(out / 'run.json', manifest)
@@ -827,17 +882,17 @@ def run_pipeline(args, config, out):
                         ((c, seqs[c]) for c in ids if c in prefilter_excluded))
 
         binnable = {c: (calls[c]['calls'] if c in calls else tb.empty_calls()) for c in ids if c not in excluded}
-        partitions = {r: tb.partition(binnable, r, lengths, args.min_bin_length, args.min_bin_contigs) for r in args.ranks}
+        partitions = {r: tb.partition(binnable, r, lengths, args.min_bin_length, args.min_bin_contigs) for r in tax_ranks}
         labels = {r: {c: tb.fallback_label(v, r) for c, v in binnable.items()} for r in args.ranks}
         hits_n = {c: calls[c]['orfs_with_hits'] for c in calls}
         R = args.reassemble_rank
-        part = partitions.get(R) or partitions[args.ranks[-1]]
+        part = partitions.get(R, next(iter(partitions.values()), {}))
 
         # Eligible bins for reassembly: named, prokaryotic majority, under the size cap.
         groups = defaultdict(list)
         for c, l in part.items(): groups[tb.sanitize(l)].append(c)
         eligible = {}
-        if not args.skip_reassembly:
+        if tax_ranks and not args.skip_reassembly:
             cats = {x.strip() for x in args.reassemble_categories.split(',')}
             for name, members in groups.items():
                 if name == tb.UNCLASSIFIED: continue
@@ -904,36 +959,39 @@ def run_pipeline(args, config, out):
                              coding, orfs, hits_n, pre, excluded_kingdom, prefilter_excluded)
 
         bdir = out / 'binarena'; bdir.mkdir(exist_ok=True)
-        preliminary_outputs = bin_outputs(out, args.ranks) + [bdir / 'binarena_input.tsv']
-        if not ck.get('preliminary_bins', inputs=mapping_inputs + [covfile],
+        preliminary_outputs = bin_outputs(out, tax_ranks) + [bdir / 'binarena_input.tsv']
+        plot_stage = 'preliminary_bins' if tax_ranks else 'preliminary_plot'
+        if not tax_ranks: ck.skip('preliminary_bins', 'SprayNPray taxonomic binning was not selected')
+        if not ck.get(plot_stage, inputs=mapping_inputs + [covfile],
                       required=preliminary_outputs, legacy_path=legacy_run):
-            note('8    Taxonomic rank partitions (fallback names; small bins cascade upward)')
-            write_rank_bins(out / 'bins', args.ranks, partitions, {c: seqs[c] for c in binnable},
-                            out / 'classification' / 'unclassified_contigs.fasta')
+            if tax_ranks:
+                note('8    SprayNPray taxonomic partitions (fallback names; small bins cascade upward)')
+                write_rank_bins(out / 'bins', tax_ranks, partitions, {c: seqs[c] for c in binnable},
+                                out / 'classification' / 'unclassified_contigs.fasta')
             orient = {c: seqs[c] for c in ids if (args.binarena_include_excluded or c not in excluded)}
             columns = tb.ordinate(orient, args.binarena_kmers, args.binarena_methods, args.binarena_min_length,
                                   args.binarena_max_contigs, args.binarena_force, args.binarena_seed, outdir=bdir, log=note)
-            write_binarena(bdir / 'binarena_input.tsv', ids, seqs, calls, labels, R if R in args.ranks else args.ranks[-1],
+            write_binarena(bdir / 'binarena_input.tsv', ids, seqs, calls, labels, R,
                            part, cov, breadth, coding, orfs, pre, excluded, columns, args.ranks)
-            ck.done('preliminary_bins', bin_outputs(out, args.ranks) + [bdir / 'binarena_input.tsv'])
+            ck.done(plot_stage, preliminary_outputs)
 
         # 9: guarded Unicycler reassembly at one rank.
         accepted = {}
-        if not args.skip_reassembly:
+        if tax_ranks and not args.skip_reassembly:
             if getattr(args, 'supervised_no_expansion', False):
                 raise RuntimeError('Automatic expansion is forbidden in supervised mode')
             accepted = stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly)
         else:
-            note('9    Reassembly skipped'); ck.skip('reassembly', 'Disabled by --skip-reassembly')
+            note('9    Reassembly skipped'); ck.skip('reassembly', 'No taxonomic bins selected or --skip-reassembly')
 
         # 10: consolidated final assembly.
         summaries = stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
                                 coding, orfs, pre, excluded, reads, warnings, ck, legacy_run)
-        if args.checkm:
-            run_checkm(runner, args, out, out / 'final/bins', args.ranks, summaries, warnings, ck, legacy_run)
+        if args.checkm and tax_ranks:
+            run_checkm(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck, legacy_run)
         else:
-            ck.skip('checkm', 'Disabled; use --checkm to assess final bins')
-        if getattr(args, 'annotate', None) == 'bakta':
+            ck.skip('checkm', 'No taxonomic bins selected or --checkm was not requested')
+        if tax_ranks and getattr(args, 'annotate', None) == 'bakta':
             from helper_script.metahopper_annotate import annotate_run
             ck.start('annotation', 'Per-bin Bakta caches are checked individually')
             note(f'     Bakta annotation at {args.annotation_rank} rank')
@@ -947,8 +1005,8 @@ def run_pipeline(args, config, out):
             else:
                 ck.done('annotation', [annotation['summary']])
         else:
-            ck.skip('annotation', 'Disabled; use --annotate bakta')
-        if getattr(args, 'pathways', None) == 'pathwaygenie':
+            ck.skip('annotation', 'No taxonomic bins selected or --annotate bakta was not requested')
+        if tax_ranks and getattr(args, 'pathways', None) == 'pathwaygenie':
             from helper_script.metahopper_pathways import run_pathways
             ck.start('pathways', 'PathwayGenie validates per-bin Prodigal/HMMER caches')
             pathways = run_pathways(out, config, args.pathway_rank, 'final', args.threads,
@@ -959,9 +1017,9 @@ def run_pipeline(args, config, out):
             else:
                 ck.done('pathways', [pathways['manifest']])
         else:
-            ck.skip('pathways', 'Disabled; use --pathways pathwaygenie')
-        if args.inspect != 'off': stage_inspect(args, out, R, reads, ck)
-        else: ck.skip('inspection', 'Disabled by --inspect off')
+            ck.skip('pathways', 'No taxonomic bins selected or --pathways pathwaygenie was not requested')
+        if tax_ranks and args.inspect != 'off': stage_inspect(args, out, R, reads, ck)
+        else: ck.skip('inspection', 'No taxonomic bins selected or --inspect off')
         if not args.skip_report:
             ck.start('report')
             if write_report(out, args): ck.done('report', [out / 'metahopper_report.html'])
@@ -979,8 +1037,12 @@ def run_pipeline(args, config, out):
         ck.finish('failed' if manifest['status'] == 'failed' else 'completed_with_warnings' if warnings or failed else 'completed')
         if warnings: (out / 'logs' / 'warnings.txt').write_text('\n'.join(warnings) + '\n')
     for w in warnings: note('WARNING: ' + w)
-    if getattr(args, 'binning', []):
+    if external_binning_methods(args):
         stage_binning(args, config, out, ck, manifest, t0)
+        if not args.skip_report:
+            ck.start('report')
+            if write_report(out, args): ck.done('report', [out / 'metahopper_report.html'])
+            else: ck.fail('report', 'Report generation failed after candidate binning')
     if not args.skip_report and not getattr(args, 'skip_portable', False) and (out / 'metahopper_report.html').is_file():
         try:
             from helper_script.metahopper_package import create_package
@@ -1164,24 +1226,32 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
 def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
                 coding, orfs, pre, excluded, reads, warnings, ck, legacy_run=None):
     fdir = out / 'final'
+    tax_ranks = taxonomic_bin_ranks(args)
     outputs = [fdir / name for name in ('assembly/consolidated_contigs.fasta', 'assembly/contig_provenance.tsv',
                                        'classification/contig_classification.tsv', 'binarena/binarena_input.tsv')]
-    mutable = [fdir / 'bins' / rank / 'summary.tsv' for rank in args.ranks]
+    mutable = [fdir / 'bins' / rank / 'summary.tsv' for rank in tax_ranks]
     inputs = [out / 'diamond/hits.tsv', out / 'work/coverage.tsv', *reads,
               out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')]
     inputs += [accepted[name] for name in sorted(accepted)]
     if ck.get('final', inputs=inputs, options={'accepted': sorted(accepted)},
-              required=outputs + bin_outputs(fdir, args.ranks), legacy_path=legacy_run, mutable_files=mutable):
+              required=outputs + bin_outputs(fdir, tax_ranks), legacy_path=legacy_run, mutable_files=mutable):
         try:
-            return read_summaries(fdir, args.ranks)
+            return read_summaries(fdir, tax_ranks)
         except (OSError, ValueError, KeyError):
             ck.start('final', 'Regenerating incomplete bin summaries')
-    note('10   Consolidated final assembly and final bins')
+    note('10   Consolidated final assembly and final bins' if tax_ranks else
+         '10   Retained contig assembly (no automatic bins)')
     # Assessment of an old final bin set must not be shown for regenerated bins.
     (fdir / 'checkm.tsv').unlink(missing_ok=True)
     (ck.dir / 'checkm.json').unlink(missing_ok=True)
     fdir = out / 'final'; adir = fdir / 'assembly'; adir.mkdir(parents=True, exist_ok=True)
     records, prov, final_calls = [], [], {}
+    if not tax_ranks:
+        # No automatic bins: preserve retained contigs and their original identifiers.
+        source = out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')
+        records = [(cid, seqs[cid]) for cid in binnable]
+        prov = [[cid, '', '', 'original', str(source), cid] for cid in binnable]
+        final_calls = dict(binnable)
     consensus = {n: tb.bin_consensus(m, binnable) for n, m in groups.items() if n in accepted}
     for name in sorted(groups):
         safe = tb.sanitize(name)
@@ -1223,15 +1293,16 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
               for c, v in final_calls.items()}
     write_classification(fdir / 'classification' / 'contig_classification.tsv', fids, fseqs, fcalls, fcov, fbreadth,
                          fcoding, forfs, {c: v['orfs_with_hits'] for c, v in fcalls.items()}, fpre, set(), set())
-    fparts = {r: tb.partition(final_calls, r, flen, args.min_bin_length, args.min_bin_contigs) for r in args.ranks}
+    fparts = {r: tb.partition(final_calls, r, flen, args.min_bin_length, args.min_bin_contigs) for r in tax_ranks}
     flabels = {r: {c: tb.fallback_label(v, r) for c, v in final_calls.items()} for r in args.ranks}
-    summaries = write_rank_bins(fdir / 'bins', args.ranks, fparts, fseqs, fdir / 'classification' / 'unclassified_contigs.fasta')
+    summaries = (write_rank_bins(fdir / 'bins', tax_ranks, fparts, fseqs, fdir / 'classification' / 'unclassified_contigs.fasta')
+                 if tax_ranks else {})
     fb = fdir / 'binarena'; fb.mkdir(exist_ok=True)
     columns = tb.ordinate(fseqs, args.binarena_kmers, args.binarena_methods, args.binarena_min_length,
                           args.binarena_max_contigs, args.binarena_force, args.binarena_seed, outdir=fb, log=note)
-    write_binarena(fb / 'binarena_input.tsv', fids, fseqs, fcalls, flabels, R if R in args.ranks else args.ranks[-1],
-                   fparts.get(R) or fparts[args.ranks[-1]], fcov, fbreadth, fcoding, forfs, fpre, set(), columns, args.ranks)
-    produced = outputs + bin_outputs(fdir, args.ranks)
+    write_binarena(fb / 'binarena_input.tsv', fids, fseqs, fcalls, flabels, R,
+                   fparts.get(R, next(iter(fparts.values()), {})), fcov, fbreadth, fcoding, forfs, fpre, set(), columns, args.ranks)
+    produced = outputs + bin_outputs(fdir, tax_ranks)
     ck.done('final', [path for path in produced if path not in mutable], mutable_files=mutable)
     return summaries
 
@@ -1366,7 +1437,7 @@ def stage_binning(args, config, out, ck, manifest, started):
     atomic_json(out / 'run.json', manifest)
     ck.start('binning', 'Candidate bin versions: ' + ', '.join(args.binning))
     try:
-        record = run_pipeline_methods(out, config, args.binning, args.threads, args.binning_device,
+        record = run_pipeline_methods(out, config, external_binning_methods(args), args.threads, args.binning_device,
                                       force=getattr(args, 'force_overwrite', False))
         ck.done('binning', [record])
         manifest['binning']['status'] = 'completed'
@@ -1386,7 +1457,7 @@ def argument_parser(*, supervised=False, version=VERSION):
     """One public option definition for both workflows; no hidden pass-through flags."""
     mode = 'supervised' if supervised else 'unsupervised'
     purpose = ('Generate candidate bins and stop for manual review.' if supervised else
-               'Run taxonomic binning, targeted reassembly and optional downstream analysis.')
+               'Run selected binning methods, targeted reassembly and optional downstream analysis.')
     p = argparse.ArgumentParser(
         description=f'MetaHopper {mode}: {purpose}', add_help=False, allow_abbrev=False,
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
@@ -1401,7 +1472,7 @@ def argument_parser(*, supervised=False, version=VERSION):
     p.add_argument('--diamond-hits', help='Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings')
     p.add_argument('--assembly', help='Skip MEGAHIT and use this FASTA')
     p.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
-    p.set_defaults(host_cache_dir=None, host_keep_orphans=False,
+    p.set_defaults(host_cache_dir=None, host_keep_orphans=False, binning_schema=2,
                    rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
     g = p.add_argument_group('read QC and retention (shared)')
     g.add_argument('--qc-min-length', type=int, default=50, help='Minimum passing read/merged-fragment length; quality thresholds are unchanged')
@@ -1422,9 +1493,11 @@ def argument_parser(*, supervised=False, version=VERSION):
     g = p.add_argument_group('binning (shared)')
     g.add_argument('--min-bin-length', type=int, default=50000, help='Small taxonomic bins cascade to the next called higher rank')
     g.add_argument('--min-bin-contigs', type=int, default=1, help='Minimum taxonomic bin contig count')
-    methods = ['metabat2', 'comebin', 'taxvamb']
-    g.add_argument('--binning', nargs='+', choices=['none', *methods], default=methods if supervised else [],
-                   help='Candidate binning methods; none enables taxonomy-only binning. Supervised defaults to all three; unsupervised defaults to none')
+    g.add_argument('--binning', nargs='+', action=BinningAction, metavar='METHOD[,METHOD...]',
+                   default=list(BINNING_METHODS) if supervised else ['spraynpray'],
+                   help='none skips all binning; all runs spraynpray, metabat2, comebin and taxvamb. '
+                        'spraynpray makes genus-level taxonomic partitions; metabat is an alias for metabat2. '
+                        'Accepts comma-separated or space-separated methods. Supervised defaults to all; unsupervised defaults to spraynpray')
     g.add_argument('--checkm', action='store_true', help='Assess output bins with CheckM; supervised mode also runs QUAST')
     g = p.add_argument_group('BinaRena and SSU profiling (shared)')
     g.add_argument('--binarena-kmers', type=lambda s: [int(x) for x in s.split(',')], default=[4, 5, 6], help='Composition k-mer sizes')
@@ -1445,7 +1518,7 @@ def argument_parser(*, supervised=False, version=VERSION):
                     'Use helper_script/metahopper_expand.py after exporting curated bins.')
     else:
         g = p.add_argument_group('unsupervised workflow only: reassembly')
-        g.add_argument('--ranks', type=lambda s: [x.strip() for x in s.split(',') if x.strip()], default=list(tb.DEFAULT_BIN_RANKS), help='Comma-separated taxonomic bin ranks')
+        g.add_argument('--ranks', type=lambda s: [x.strip() for x in s.split(',') if x.strip()], default=['genus'], help='Override the SprayNPray taxonomic bin ranks (comma-separated; default genus)')
         g.add_argument('--force-overwrite', action='store_true', help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')
         g.add_argument('--skip-reassembly', action='store_true', help='Skip automatic targeted reassembly')
         g.add_argument('--reassemble-rank', default='genus', help='Taxonomic rank for targeted reassembly')
@@ -1490,11 +1563,7 @@ def supplied_options(parser, tokens):
 
 
 def validate_options(args):
-    if 'none' in args.binning:
-        if len(args.binning) != 1:
-            raise ValueError('--binning none cannot be combined with a method')
-        args.binning = []
-    args.binning = list(dict.fromkeys(args.binning))
+    args.binning = binning_methods(args.binning)
     if args.bounded_kmer_walk and args.skip_reassembly:
         raise ValueError('--bounded-kmer-walk requires reassembly')
     if args.bounded_kmer_walk and not 0 < args.walk_timeout <= 1800:
@@ -1510,6 +1579,8 @@ def parse_args(argv=None):
     try:
         if args.resume:
             saved = json.loads((Path(args.resume) / 'run.json').read_text())['arguments']
+            saved['binning'] = saved_binning(saved)
+            saved['binning_schema'] = 2
             prev = dict(vars(p.parse_args([])), **saved)
             for retired in ('ai_summary', 'ai_summary_config', 'ai_summary_rank'):
                 prev.pop(retired, None)

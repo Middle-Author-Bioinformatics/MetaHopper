@@ -85,8 +85,11 @@ class V2Tests(unittest.TestCase):
 
     def fake_initial(self,args):
         self.assertTrue(args.skip_reassembly);self.assertFalse(args.checkm);self.assertIsNone(args.annotate);self.assertIsNone(args.pathways)
-        self.assertEqual(args.ranks,list(v2.RANKS));self.assertTrue(args.skip_report);self.assertEqual(args.binning,[])
+        self.assertEqual(args.ranks,list(v2.RANKS));self.assertTrue(args.skip_report)
+        self.assertIn(args.binning, ([], ['spraynpray']))
         if not Path(args.out).exists():shutil.copytree(self.fixture,args.out)
+        if not args.binning: shutil.rmtree(Path(args.out) / 'final/bins', ignore_errors=True)
+        b.atomic_json(Path(args.out) / 'run.json', dict(status='completed', arguments=vars(args)))
         return 0
 
     def prepare_v2(self,methods=None,checkm=False):
@@ -96,6 +99,74 @@ class V2Tests(unittest.TestCase):
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
             v2.cli(argv)
         return json.loads((self.output/'candidate_bins.json').read_text())
+
+    def test_none_skips_every_binner_and_quality_even_when_checkm_is_requested(self):
+        argv = ['-1', 'reads.fq', '-o', str(self.output), '-c', str(self.config),
+                '--binning', 'none', '--checkm']
+        with patch.object(legacy, 'main', side_effect=self.fake_initial), \
+             patch.object(b, 'check_method', side_effect=AssertionError('No binning preflight')), \
+             patch.object(b, 'prepare', side_effect=AssertionError('No binning workspace')), \
+             patch.object(quality, 'preflight', side_effect=AssertionError('No quality preflight')), \
+             patch.object(quality, 'assess', side_effect=AssertionError('No bins to assess')):
+            v2.cli(argv)
+            v2.cli(['--resume', str(self.output), '--checkm'])
+            v2.cli(['--refresh-report', str(self.output)])
+        registry = json.loads((self.output / 'candidate_bins.json').read_text())
+        self.assertEqual(registry['bins'], [])
+        self.assertEqual(registry['sets'], [])
+        self.assertFalse((self.output / 'binning').exists())
+        self.assertFalse((self.output / 'initial/final/bins').exists())
+        self.assertFalse((self.output / 'quality').exists())
+        self.assertEqual(len(report_data(self.output, registry, {})['points']), 2)
+        self.assertIn('id="canvas"', (self.output / 'metahopper_report.html').read_text())
+
+    def test_comma_list_runs_only_metabat_and_genus_taxonomic_partitions(self):
+        registry = self.prepare_v2(['metabat,spraynpray'])
+        self.assertEqual(set(registry['sets']), {'taxonomy_genus', 'metabat2_sensitive',
+                                               'metabat2_standard', 'metabat2_specific'})
+        self.assertEqual({row['rank'] for row in registry['bins'] if row['rank']}, {'genus'})
+        self.assertFalse((self.output / 'binning/comebin').exists())
+        self.assertFalse((self.output / 'binning/taxvamb').exists())
+
+    def test_metabat_alone_creates_no_taxonomic_bins(self):
+        registry = self.prepare_v2(['metabat'])
+        self.assertEqual(set(registry['sets']), {'metabat2_sensitive', 'metabat2_standard', 'metabat2_specific'})
+        self.assertFalse((self.output / 'initial/final/bins').exists())
+
+    def test_spraynpray_alone_needs_no_external_binning_workspace(self):
+        registry = self.prepare_v2(['spraynpray'])
+        self.assertEqual(registry['sets'], ['taxonomy_genus'])
+        self.assertFalse((self.output / 'binning').exists())
+
+    def test_import_of_unbinned_source_uses_retained_flags_without_creating_unrequested_bins(self):
+        original = self.legacy_source()
+        shutil.rmtree(self.fixture / 'bins')
+        path = self.fixture / 'binarena/binarena_input.tsv'
+        rows = b.read_table(path, ['ID'])
+        for row in rows: row['retained'] = 'true' if row['ID'] in original else 'false'
+        b.table(path, rows, list(rows[0]))
+        before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
+        for method in ('none', 'spraynpray'):
+            with self.subTest(method=method):
+                self.output = self.root / method
+                registry = self.imported_v2([method])
+                self.assertEqual(dict(b.fasta(registry['catalogue'])), original)
+                self.assertEqual(registry['sets'], [] if method == 'none' else ['taxonomy_genus'])
+                self.assertEqual((self.output / 'initial/final/bins').exists(), method == 'spraynpray')
+        self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns) for p in before}, before)
+
+    def test_legacy_saved_none_keeps_taxonomic_candidates_on_resume(self):
+        registry = self.prepare_v2(['spraynpray'])
+        path = self.output / 'v2_run.json'
+        saved = json.loads(path.read_text())
+        saved.pop('binning_schema')
+        saved.pop('taxonomy_ranks')
+        saved['binning'] = []
+        b.atomic_json(path, saved)
+        with patch.object(legacy, 'main', side_effect=self.fake_initial), \
+             patch.object(b, 'check_method', side_effect=AssertionError('No external binning')):
+            v2.cli(['--resume', str(self.output)])
+        self.assertEqual(json.loads((self.output / 'candidate_bins.json').read_text())['signature'], registry['signature'])
 
     def test_shared_initial_flags_are_honored_and_resume_preserves_resources(self):
         captured = []
@@ -147,7 +218,7 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(dict(b.fasta(registry['catalogue'])),original)
         self.assertNotIn('host',{c for row in registry['bins'] for c in row['members']})
         self.assertNotIn('MH_reassembled_Alpha_0000001',{c for row in registry['bins'] for c in row['members']})
-        self.assertEqual(len(registry['sets']),11)
+        self.assertEqual(len(registry['sets']),6)
         self.assertFalse((self.output/'initial/qc').exists())
         features=b.read_table(self.output/'initial/final/binarena/binarena_input.tsv',['ID','pca_4_1'])
         self.assertEqual([r['pca_4_1'] for r in features],['0','1'])
@@ -177,7 +248,7 @@ class V2Tests(unittest.TestCase):
         b.atomic_json(self.fixture/'run.json',record)
         before={p.relative_to(self.fixture).as_posix():(b.sha(p),p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
         registry=self.imported_v2()
-        self.assertEqual(dict(b.fasta(registry['catalogue'])),original);self.assertEqual(len(registry['sets']),11)
+        self.assertEqual(dict(b.fasta(registry['catalogue'])),original);self.assertEqual(len(registry['sets']),6)
         context=json.loads((self.output/'initial/import_manifest.json').read_text())['context']
         self.assertEqual(context['inputs']['legacy_qc_metadata']['sha256'],b.sha(qc/'fastp.json'))
         with patch.object(importer,'load_legacy_paired_qc',side_effect=AssertionError('Validated imported reads must not be rescanned')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
@@ -262,7 +333,7 @@ class V2Tests(unittest.TestCase):
         maxps=[c[c.index('--maxP')+1] for c in commands if '--maxP' in c];self.assertEqual(maxps,['99','95','90'])
 
     def test_report_only_refresh_preserves_analysis_and_curation_identity(self):
-        self.prepare_v2(['none'],checkm=True)
+        self.prepare_v2(['spraynpray'],checkm=True)
         paths=[self.output/'v2_run.json',self.output/'candidate_bins.json',self.output/'quality/quality.json',
                self.output/'initial/final/assembly/consolidated_contigs.fasta']
         before={str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
@@ -490,7 +561,7 @@ elif name=='comebin':
             with self.assertRaisesRegex(ValueError,'marker database'):quality.preflight(dict(tools=tools))
 
     def test_taxonomic_catch_all_is_not_scored_as_a_genus(self):
-        registry=self.prepare_v2(['none']);folder=self.output/'initial/final/bins/genus'
+        registry=self.prepare_v2(['spraynpray']);folder=self.output/'initial/final/bins/genus'
         records=list(self.records.items());legacy.write_fasta(folder/'Alpha.fasta',records[:1]);legacy.write_fasta(folder/'unclassified_Bacteria.fasta',records[1:])
         registry=v2.candidate_registry(self.output)
         catch=next(r for r in registry['bins'] if r['label']=='unclassified_Bacteria')
@@ -522,7 +593,7 @@ elif name=='comebin':
         self.assertNotIn('<script src=',html)
 
     def test_report_rejects_stale_scores_and_escapes_bin_labels(self):
-        registry=self.prepare_v2(['none']);row=registry['bins'][0]
+        registry=self.prepare_v2(['spraynpray']);row=registry['bins'][0]
         row['label']='</script><img src=x onerror=alert(1)>'
         write_report(self.output,registry,{})
         self.assertNotIn('</script><img', (self.output/'metahopper_report.html').read_text())

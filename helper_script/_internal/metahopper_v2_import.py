@@ -44,9 +44,9 @@ def source_context(source):
     record = b.completed_run(source)
     membership = next((source / 'bins' / rank / 'bin_membership.tsv' for rank in ('genus', *tb.DEFAULT_BIN_RANKS)
                        if (source / 'bins' / rank / 'bin_membership.tsv').is_file()), None)
-    if membership is None: raise ValueError('Missing preliminary taxonomic membership table under source bins/')
     paths = dict(assembly=preliminary_reference(source), classification=source / 'classification/contig_classification.tsv',
-                 features=source / 'binarena/binarena_input.tsv', membership=membership, run=source / 'run.json')
+                 features=source / 'binarena/binarena_input.tsv', run=source / 'run.json')
+    if membership is not None: paths['membership'] = membership
     for key, path in paths.items():
         if not b.within(path, source).is_file(): raise ValueError('Missing source ' + key + ': ' + str(path))
     libraries = b.read_libraries([source])
@@ -105,8 +105,14 @@ def import_initial(source, initial, ranks):
         calls = {row['contig']:row for row in rows}
         if len(calls) != len(rows) or set(calls) != set(sequences): raise ValueError('Preliminary assembly/classification identifiers differ or repeat')
         if any(int(calls[cid]['length_bp']) != len(seq) for cid,seq in sequences.items()): raise ValueError('Preliminary assembly/classification lengths differ')
-        membership = b.read_table(paths['membership'], ['contig','bin'])
-        ids = [row['contig'] for row in membership]
+        if 'membership' in paths:
+            membership = b.read_table(paths['membership'], ['contig','bin'])
+            ids = [row['contig'] for row in membership]
+        else:
+            retained = b.read_table(paths['features'], ['ID', 'retained'])
+            if any(row['retained'].lower() not in ('true', 'false') for row in retained):
+                raise ValueError('Invalid retained-contig flags in source BinaRena table')
+            ids = [row['ID'] for row in retained if row['retained'].lower() == 'true']
         if len(ids) != len(set(ids)) or not set(ids) <= set(sequences): raise ValueError('Invalid preliminary bin membership')
         if not ids: raise ValueError('No retained preliminary contigs to import')
         seqs = {cid:sequences[cid] for cid in ids}; lengths = {cid:len(seq) for cid,seq in seqs.items()}
@@ -116,11 +122,12 @@ def import_initial(source, initial, ranks):
         for name in ('assembly','classification','binarena'): (base / name).mkdir(parents=True, exist_ok=True)
         legacy.write_fasta(base / 'assembly/consolidated_contigs.fasta', seqs.items())
         b.table(base / 'classification/contig_classification.tsv', [calls[cid] for cid in ids], list(rows[0]))
-        b.table(base / 'assembly/contig_provenance.tsv', [dict(final_contig=cid,source_rank='genus',
-                source_bin=tb.sanitize(tb.fallback_label(votes[cid],'genus')), source_type='original',
+        b.table(base / 'assembly/contig_provenance.tsv', [dict(final_contig=cid,source_rank='genus' if ranks else '',
+                source_bin=tb.sanitize(tb.fallback_label(votes[cid],'genus')) if ranks else '', source_type='original',
                 source_fasta=str(paths['assembly']), source_record=cid) for cid in ids],
                 ['final_contig','source_rank','source_bin','source_type','source_fasta','source_record'])
-        legacy.write_rank_bins(base / 'bins', ranks, partitions, seqs, base / 'classification/unclassified_contigs.fasta')
+        if ranks:
+            legacy.write_rank_bins(base / 'bins', ranks, partitions, seqs, base / 'classification/unclassified_contigs.fasta')
         features = b.read_table(paths['features'], ['ID','length','GC','coverage','coding_density'])
         by_id = {row['ID']:row for row in features}
         if len(by_id) != len(features) or not set(ids) <= set(by_id) or not set(by_id) <= set(sequences): raise ValueError('Invalid preliminary scatter-feature identifiers')
@@ -128,7 +135,8 @@ def import_initial(source, initial, ranks):
         feature_fields = list(features[0]) + ['taxon_'+rank for rank in ranks if 'taxon_'+rank not in features[0]]
         imported_features = [dict(by_id[cid], **{'taxon_'+rank:tb.fallback_label(votes[cid],rank) for rank in ranks}) for cid in ids]
         b.table(base / 'binarena/binarena_input.tsv', imported_features, feature_fields)
-        arguments = dict(source_record['arguments'], skip_reassembly=True, checkm=False, annotate=None, pathways=None, ranks=list(ranks))
+        arguments = dict(source_record['arguments'], skip_reassembly=True, checkm=False, annotate=None, pathways=None,
+                         ranks=list(ranks), binning=['spraynpray'] if ranks else [], binning_schema=2)
         b.atomic_json(initial / 'run.json', dict(schema='metahopper-v2-imported-initial-1', status='completed',
                       arguments=arguments, source_run=str(source), original_version=source_record.get('version')))
         # Raw reads/BAMs, expanded final/ contigs and annotations stay in the source run.
