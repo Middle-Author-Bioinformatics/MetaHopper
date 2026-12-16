@@ -13,6 +13,7 @@ standard library. External analyses need their configured tools/databases.
 | `python helper_script/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
 | `python helper_script/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
 | `python MetaHopperV2.py` | Reads → candidate bins → standalone curation report; optional quality with `--checkm` |
+| `python MetaHopper-supervised.py --help_all` | Complete supervised option reference with shared flags and phase restrictions |
 | `python helper_script/metahopper_expand.py -i RUN --bins FILE.tsv -o OUT` | Expand and assess the chosen bins; optional annotation |
 | `python helper_script/metahopper_kraken_db.py --help` | Extend a rebuildable mixed database with eukaryotic references as a new version |
 | `python helper_script/metahopper_config.py --add-tools --output CONFIG` | Add missing launchers, preserving custom settings and a backup |
@@ -31,7 +32,7 @@ standard library. External analyses need their configured tools/databases.
 ## Main pipeline flags
 
 The tables below describe **MetaHopper.py**. For the curation route, see
-[MetaHopperV2.py usage](usage.md) and its `--help`; it controls stage timing and
+[MetaHopperV2.py usage](usage.md) and its `--help_all`; it controls stage timing and
 quality assessment itself.
 
 This table records the current parser defaults. `None` means not supplied;
