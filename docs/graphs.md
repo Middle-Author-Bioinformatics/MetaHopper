@@ -2,13 +2,13 @@
 
 ## Curation report
 
-For **MetaHopperV2.py**, use [local graph inspection and path exports](v2.md#load-an-assembly-graph-locally).
+For **MetaHopper-supervised.py**, use [local graph inspection and path exports](v2.md#load-an-assembly-graph-locally).
 Orange marks the BinaRena selection, gray marks connecting segments, and a blue
 outline marks your chosen path. These colors do not encode coverage. Matching
 report contigs outside the selection can supply segment depth; intermediate
 segments without a GFA depth tag or matching measured contig show **unavailable**.
 Choose linked segments in order to export a path TSV or an overlap-checked FASTA.
-The instructions below describe the existing **MetaHopper.py** one-shot report.
+The instructions below describe the existing **MetaHopper-unsupervised.py** one-shot report.
 
 ## Refresh an existing run
 
@@ -107,7 +107,7 @@ candidate is not used as the graph of the original final sequence. For supplied
 assemblies, new runs can retain a matching graph with:
 
 ```bash
-python MetaHopper.py --assembly assembly.fasta --assembly-graph assembly.gfa \
+python MetaHopper-unsupervised.py --assembly assembly.fasta --assembly-graph assembly.gfa \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz -c config.json -o sample_run
 ```
 

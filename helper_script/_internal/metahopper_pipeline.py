@@ -25,7 +25,7 @@ from pathlib import Path
 
 for key in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS', 'OMP_NUM_THREADS'):
     os.environ.setdefault(key, '1')
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HERE))
 from helper_script._internal.core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mapping, downsample_pool, opn  # noqa: E402
 from helper_script._internal import taxbin as tb  # noqa: E402
@@ -1395,112 +1395,133 @@ def stage_binning(args, config, out, ck, manifest, started):
     ck.finish('completed_with_warnings' if manifest.get('warnings') or failed else 'completed')
 
 
-def argument_parser(*, supervised=False):
-    """Build the shared option definitions without parsing inputs or reading run state."""
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0], formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument('--version', action='version', version=f'MetaHopper {VERSION}')
+def argument_parser(*, supervised=False, version=VERSION):
+    """One public option definition for both workflows; no hidden pass-through flags."""
+    mode = 'supervised' if supervised else 'unsupervised'
+    purpose = ('Generate candidate bins and stop for manual review.' if supervised else
+               'Run taxonomic binning, targeted reassembly and optional downstream analysis.')
+    p = argparse.ArgumentParser(
+        description=f'MetaHopper {mode}: {purpose}', add_help=False, allow_abbrev=False,
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    p.add_argument('-h', '--help', '--help_all', '--help-all', action='help',
+                   help='Show all supported options and exit')
+    p.add_argument('--version', action='version', version=f'MetaHopper {mode} {version}')
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2')
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
+    p.add_argument('--resume', metavar='RUN_DIR', help='Continue this workflow from its saved run directory')
+    p.add_argument('-t', '--threads', type=int, default=16, help='Worker threads; resume keeps the saved value unless supplied')
+    p.add_argument('--memory', type=int, default=64, help='Memory in GB; resume keeps the saved value unless supplied')
     p.add_argument('--diamond-hits', help='Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings')
     p.add_argument('--assembly', help='Skip MEGAHIT and use this FASTA')
     p.add_argument('--assembly-graph', help='GFA1 (.gfa or .gfa.gz) matching --assembly; retained for report graphs')
-    host = p.add_mutually_exclusive_group()
-    host.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
-    if not supervised:
-        host.add_argument('--no-host', dest='host', action='store_const', const=None, help='Disable a saved host reference on resume')
-        p.add_argument('--host-cache-dir', help='Shared host-index cache directory (default XDG_CACHE_HOME or ~/.cache, under metahopper/host-index)')
-        p.add_argument('--host-keep-orphans', action='store_true', help='Keep an unmapped mate as a single read when its partner aligns to the host; default removes the entire host-positive pair')
-    kraken = p.add_mutually_exclusive_group()
-    kraken.add_argument('--kraken2-db', metavar='DIRECTORY', help='Optional mixed Kraken2 database for eukaryotic-read depletion after QC and before MEGAHIT; retain unclassified reads')
-    if not supervised:
-        kraken.add_argument('--no-kraken2', dest='kraken2_db', action='store_const', const=None, help='Disable saved Kraken2 filtering on V1 resume')
-        p.add_argument('--kraken2-confidence', type=float, default=.1, help='Kraken2 confidence for optional eukaryotic filtering (0..1); default 0.1')
-    p.add_argument('--resume', metavar='RUN_DIR', help='Continue a run; finished stages are reused')
-    p.add_argument('--force-overwrite', action='store_true',
-                   help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')
-    p.add_argument('-t', '--threads', type=int, default=16); p.add_argument('--memory', type=int, default=64, help='GB')
-    g = p.add_argument_group('read QC and retention')
+    p.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
+    p.add_argument('--kraken2-db', metavar='DIRECTORY', help='Optional mixed Kraken2 database for eukaryotic-read depletion after QC and before MEGAHIT')
+    p.set_defaults(host_cache_dir=None, host_keep_orphans=False, kraken2_confidence=.1,
+                   rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
+    g = p.add_argument_group('read QC and retention (shared)')
     g.add_argument('--qc-min-length', type=int, default=50, help='Minimum passing read/merged-fragment length; quality thresholds are unchanged')
     g.add_argument('--no-merge-reads', action='store_true', help='Keep all passing pairs unmerged; passing orphans are still retained')
-    g = p.add_argument_group('contigs and prefilter')
-    g.add_argument('--min-contig-len', type=int, default=1000, help='Contig length filter (bp), preliminary and reassembled')
-    g.add_argument('--prefilter', choices=['tiara', 'none'], default='tiara')
-    if supervised:
-        g.add_argument('--rescue-eukarya', action='store_true', default=True,
-                       help='Rescue sampled contigs removed by Tiara/coding-density filtering when taxonomy supports Bacteria or Archaea')
-        p.set_defaults(host_cache_dir=None, host_keep_orphans=False, kraken2_confidence=.1,
-                       rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
-    else:
-        g.add_argument('--rescue-coding-density', type=float, default=0.40,
-                       help='Tiara unknown/organelle contigs are still searched if coding density is greater than this')
-        g.add_argument('--rescue-eukarya', action=argparse.BooleanOptionalAction, default=True, help='Apply coding-density rescue to Tiara eukarya (default: enabled)')
-        g.add_argument('--prefilter-audit', type=float, default=0.02,
-                       help='Fraction of removed contigs searched anyway (same DIAMOND run) to measure losses')
-    g = p.add_argument_group('DIAMOND and taxonomy vote (7.4 algorithm)')
+    g = p.add_argument_group('contigs and prefilter (shared)')
+    g.add_argument('--min-contig-len', type=int, default=1000, help='Minimum contig length in bp')
+    g.add_argument('--prefilter', choices=['tiara', 'none'], default='tiara', help='Contig domain prefilter')
+    g.add_argument('--rescue-eukarya', action='store_true', default=True,
+                   help='Rescue sampled contigs removed by Tiara/coding-density filtering when taxonomy supports Bacteria or Archaea')
+    g = p.add_argument_group('DIAMOND and taxonomy vote (shared)')
     g.add_argument('--max-orfs-per-contig', type=orf_limit, default=10, help="ORFs searched per contig, or 'all'")
-    g.add_argument('--orf-selection', choices=['spaced', 'first'], default='spaced',
-                   help='Which ORFs when a contig has more than the cap: evenly spaced along the contig, or the first N')
-    g.add_argument('--bitscore-range', type=float, default=0.9)
-    g.add_argument('--max-hits-per-orf', type=int, default=5)
-    g.add_argument('--min-support', type=float, default=0.5)
-    g.add_argument('--support-denominator', choices=['all', 'named'], default='all')
-    g.add_argument('--exclude-kingdoms', default='Metazoa,Viridiplantae')
-    g = p.add_argument_group('bins')
-    g.add_argument('--ranks', type=lambda s: [x.strip() for x in s.split(',') if x.strip()],
-                   default=list(tb.DEFAULT_BIN_RANKS), help='Comma list of partition ranks')
-    g.add_argument('--min-bin-length', type=int, default=50000, help='Smaller bins cascade to the next called higher rank')
-    g.add_argument('--min-bin-contigs', type=int, default=1)
-    g = p.add_argument_group('reassembly')
-    g.add_argument('--skip-reassembly', action='store_true')
-    g.add_argument('--reassemble-rank', default='genus')
-    g.add_argument('--reassemble-categories', default='Bacteria,Archaea')
-    g.add_argument('--max-bin-mbp', type=float, default=20)
-    g.add_argument('--target-coverage', type=float, default=200)
-    g.add_argument('--reassembly-timeout-h', type=float, default=4)
-    g.add_argument('--bounded-kmer-walk', action='append', default=[], metavar='BIN',
-                   help='Experimental: end-seeded exact-k-mer recruitment for an explicit named bin (repeat for up to 3 bins <=5 Mbp); off by default')
-    g.add_argument('--walk-rounds', type=int, choices=[1, 2], default=1, help='Bounded walk rounds; adds at most 25 percent of original pool bases and 10 Mbp per bin')
-    g.add_argument('--walk-timeout', type=float, default=120, help='Shared bounded-walk time budget in seconds (maximum 1800)')
-    g.add_argument('--mode', choices=['bold', 'normal', 'conservative'], default='bold')
-    g.add_argument('--min-retained', type=float, default=0.95)
-    g.add_argument('--max-length-inflation', type=float, default=1.25)
-    g = p.add_argument_group('BinaRena and report')
-    g.add_argument('--binarena-kmers', type=lambda s: [int(x) for x in s.split(',')], default=[4, 5, 6])
-    g.add_argument('--binarena-methods', type=lambda s: [x.strip() for x in s.split(',')], default=['pca'])
-    g.add_argument('--binarena-min-length', type=int, default=1000)
-    g.add_argument('--binarena-max-contigs', type=int, default=20000)
-    g.add_argument('--binarena-force', action='store_true')
-    g.add_argument('--binarena-seed', type=int, default=42)
-    g.add_argument('--binarena-include-excluded', action='store_true',
-                   help='Also ordinate Tiara/kingdom-excluded contigs (they are always listed in the table)')
-    g.add_argument('--inspect', choices=['endosymbionts', 'all', 'off'], default='endosymbionts',
-                   help='7.4 coverage/junction inspection (needs bowtie2 + samtools; trees need --references)')
-    g.add_argument('--references', type=Path, help='Reference-genome folder for inspection trees')
-    g.add_argument('--report-max-points', type=int, default=25000)
-    g.add_argument('--skip-report', action='store_true')
-    g.add_argument('--skip-portable', action='store_true', help='Do not create the results-only ZIP after the report')
-    g.add_argument('--skip-phyloflash', action='store_true')
-    g.add_argument('--checkm', action='store_true', help='Run CheckM on final bins (off by default)')
-    g = p.add_argument_group('per-bin annotation')
-    g.add_argument('--annotate', choices=['bakta'], help='Annotate final bacterial bins; requires config.bakta_db')
-    g.add_argument('--annotation-rank', default='genus', help='Annotate one rank to avoid duplicating nested bins')
-    g.add_argument('--annotation-mode', choices=['meta', 'single'], default='meta', help='Bakta CDS prediction mode')
-    g.add_argument('--annotation-translation-table', choices=[4, 11, 25], type=int, default=11,
-                   help='Default code; recognized code-4 taxa and annotation_metadata can override it')
-    g.add_argument('--annotation-timeout-h', type=float, default=6, help='Per-bin Bakta timeout; 0 disables it')
-    g.add_argument('--pathways', choices=['pathwaygenie'], help='Run HMM pathway annotation before report generation')
-    g.add_argument('--pathway-rank', default='genus', help='One rank for HMM pathway annotation (default genus)')
-    g.add_argument('--pathway-jobs', type=int, default=3, help='Concurrent bins; shares the --threads worker budget')
-    g = p.add_argument_group('additional genome bin versions')
-    g.add_argument('--binning', nargs='+', choices=['none', 'metabat2', 'comebin', 'taxvamb'], default=[],
-                   help='Generate candidate bins from retained prokaryotic contigs; off by default. Use none to disable on resume.')
-    if not supervised:
-        g.add_argument('--binning-device', choices=['cpu', 'cuda'], default='cpu', help='Device for neural binners')
+    g.add_argument('--orf-selection', choices=['spaced', 'first'], default='spaced', help='Select spaced ORFs or the first N when applying the ORF cap')
+    g.add_argument('--bitscore-range', type=float, default=.9, help='Retained hit bitscore fraction')
+    g.add_argument('--max-hits-per-orf', type=int, default=5, help='Maximum hits per ORF used in voting')
+    g.add_argument('--min-support', type=float, default=.5, help='Minimum taxonomic vote support')
+    g.add_argument('--support-denominator', choices=['all', 'named'], default='all', help='Taxonomic vote denominator')
+    g.add_argument('--exclude-kingdoms', default='Metazoa,Viridiplantae', help='Comma-separated kingdoms to exclude')
+    g = p.add_argument_group('binning (shared)')
+    g.add_argument('--min-bin-length', type=int, default=50000, help='Small taxonomic bins cascade to the next called higher rank')
+    g.add_argument('--min-bin-contigs', type=int, default=1, help='Minimum taxonomic bin contig count')
+    methods = ['metabat2', 'comebin', 'taxvamb']
+    g.add_argument('--binning', nargs='+', choices=['none', *methods], default=methods if supervised else [],
+                   help='Candidate binning methods; none enables taxonomy-only binning. Supervised defaults to all three; unsupervised defaults to none')
+    g.add_argument('--checkm', action='store_true', help='Assess output bins with CheckM; supervised mode also runs QUAST')
+    g = p.add_argument_group('BinaRena and SSU profiling (shared)')
+    g.add_argument('--binarena-kmers', type=lambda s: [int(x) for x in s.split(',')], default=[4, 5, 6], help='Composition k-mer sizes')
+    g.add_argument('--binarena-methods', type=lambda s: [x.strip() for x in s.split(',')], default=['pca'], help='Ordination methods')
+    g.add_argument('--binarena-min-length', type=int, default=1000, help='Minimum contig length for ordination')
+    g.add_argument('--binarena-max-contigs', type=int, default=20000, help='Ordination contig limit')
+    g.add_argument('--binarena-force', action='store_true', help='Allow ordination above the contig limit')
+    g.add_argument('--binarena-seed', type=int, default=42, help='Ordination random seed')
+    g.add_argument('--binarena-include-excluded', action='store_true', help='Also ordinate excluded contigs; all remain listed in the feature table')
+    g.add_argument('--skip-phyloflash', action='store_true', help='Skip the initial phyloFlash SSU survey')
+    if supervised:
+        g = p.add_argument_group('supervised workflow only')
+        g.add_argument('--from-run', type=Path, help='Import preliminary results into a new output directory; reuse saved preprocessing/taxonomy settings')
+        g.add_argument('--refresh-report', metavar='RUN_DIR', help='Refresh a completed supervised report without running analyses')
+        g.add_argument('--seed', type=int, default=42, help='Candidate binner random seed')
+        p.epilog = ('Supervised mode uses all six taxonomy ranks and stops before expansion, inspection or annotation. '
+                    'Initial-analysis settings can be supplied on new read-based runs; --resume and --from-run reuse saved settings. '
+                    'Use helper_script/metahopper_expand.py after exporting curated bins.')
+    else:
+        g = p.add_argument_group('unsupervised workflow only: reassembly')
+        g.add_argument('--ranks', type=lambda s: [x.strip() for x in s.split(',') if x.strip()], default=list(tb.DEFAULT_BIN_RANKS), help='Comma-separated taxonomic bin ranks')
+        g.add_argument('--force-overwrite', action='store_true', help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')
+        g.add_argument('--skip-reassembly', action='store_true', help='Skip automatic targeted reassembly')
+        g.add_argument('--reassemble-rank', default='genus', help='Taxonomic rank for targeted reassembly')
+        g.add_argument('--reassemble-categories', default='Bacteria,Archaea', help='Domains eligible for reassembly')
+        g.add_argument('--max-bin-mbp', type=float, default=20, help='Maximum eligible bin size in Mbp')
+        g.add_argument('--target-coverage', type=float, default=200, help='Target reassembly coverage')
+        g.add_argument('--reassembly-timeout-h', type=float, default=4, help='Per-bin reassembly timeout in hours')
+        g.add_argument('--bounded-kmer-walk', action='append', default=[], metavar='BIN', help='Experimental bounded end-k-mer recruitment for a named bin')
+        g.add_argument('--walk-rounds', type=int, choices=[1, 2], default=1, help='Bounded walk rounds')
+        g.add_argument('--walk-timeout', type=float, default=120, help='Bounded walk timeout in seconds, up to 1800')
+        g.add_argument('--mode', choices=['bold', 'normal', 'conservative'], default='bold', help='Unicycler mode')
+        g.add_argument('--min-retained', type=float, default=.95, help='Minimum retained sequence fraction')
+        g.add_argument('--max-length-inflation', type=float, default=1.25, help='Maximum reassembly length inflation')
+        g = p.add_argument_group('unsupervised workflow only: inspection and report')
+        g.add_argument('--inspect', choices=['endosymbionts', 'all', 'off'], default='endosymbionts', help='Coverage/junction inspection; trees require references')
+        g.add_argument('--references', type=Path, help='Reference-genome folder for inspection trees')
+        g.add_argument('--report-max-points', type=int, default=25000, help='Legacy analysis-report point limit')
+        g.add_argument('--skip-report', action='store_true', help='Skip the analysis report')
+        g.add_argument('--skip-portable', action='store_true', help='Skip the automatic portable ZIP')
+        g = p.add_argument_group('unsupervised workflow only: annotation and pathways')
+        g.add_argument('--annotate', choices=['bakta'], help='Annotate final bacterial bins with Bakta')
+        g.add_argument('--annotation-rank', default='genus', help='Annotate one taxonomic rank')
+        g.add_argument('--annotation-mode', choices=['meta', 'single'], default='meta', help='Bakta CDS prediction mode')
+        g.add_argument('--annotation-translation-table', choices=[4, 11, 25], type=int, default=11, help='Default translation table')
+        g.add_argument('--annotation-timeout-h', type=float, default=6, help='Per-bin annotation timeout in hours; 0 disables it')
+        g.add_argument('--pathways', choices=['pathwaygenie'], help='Run HMM pathway annotation')
+        g.add_argument('--pathway-rank', default='genus', help='Taxonomic rank for pathway analysis')
+        g.add_argument('--pathway-jobs', type=int, default=3, help='Concurrent pathway jobs sharing the thread budget')
     return p
 
 
-def parse_args(argv=None, *, supervised=False):
-    p = argument_parser(supervised=supervised)
+def supplied_options(parser, tokens):
+    """Track explicit overrides so resume preserves settings that were not supplied."""
+    result = set()
+    for token in tokens:
+        action = parser._option_string_actions.get(token.split('=', 1)[0])
+        if action is None and token.startswith('-') and not token.startswith('--') and len(token) > 2:
+            action = parser._option_string_actions.get(token[:2])
+        if action:
+            result.add(action.dest)
+    return result
+
+
+def validate_options(args):
+    if 'none' in args.binning:
+        if len(args.binning) != 1:
+            raise ValueError('--binning none cannot be combined with a method')
+        args.binning = []
+    args.binning = list(dict.fromkeys(args.binning))
+    if args.assembly_graph and not args.assembly:
+        raise ValueError('--assembly-graph requires --assembly with its matching FASTA')
+    if args.bounded_kmer_walk and args.skip_reassembly:
+        raise ValueError('--bounded-kmer-walk requires reassembly')
+    if args.bounded_kmer_walk and not 0 < args.walk_timeout <= 1800:
+        raise ValueError('--walk-timeout must be within (0, 1800] seconds')
+    if args.bounded_kmer_walk and (not .95 <= args.min_retained <= 1 or not 1 <= args.max_length_inflation <= 1.25):
+        raise ValueError('Bounded walking requires --min-retained >=0.95 and --max-length-inflation <=1.25')
+
+
+def parse_args(argv=None):
+    p = argument_parser()
     tokens = list(sys.argv[1:] if argv is None else argv)
     args = p.parse_args(tokens)
     try:
@@ -1513,31 +1534,18 @@ def parse_args(argv=None, *, supervised=False):
             # Force applies only to this invocation, and explicit CLI choices can
             # add optional stages or adjust resources on a resumed run.
             prev['force_overwrite'] = False
-            # Enable rescue on continuation unless explicitly disabled on this invocation.
+            # Keep the shared rescue default enabled on continuation.
             prev['rescue_eukarya'] = True
-            explicit = set()
-            for token in tokens:
-                action = p._option_string_actions.get(token.split('=', 1)[0])
-                if action is None and token.startswith('-') and not token.startswith('--') and len(token) > 2:
-                    action = p._option_string_actions.get(token[:2])
-                if action: explicit.add(action.dest)
+            explicit = supplied_options(p, tokens)
             prev.update({key: getattr(args, key) for key in explicit})
             prev.update(resume=str(Path(args.resume).resolve()), out=str(Path(args.resume).resolve()))
             args = argparse.Namespace(**prev)
         elif not (args.read1 and args.out and args.config):
             p.error('-1, -o and -c are required unless using --resume RUN_DIR')
-        if 'none' in args.binning:
-            if len(args.binning) != 1: p.error('--binning none cannot be combined with a method')
-            args.binning = []
-        args.binning = list(dict.fromkeys(args.binning))
-        if args.assembly_graph and not args.assembly:
-            p.error('--assembly-graph requires --assembly with its matching FASTA')
-        if args.bounded_kmer_walk and args.skip_reassembly:
-            p.error('--bounded-kmer-walk requires reassembly')
-        if args.bounded_kmer_walk and not 0 < args.walk_timeout <= 1800:
-            p.error('--walk-timeout must be within (0, 1800] seconds')
-        if args.bounded_kmer_walk and (not .95 <= args.min_retained <= 1 or not 1 <= args.max_length_inflation <= 1.25):
-            p.error('Bounded walking requires --min-retained >=0.95 and --max-length-inflation <=1.25')
+        try:
+            validate_options(args)
+        except ValueError as error:
+            p.error(str(error))
         return args
     except (ValueError, RuntimeError, OSError, ImportError) as e:
         p.exit(1, 'ERROR: ' + str(e) + '\n')

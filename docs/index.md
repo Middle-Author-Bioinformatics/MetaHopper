@@ -11,7 +11,7 @@ on your own computer. A **contig** is an assembled DNA sequence; a **bin** is a
 collection of contigs that may belong to the same genome.
 
 The main route through this guide is **assemble → review bins → expand the chosen
-bins**, using `MetaHopperV2.py`. The existing `MetaHopper.py` command remains
+bins**, using `MetaHopper-supervised.py`. The existing `MetaHopper-unsupervised.py` command remains
 available for a continuous, one-shot analysis.
 
 ## Start here

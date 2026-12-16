@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-import MetaHopper as pipeline
+from helper_script._internal import metahopper_pipeline as pipeline
 from tests.graph_browser_fixture import fixture
 from helper_script.metahopper_graph import build_catalog
 from helper_script._internal.metahopper_state import Checkpoints

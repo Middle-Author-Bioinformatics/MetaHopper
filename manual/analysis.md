@@ -1,5 +1,10 @@
 # Running an analysis
 
+Use `MetaHopper-supervised.py --help` or `MetaHopper-unsupervised.py --help` for
+the complete supported options. `--help_all` prints the same help. Both commands
+share one definition of input, QC, filtering, taxonomy and BinaRena options;
+options specific to one workflow are grouped explicitly.
+
 ## Supervised workflow
 
 The supervised workflow generates candidate genomes for manual review. Taxonomic partitions use protein homology, while MetaBAT2, COMEbin and TaxVAMB provide complementary evidence based on coverage and sequence composition. The workflow writes an interactive HTML report and stops; it does not automatically expand or annotate the candidate bins.

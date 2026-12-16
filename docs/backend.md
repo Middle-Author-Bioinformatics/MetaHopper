@@ -37,7 +37,7 @@ a supervised run and its candidate registry.
 For a completed curation run, refresh only the standalone HTML:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sample01
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" --refresh-report /data/project/Sample01
 ```
 
 The shared report helper also detects supervised runs with `v2_run.json` and

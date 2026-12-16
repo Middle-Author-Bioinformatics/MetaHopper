@@ -9,7 +9,7 @@ from helper_script import metahopper_report as report
 from helper_script._internal.metahopper_taxonomy import assembly_partition, is_unbinned, taxonomy_summary
 from helper_script._internal.metahopper_report_figures import assembly_context
 from helper_script import metahopper_postprocess as postprocess
-import MetaHopper as pipeline
+from helper_script._internal import metahopper_pipeline as pipeline
 
 
 def write(path, text):

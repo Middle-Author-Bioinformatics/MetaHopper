@@ -41,7 +41,7 @@ default; `--timeout-h 0` disables it.
 ## Annotate during a new analysis
 
 ```bash
-python MetaHopper.py \
+python MetaHopper-unsupervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   -c config.json -o sample_metahopper -t 24 --memory 128 \
   --annotate bakta --annotation-rank genus

@@ -63,6 +63,12 @@ preserve existing working databases when updating the code.
 
 ## Run, review and export
 
+The two active pipeline commands are `MetaHopper-supervised.py` and
+`MetaHopper-unsupervised.py`. Both show all supported flags with `--help`
+(`--help_all` is an alias), using one shared parser. Workflow-only options are
+explicitly grouped. Old launchers are under `deprecated/`; shared implementation
+is under `helper_script/_internal/`.
+
 ```bash
 conda activate metahopper-lean
 

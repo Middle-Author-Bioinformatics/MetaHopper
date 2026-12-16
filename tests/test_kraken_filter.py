@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-import MetaHopper as pipeline
+from helper_script._internal import metahopper_pipeline as pipeline
 from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_reads import ReadSet, fastq
 from helper_script._internal.metahopper_kraken import database_identity, eukaryotic_taxa, filter_reads, load_filtered_reads, route_lane

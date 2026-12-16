@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pysam
 
-import MetaHopper as pipeline
+from helper_script._internal import metahopper_pipeline as pipeline
 from helper_script import metahopper_batch as batch
 from helper_script._internal.metahopper_host import INDEX_PARTS, filter_host, host_index, host_outputs, route_host
 from helper_script._internal.metahopper_reads import ReadSet, fastq
@@ -169,7 +169,7 @@ class HostFilterTests(unittest.TestCase):
                 self.assertIs(pipeline.stage_host_filter(runner, args, root, reads, state()), reads)
                 self.assertEqual(filtering.call_count, 3)
 
-    def test_resume_preserves_or_explicitly_clears_host_and_invalidates_bin_reuse(self):
+    def test_resume_preserves_host_and_host_change_invalidates_bin_reuse(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); host = root / 'host.fa'; host.write_text('>h\nACGT\n')
             args = pipeline.parse_args(['-1', 'raw.fq.gz', '-o', str(root), '-c', 'config.json'])
@@ -180,18 +180,20 @@ class HostFilterTests(unittest.TestCase):
             self.assertNotEqual(original['reassembly'], enabled['reassembly'])
             (root / 'run.json').write_text(json.dumps({'arguments': vars(args)}))
             self.assertEqual(pipeline.parse_args(['--resume', str(root)]).host, str(host))
-            self.assertIsNone(pipeline.parse_args(['--resume', str(root), '--no-host']).host)
 
-    def test_manifest_batch_forwards_host_reference_and_rescue_options(self):
+    def test_manifest_batch_forwards_host_reference_and_shared_qc_options(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); host = root / 'host.fa'; host.write_text('>h\nACGT\n')
             row = dict(sample='test', read1=str(root / 'one.fq.gz'),
                        read2=str(root / 'two.fq.gz'), run=str(root / 'output'), host=str(host))
-            extra = ['-c', 'site.json', '--host-cache-dir', str(root / 'cache'), '--host-keep-orphans']
+            extra = ['-c', 'site.json', '--qc-min-length', '75', '--no-merge-reads']
             command = batch.batch_command(row, 'run', extra)
             parsed = pipeline.parse_args(command[2:])
-            self.assertEqual(parsed.host, str(host)); self.assertTrue(parsed.host_keep_orphans)
-            self.assertEqual(parsed.host_cache_dir, str(root / 'cache'))
+            self.assertEqual(parsed.host, str(host))
+            self.assertEqual(parsed.qc_min_length, 75)
+            self.assertTrue(parsed.no_merge_reads)
+            self.assertFalse(parsed.host_keep_orphans)
+            self.assertIsNone(parsed.host_cache_dir)
 
 
 

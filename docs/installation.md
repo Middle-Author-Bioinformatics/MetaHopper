@@ -321,8 +321,8 @@ Activate the main environment and run the checks below:
 conda activate metahopper-lean
 cd "$HOME/bin/MetaHopper"
 
-python MetaHopperV2.py --version
-python MetaHopper.py --version
+python MetaHopper-supervised.py --version
+python MetaHopper-unsupervised.py --version
 python helper_script/metahopper_pathways.py check
 
 diamond dbinfo --db "$HOME/databases/metahopper/nr/nr.dmnd"
@@ -361,7 +361,7 @@ Send the diagnostic log to your administrator if any checks fail.
 ```bash
 conda activate metahopper-lean
 
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   -1 /data/reads/Sample01_R1.fq.gz \
   -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01 \

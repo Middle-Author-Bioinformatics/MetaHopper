@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-import MetaHopper as legacy
+from helper_script._internal import metahopper_pipeline as legacy
 from helper_script import metahopper_binning as b
 from helper_script._internal import metahopper_v2 as v2
 from helper_script._internal import metahopper_v2_expand as expansion
@@ -96,6 +96,28 @@ class V2Tests(unittest.TestCase):
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
             v2.cli(argv)
         return json.loads((self.output/'candidate_bins.json').read_text())
+
+    def test_shared_initial_flags_are_honored_and_resume_preserves_resources(self):
+        captured = []
+        def initial(args):
+            captured.append(copy.deepcopy(args))
+            return self.fake_initial(args)
+        argv = ['-1', str(self.fixture/'qc/qc.R1.fq.gz'), '-o', str(self.output),
+                '-c', str(self.config), '-t2', '--memory', '50', '--binning', 'none',
+                '--qc-min-length', '75', '--no-merge-reads', '--skip-phyloflash',
+                '--max-orfs-per-contig', '3', '--binarena-kmers', '4']
+        with patch.object(legacy, 'main', side_effect=initial):
+            v2.cli(argv)
+            v2.cli(['--resume', str(self.output)])
+        self.assertEqual(len(captured), 2)
+        for args in captured:
+            self.assertEqual(args.threads, 2)
+            self.assertEqual(args.memory, 50)
+        self.assertEqual(captured[0].qc_min_length, 75)
+        self.assertTrue(captured[0].no_merge_reads)
+        self.assertTrue(captured[0].skip_phyloflash)
+        self.assertEqual(captured[0].max_orfs_per_contig, 3)
+        self.assertEqual(captured[0].binarena_kmers, [4])
 
     def legacy_source(self):
         # Source final/ contains a replacement; import must use the original preliminary data.
@@ -355,7 +377,7 @@ elif name=='comebin':
 
     def selection_text(self,registry,path,assignments=None):
         # Run the report's real JS exporter and feed its bytes to the actual backend importer.
-        script=Path(legacy.__file__).parent/'helper_script/_internal/metahopper_v2.js'
+        script=legacy.HERE/'helper_script/_internal/metahopper_v2.js'
         data=dict(catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],points=[dict(id=c) for c in self.records])
         payload=dict(data=data,assignments=assignments if assignments is not None else {c:'Curated Alpha' for c in self.records})
         code="const fs=require('node:fs'),v=require(process.argv[1]),p=JSON.parse(fs.readFileSync(0,'utf8'));process.stdout.write(v.exportText(p.data,p.assignments,'taxonomy_genus'));"
