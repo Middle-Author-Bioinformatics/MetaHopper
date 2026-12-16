@@ -7,6 +7,19 @@ Activate `metahopper-lean`. Use one pair of FASTQ files and a **new output direc
 per sample. Reads remain required even when you supply an existing assembly.
 The examples use placeholder `/data/` paths; replace them with your own full paths.
 
+Use `MetaHopper-supervised.py -h` for the short help, or print the complete option
+reference with:
+
+```bash
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" --help_all
+```
+
+`--help-all` is an alias. The full reference includes shared read QC, assembly,
+filtering, taxonomy and BinaRena options, and labels settings that supervised mode
+fixes, leaves inactive or rejects. Shared initial-analysis options apply to new
+runs from reads; `--resume` and `--from-run` reuse saved settings. Help does not
+require reads, configuration files or databases and does not start an analysis.
+
 ## Generate bins and the review report
 
 After [installation](installation.md):
@@ -20,7 +33,7 @@ python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   -o /data/project/Sample01 \
   -c "$HOME/.config/metahopper/config.json" \
   -t 24 --memory 128 --rescue-eukarya \
-  --binning metabat2 comebin taxvamb --binning-device cpu
+  --binning metabat2 comebin taxvamb
 ```
 
 This runs read QC, MEGAHIT, taxonomy and candidate binning, then
@@ -33,12 +46,15 @@ to assess prokaryotic genus bins and additional bin sets with QUAST and CheckM
 before the report opens; candidate quality assessment is optional. MetaBAT2 runs
 three presets. COMEbin and TaxVAMB also run on CPUs. All three are the default;
 `--binning metabat2` selects only MetaBAT2, and `--binning none` selects taxonomy only.
+New supervised runs use CPU binning.
 Do not add the one-shot workflow's `--annotate`, `--pathways` or
 `--ranks` flags to this command.
 
-Eukaryotic coding-density rescue is enabled by default. It gives high-coding-density
-contigs predicted as eukaryotic by Tiara a second taxonomic check. Use
-`--no-rescue-eukarya` to disable it. It acts after assembly and cannot recover reads
+`--rescue-eukarya` is the single rescue option and remains enabled by default.
+High-coding-density Tiara exclusions receive a second taxonomic check, and
+sampled removed contigs supported as Bacteria or Archaea are retained. The
+coding-density threshold and existing 2% audit sampling are internal settings.
+Rescue acts after assembly and cannot recover reads
 already removed by preassembly cleanup.
 
 Next: [review bins and export assignments](v2.md#2-review-and-save-bins).
@@ -66,7 +82,7 @@ python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   --from-run /data/project/Sample01_onepass \
   -o /data/project/Sample01_curated \
   -c "$HOME/.config/metahopper/config.json" \
-  -t 24 --memory 128 --binning-device cpu
+  -t 24 --memory 128
 ```
 
 This reuses preliminary assembly, taxonomy, coverage and plot coordinates.

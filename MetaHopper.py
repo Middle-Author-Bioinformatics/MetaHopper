@@ -1395,7 +1395,8 @@ def stage_binning(args, config, out, ck, manifest, started):
     ck.finish('completed_with_warnings' if manifest.get('warnings') or failed else 'completed')
 
 
-def parse_args(argv=None):
+def argument_parser(*, supervised=False):
+    """Build the shared option definitions without parsing inputs or reading run state."""
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0], formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument('--version', action='version', version=f'MetaHopper {VERSION}')
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2')
@@ -1405,13 +1406,15 @@ def parse_args(argv=None):
     p.add_argument('--assembly-graph', help='GFA1 (.gfa or .gfa.gz) matching --assembly; retained for report graphs')
     host = p.add_mutually_exclusive_group()
     host.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
-    host.add_argument('--no-host', dest='host', action='store_const', const=None, help='Disable a saved host reference on resume')
-    p.add_argument('--host-cache-dir', help='Shared host-index cache directory (default XDG_CACHE_HOME or ~/.cache, under metahopper/host-index)')
-    p.add_argument('--host-keep-orphans', action='store_true', help='Keep an unmapped mate as a single read when its partner aligns to the host; default removes the entire host-positive pair')
+    if not supervised:
+        host.add_argument('--no-host', dest='host', action='store_const', const=None, help='Disable a saved host reference on resume')
+        p.add_argument('--host-cache-dir', help='Shared host-index cache directory (default XDG_CACHE_HOME or ~/.cache, under metahopper/host-index)')
+        p.add_argument('--host-keep-orphans', action='store_true', help='Keep an unmapped mate as a single read when its partner aligns to the host; default removes the entire host-positive pair')
     kraken = p.add_mutually_exclusive_group()
     kraken.add_argument('--kraken2-db', metavar='DIRECTORY', help='Optional mixed Kraken2 database for eukaryotic-read depletion after QC and before MEGAHIT; retain unclassified reads')
-    kraken.add_argument('--no-kraken2', dest='kraken2_db', action='store_const', const=None, help='Disable saved Kraken2 filtering on V1 resume')
-    p.add_argument('--kraken2-confidence', type=float, default=.1, help='Kraken2 confidence for optional eukaryotic filtering (0..1); default 0.1')
+    if not supervised:
+        kraken.add_argument('--no-kraken2', dest='kraken2_db', action='store_const', const=None, help='Disable saved Kraken2 filtering on V1 resume')
+        p.add_argument('--kraken2-confidence', type=float, default=.1, help='Kraken2 confidence for optional eukaryotic filtering (0..1); default 0.1')
     p.add_argument('--resume', metavar='RUN_DIR', help='Continue a run; finished stages are reused')
     p.add_argument('--force-overwrite', action='store_true',
                    help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')
@@ -1422,11 +1425,17 @@ def parse_args(argv=None):
     g = p.add_argument_group('contigs and prefilter')
     g.add_argument('--min-contig-len', type=int, default=1000, help='Contig length filter (bp), preliminary and reassembled')
     g.add_argument('--prefilter', choices=['tiara', 'none'], default='tiara')
-    g.add_argument('--rescue-coding-density', type=float, default=0.40,
-                   help='Tiara unknown/organelle contigs are still searched if coding density is greater than this')
-    g.add_argument('--rescue-eukarya', action=argparse.BooleanOptionalAction, default=True, help='Apply coding-density rescue to Tiara eukarya (default: enabled)')
-    g.add_argument('--prefilter-audit', type=float, default=0.02,
-                   help='Fraction of removed contigs searched anyway (same DIAMOND run) to measure losses')
+    if supervised:
+        g.add_argument('--rescue-eukarya', action='store_true', default=True,
+                       help='Rescue sampled contigs removed by Tiara/coding-density filtering when taxonomy supports Bacteria or Archaea')
+        p.set_defaults(host_cache_dir=None, host_keep_orphans=False, kraken2_confidence=.1,
+                       rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
+    else:
+        g.add_argument('--rescue-coding-density', type=float, default=0.40,
+                       help='Tiara unknown/organelle contigs are still searched if coding density is greater than this')
+        g.add_argument('--rescue-eukarya', action=argparse.BooleanOptionalAction, default=True, help='Apply coding-density rescue to Tiara eukarya (default: enabled)')
+        g.add_argument('--prefilter-audit', type=float, default=0.02,
+                       help='Fraction of removed contigs searched anyway (same DIAMOND run) to measure losses')
     g = p.add_argument_group('DIAMOND and taxonomy vote (7.4 algorithm)')
     g.add_argument('--max-orfs-per-contig', type=orf_limit, default=10, help="ORFs searched per contig, or 'all'")
     g.add_argument('--orf-selection', choices=['spaced', 'first'], default='spaced',
@@ -1485,7 +1494,13 @@ def parse_args(argv=None):
     g = p.add_argument_group('additional genome bin versions')
     g.add_argument('--binning', nargs='+', choices=['none', 'metabat2', 'comebin', 'taxvamb'], default=[],
                    help='Generate candidate bins from retained prokaryotic contigs; off by default. Use none to disable on resume.')
-    g.add_argument('--binning-device', choices=['cpu', 'cuda'], default='cpu', help='Device for neural binners')
+    if not supervised:
+        g.add_argument('--binning-device', choices=['cpu', 'cuda'], default='cpu', help='Device for neural binners')
+    return p
+
+
+def parse_args(argv=None, *, supervised=False):
+    p = argument_parser(supervised=supervised)
     tokens = list(sys.argv[1:] if argv is None else argv)
     args = p.parse_args(tokens)
     try:

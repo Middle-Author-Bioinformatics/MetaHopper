@@ -367,7 +367,7 @@ python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
   -o /data/project/Sample01 \
   -c "$HOME/.config/metahopper/config.json" \
   -t 24 --memory 128 --rescue-eukarya \
-  --binning metabat2 comebin taxvamb --binning-device cpu
+  --binning metabat2 comebin taxvamb
 ```
 
 Choose threads/memory for your server and replace the sample paths. This stops
