@@ -51,6 +51,18 @@ class LocalCLITests(unittest.TestCase):
         self.assertEqual(len(cli.manifest_rows(self.path, 'report')), 2)
         with self.assertRaises(ValueError): cli.manifest_rows(self.path, 'run')
 
+    def test_batch_accepts_fasta_alone_and_rejects_retired_graph_column(self):
+        assembly = self.root / 'assembly.fasta'
+        assembly.write_text('>contig\nACGT\n')
+        header = 'sample\trun\tread1\tassembly\tassembly_graph\n'
+        self.path.write_text(header + 'One\tOne\tOne.fq\tassembly.fasta\t\n')
+        command = cli.batch_command(cli.manifest_rows(self.path, 'run')[0], 'run', [])
+        self.assertEqual(command[command.index('--assembly') + 1], str(assembly))
+        self.assertNotIn('--assembly-graph', command)
+        self.path.write_text(header + 'One\tOne\tOne.fq\tassembly.fasta\told.gfa\n')
+        with self.assertRaisesRegex(ValueError, 'assembly_graph is no longer supported'):
+            cli.manifest_rows(self.path, 'run')
+
     def test_keep_going_runs_other_samples_and_still_returns_failure(self):
         with patch.object(cli.subprocess, 'call', side_effect=[1, 0]) as launch:
             self.assertEqual(self.batch('--keep-going', '--', '-c', 'site.json'), 1)

@@ -13,6 +13,7 @@ from helper_script._internal import metahopper_v2 as supervised
 
 REPO = Path(__file__).resolve().parents[1]
 REMOVED = {
+    '--assembly-graph': ['assembly.gfa'], '--kraken2-db': ['/missing/database'],
     '--no-host': [], '--host-cache-dir': ['/tmp/cache'], '--host-keep-orphans': [],
     '--no-kraken2': [], '--kraken2-confidence': ['0.2'], '--binning-device': ['cuda'],
     '--rescue-coding-density': ['0.5'], '--no-rescue-eukarya': [], '--prefilter-audit': ['1'],
@@ -34,7 +35,7 @@ class PipelineCLITests(unittest.TestCase):
             self.assertEqual(output, self.help_output(parser, '--help-all'))
             for flag in parser._option_string_actions:
                 self.assertIn(flag, output)
-            self.assertIn('--assembly-graph', output)
+            self.assertIn('--assembly', output)
             self.assertIn('--qc-min-length', output)
             self.assertIn('--skip-phyloflash', output)
             self.assertIn('taxonomy-only binning', ' '.join(output.split()))
@@ -105,7 +106,9 @@ class PipelineCLITests(unittest.TestCase):
                 self.assertTrue(args.rescue_eukarya)
                 self.assertEqual(args.rescue_coding_density, .4)
                 self.assertEqual(args.prefilter_audit, .02)
-                self.assertEqual(args.kraken2_confidence, .1)
+                self.assertFalse(hasattr(args, 'kraken2_db'))
+                self.assertFalse(hasattr(args, 'kraken2_confidence'))
+                self.assertFalse(hasattr(args, 'assembly_graph'))
                 self.assertFalse(args.host_keep_orphans)
                 self.assertIsNone(args.host_cache_dir)
                 self.assertEqual(args.binning_device, 'cpu')
@@ -127,7 +130,8 @@ class PipelineCLITests(unittest.TestCase):
                                         capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr, '')
-                self.assertIn('--assembly-graph', result.stdout)
+                self.assertIn('--assembly', result.stdout)
+                self.assertNotIn('--assembly-graph', result.stdout)
 
 
 if __name__ == '__main__':
