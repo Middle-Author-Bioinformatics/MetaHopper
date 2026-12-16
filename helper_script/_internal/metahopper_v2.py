@@ -118,9 +118,10 @@ def candidate_registry(root):
                   classification=str((initial / 'classification/contig_classification.tsv').resolve()),
                   classification_sha256=b.sha(initial / 'classification/contig_classification.tsv'),
                   sets=[name for name, _, _ in folders])
+    if state.get('skipped_binning'): record['backend_status'] = state['skipped_binning']
     skipped = read_skip(root / 'binning') if 'comebin' in methods else None
     if skipped:
-        record['backend_status'] = [{key: skipped[key] for key in ('method', 'status', 'reason_code', 'reason', 'marker_evidence')}]
+        record.setdefault('backend_status', []).append({key: skipped[key] for key in ('method', 'status', 'reason_code', 'reason', 'marker_evidence')})
     record['signature'] = digest(record)
     b.atomic_json(root / 'candidate_bins.json', record)
     return record
@@ -136,27 +137,44 @@ def run(args, supplied):
             raise ValueError('--refresh-report accepts only the completed V2 run directory')
         from helper_script._internal.metahopper_v2_report import refresh_report
         return refresh_report(args.refresh_report)
-    if args.resume:
-        allowed = {'resume', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm'}
+    requested_source = Path(args.resume).expanduser().resolve() if args.resume else None
+    destination = Path(args.out).expanduser().resolve() if args.out else None
+    resuming = bool(requested_source and (destination is None or destination == requested_source))
+    if resuming:
+        allowed = {'resume', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm'}
         if supplied - allowed:
             raise ValueError('Resume reuses saved initial-analysis settings; start a new run for different inputs/settings')
-        root = Path(args.resume).expanduser().resolve()
+        root = requested_source
+        if not (root / 'v2_run.json').is_file():
+            raise ValueError('To reuse an existing analysis, use --resume RUN -o NEW_DIR; continuing in place requires a supervised run')
         saved = json.loads((root / 'v2_run.json').read_text())
         if saved.get('schema') != 'metahopper-v2-1': raise ValueError('Not a supervised candidate run')
         config_path = args.config or saved['config']
         source_run = Path(saved['source_run']) if saved.get('source_run') else None
         initial_args = None if source_run else legacy.parse_args(['--resume', str(root / 'initial'), '-c', config_path])
     else:
-        if not args.out or not args.config or not (args.read1 or args.from_run): raise ValueError('-o and -c plus either -1 or --from-run are required')
-        root = Path(args.out).expanduser().resolve(); config_path = str(Path(args.config).expanduser().resolve())
+        if not args.out or not (args.read1 or args.assembly or requested_source):
+            raise ValueError('-o plus either -1, --assembly, or --resume RUN are required')
+        root = destination
         if root.exists() and any(p.name != 'pipeline.lock' for p in root.iterdir()): raise ValueError('Use a new empty V2 output directory, or --resume an existing V2 run')
-        source_run = args.from_run.expanduser().resolve() if args.from_run else None
+        source_run = requested_source
         if source_run:
-            allowed = {'from_run', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm'}
-            if supplied - allowed: raise ValueError('--from-run inherits saved QC/taxonomy settings; omit read and initial-analysis options')
-            if root == source_run or root.is_relative_to(source_run) or source_run.is_relative_to(root): raise ValueError('V2 import output must be separate from the source run')
+            allowed = {'resume', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm'}
+            if supplied - allowed: raise ValueError('--resume RUN -o NEW_DIR inherits saved QC/taxonomy settings; omit read and initial-analysis options')
+            if (source_run / 'v2_run.json').is_file():
+                source_record = json.loads((source_run / 'v2_run.json').read_text())
+                if source_record.get('status') != 'completed': raise ValueError('Finish the source supervised run before reusing it')
+                config_path = args.config or source_record['config']
+                source_run = read_source(source_run).resolve()
+            else:
+                source_record = b.completed_run(source_run)
+                config_path = args.config or source_record.get('arguments', {}).get('config')
+            if any(root == source or root.is_relative_to(source) or source.is_relative_to(root)
+                   for source in (requested_source, source_run)):
+                raise ValueError('New curation output must be separate from the source run')
             initial_args = None
         else:
+            config_path = args.config
             # Copy already-parsed shared settings onto the engine's complete defaults.
             # No forwarding/reparsing of unknown command-line options.
             initial_args = legacy.argument_parser().parse_args([])
@@ -165,19 +183,22 @@ def run(args, supplied):
             initial_args.out = str(root / 'initial')
             initial_args.config = config_path
             legacy.validate_options(initial_args)
+        if not config_path: raise ValueError('Provide -c CONFIG; the source run has no saved configuration path')
         saved = dict(schema='metahopper-v2-1', version=VERSION, config=config_path, source_run=str(source_run) if source_run else None)
     threads = args.threads if 'threads' in supplied else saved.get('threads', args.threads)
     memory = args.memory if 'memory' in supplied else saved.get('memory', args.memory)
     if threads < 1 or memory < 1: raise ValueError('Threads and memory must be positive')
-    saved_methods = legacy.saved_binning(saved) if args.resume else args.binning
-    methods = legacy.binning_methods(args.binning if 'binning' in supplied else saved_methods)
+    saved_methods = legacy.saved_binning(saved) if resuming else args.binning
+    requested_methods = args.binning if 'binning' in supplied else saved.get('requested_binning', saved_methods)
+    has_reads = bool(b.read_libraries([source_run])[0]['reads']) if source_run else bool(initial_args.read1)
+    methods, skipped_binning = legacy.available_binning(requested_methods, has_reads)
     tax_ranks = list(saved.get('taxonomy_ranks', RANKS)) if 'spraynpray' in methods else []
-    if args.resume and saved.get('binning_schema', 1) < 2 and 'spraynpray' in methods:
+    if resuming and saved.get('binning_schema', 1) < 2 and 'spraynpray' in methods:
         tax_ranks = json.loads((root / 'initial/run.json').read_text())['arguments']['ranks']
     device = saved.get('device', 'cpu')
     seed = args.seed if 'seed' in supplied else saved.get('seed', args.seed)
     if not 0 <= seed < 2**31: raise ValueError('Seed must be within 0..2147483647')
-    if args.resume and (methods != saved_methods or device != saved.get('device') or seed != saved.get('seed')):
+    if resuming and (methods != saved_methods or device != saved.get('device') or seed != saved.get('seed')):
         raise ValueError('Changing candidate methods/device/seed requires a new V2 output directory')
     config = load_config(config_path)
     # COMEbin uses CheckM markers internally, independently of candidate QC.
@@ -191,7 +212,8 @@ def run(args, supplied):
     root.mkdir(parents=True, exist_ok=True)
     with output_lock(root), source_lock(source_run):
         saved.update(version=VERSION, status='running', config=str(Path(config_path).resolve()), threads=threads, memory=memory,
-                     binning=methods, binning_schema=2, taxonomy_ranks=tax_ranks, device=device, seed=seed)
+                     binning=methods, requested_binning=requested_methods, skipped_binning=skipped_binning,
+                     binning_schema=2, taxonomy_ranks=tax_ranks, device=device, seed=seed)
         b.atomic_json(root / 'v2_run.json', saved)
         try:
             if source_run:
@@ -204,6 +226,7 @@ def run(args, supplied):
                 initial_args.skip_reassembly = True; initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
                 initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'
                 initial_args.binning = ['spraynpray'] if tax_ranks else []
+                initial_args.requested_binning = list(initial_args.binning)
                 print('Supervised mode: eukaryotic coding-density rescue enabled; automatic genome expansion disabled.', flush=True)
                 legacy.main(initial_args)
             if any(method != 'spraynpray' for method in methods):

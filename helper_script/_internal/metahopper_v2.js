@@ -80,7 +80,7 @@ if(typeof module!=='undefined')module.exports=V2;
 
 if(typeof document!=='undefined')(() => {
   const data=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id);
-  const notes=(data.backend_status||[]).map(row=>row.reason).filter(Boolean);
+  const notes=[...new Set((data.backend_status||[]).map(row=>row.reason).filter(Boolean))];
   $('backendStatus').textContent=notes.join('\n');$('backendStatus').hidden=!notes.length;
   let assignments=Object.create(null),originalAssignments=Object.create(null),savedContigs=new Set(),baseline=null,started=false,history=[],selected=new Set(),hits=[],gesture=null,displayLabels=new Map();
   let zoomActive=false,initialized=false,detailBin=null,sortKey='length',sortDirection=-1,binFilters=new Map();
@@ -96,7 +96,8 @@ if(typeof document!=='undefined')(() => {
   const numeric=[...new Set(points.flatMap(p=>Object.keys(p).filter(k=>typeof p[k]==='number'&&Number.isFinite(p[k]))))].filter(k=>!['retained','gc_outlier','coverage_outlier','joint_outlier','n_cds'].includes(k)).concat(Object.keys(qualityFields));
   const fieldLabel=k=>({length:'Length',GC:'GC %',coverage:'Coverage (×)',coding_density:'Coding density',bin_completeness:'Bin completeness %',bin_contamination:'Bin contamination %',bin_N50:'Bin N50',bin_contigs:'Bin contig count'}[k]||k);
   for(const id of ['x','y'])options($(id),numeric.map(s=>[s,fieldLabel(s)]));
-  $('x').value=numeric.find(s=>/pca.*1|PC1$/i.test(s))||'GC';$('y').value=numeric.find(s=>/pca.*2|PC2$/i.test(s))||'coverage';
+  $('x').value=numeric.find(s=>/pca.*1|PC1$/i.test(s))||(numeric.includes('GC')?'GC':'length');
+  $('y').value=numeric.find(s=>/pca.*2|PC2$/i.test(s))||(numeric.includes('coverage')?'coverage':numeric.includes('coding_density')?'coding_density':'length');
   const scaleGroups=[['Compress large values',[['log1p','Logarithmic (includes zero)'],['log','Log10 (positive only)'],['cbrt','Cube root (∛x)'],['sqrt','Square root (√x)']]],
     ['', [['lin','Linear (x)']]],['Expand large values',[['sq','Square (x²)'],['cube','Cube (x³)']]]];
   const scaleNames={cbrt:'cube root',sqrt:'square root',sq:'square',cube:'cube',log:'log10',log1p:'logarithmic'};

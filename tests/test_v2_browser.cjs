@@ -51,6 +51,13 @@ async function exported(app,button='export'){
 function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});app.el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});}
 
 (async()=>{
+ const noCoverage=boot({...data,sets:[],bins:[],points:data.points.map(({coverage,...point})=>point)});
+ assert.equal(noCoverage.el('y').value,'coding_density');
+ assert.equal(noCoverage.el('ys').value,'lin');
+ noCoverage.click('plotTab');assert.equal(noCoverage.currentArcs().length,2);
+ const noCoding=boot({...data,sets:[],bins:[],points:data.points.map(({coverage,coding_density,...point})=>point)});
+ assert.equal(noCoding.el('y').value,'length');
+ noCoding.click('plotTab');assert.equal(noCoding.currentArcs().length,2);
  const unbinned=boot({...data,bins:[],sets:[],backend_status:[]});
  assert.equal(unbinned.el('rows').children.length,0);
  assert.equal(unbinned.el('set').children[0].textContent,'Unbinned contigs');

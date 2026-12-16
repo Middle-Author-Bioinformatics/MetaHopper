@@ -13,6 +13,7 @@ from helper_script._internal import metahopper_v2 as supervised
 
 REPO = Path(__file__).resolve().parents[1]
 REMOVED = {
+    '--from-run': ['/missing/source'],
     '--assembly-graph': ['assembly.gfa'], '--kraken2-db': ['/missing/database'],
     '--no-host': [], '--host-cache-dir': ['/tmp/cache'], '--host-keep-orphans': [],
     '--no-kraken2': [], '--kraken2-confidence': ['0.2'], '--binning-device': ['cuda'],
@@ -79,6 +80,14 @@ class PipelineCLITests(unittest.TestCase):
                     parser.parse_args(['--binning', value])
                 self.assertEqual(stopped.exception.code, 2)
 
+    def test_assembly_is_a_valid_input_without_reads_and_read2_requires_read1(self):
+        args = pipeline.parse_args(['--assembly', 'contigs.fasta', '-o', 'output', '-c', 'config'])
+        self.assertIsNone(args.read1)
+        self.assertEqual(args.assembly, 'contigs.fasta')
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as stopped:
+            pipeline.parse_args(['--assembly', 'contigs.fasta', '-2', 'R2.fq', '-o', 'output', '-c', 'config'])
+        self.assertNotEqual(stopped.exception.code, 0)
+
     def test_removed_controls_and_abbreviations_are_rejected_in_both_workflows(self):
         for parser in (pipeline.argument_parser(), supervised.parser()):
             output = self.help_output(parser, '--help')
@@ -110,7 +119,7 @@ class PipelineCLITests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'reuses saved initial-analysis settings'):
             supervised.cli(['--resume', '/missing/run', '--qc-min-length', '75'])
         with self.assertRaisesRegex(SystemExit, 'inherits saved QC/taxonomy settings'):
-            supervised.cli(['--from-run', '/missing/source', '-o', '/missing/output',
+            supervised.cli(['--resume', '/missing/source', '-o', '/missing/output',
                             '-c', '/missing/config', '--no-merge-reads'])
         with self.assertRaisesRegex(SystemExit, 'accepts only'):
             supervised.cli(['--refresh-report', '/missing/run', '--memory', '50'])

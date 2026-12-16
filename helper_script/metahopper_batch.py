@@ -17,9 +17,11 @@ def manifest_rows(path, task):
     path = Path(path).resolve()
     with path.open(newline='') as handle:
         reader = csv.DictReader(handle, delimiter='\t')
-        required = {'sample', 'run'} | ({'read1'} if task == 'run' else set())
+        required = {'sample', 'run'}
         if not required <= set(reader.fieldnames or []):
             raise ValueError('Manifest needs columns: ' + ', '.join(sorted(required)))
+        if task == 'run' and not {'read1', 'assembly'}.intersection(reader.fieldnames or []):
+            raise ValueError('Manifest needs a read1 or assembly column')
         if len(set(reader.fieldnames)) != len(reader.fieldnames): raise ValueError('Manifest has duplicate column names')
         raw = list(reader)
     if any(None in row for row in raw): raise ValueError('Manifest has rows with too many fields')
@@ -45,8 +47,10 @@ def manifest_rows(path, task):
                     raise ValueError(sample + ': input missing: ' + values[key])
         if values['run'] in roots:
             raise ValueError('Two samples point to the same run directory')
-        if task == 'run' and not values.get('read1'):
-            raise ValueError(sample + ': read1 is empty')
+        if task == 'run' and not (values.get('read1') or values.get('assembly')):
+            raise ValueError(sample + ': supply read1 or assembly')
+        if values.get('read2') and not values.get('read1'):
+            raise ValueError(sample + ': read2 requires read1')
         if task != 'run' and not (Path(values['run']) / 'run.json').is_file():
             raise ValueError(sample + ': saved run.json missing')
         samples.add(sample); roots.add(values['run']); result.append(values)
@@ -62,7 +66,8 @@ def batch_command(row, task, extra):
            any(token.startswith(short) and len(token) > 2 for short in ('-1', '-2', '-o', '-i')) for token in extra):
         raise ValueError('Put per-sample input/output paths in the manifest, not after --')
     if task == 'run':
-        args = ['-1', row['read1'], '-o', row['run']]
+        args = ['-o', row['run']]
+        if row.get('read1'): args += ['-1', row['read1']]
         for key, flag in [('read2', '-2'), ('assembly', '--assembly'), ('host', '--host')]:
             if row.get(key): args += [flag, row[key]]
         script = 'MetaHopper-unsupervised.py'
