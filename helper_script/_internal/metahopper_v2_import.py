@@ -5,7 +5,7 @@ import fcntl
 import json
 from pathlib import Path
 
-import MetaHopper as legacy
+from helper_script._internal import metahopper_pipeline as legacy
 from helper_script import metahopper_binning as b
 from helper_script._internal import taxbin as tb
 from helper_script._internal.metahopper_state import digest

@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import MetaHopper as pipeline
+from helper_script._internal import metahopper_pipeline as pipeline
 from helper_script import metahopper_graph as graph
 from helper_script import metahopper_report as report
 from helper_script._internal.metahopper_state import Checkpoints

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import MetaHopper as pipeline
+from helper_script._internal import metahopper_pipeline as pipeline
 from helper_script._internal.metahopper_state import Checkpoints, output_lock
 
 

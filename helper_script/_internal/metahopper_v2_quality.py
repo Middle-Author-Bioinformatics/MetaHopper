@@ -44,7 +44,7 @@ def number(value, label):
 
 def assess(bins, output, config, threads=16, memory=64, identities=None):
     """One CheckM batch and independent QUAST reports; exact submitted IDs required."""
-    import MetaHopper as legacy
+    from helper_script._internal import metahopper_pipeline as legacy
     output = Path(output); output.mkdir(parents=True, exist_ok=True)
     if identities is None:
         tools, identities = preflight(config)

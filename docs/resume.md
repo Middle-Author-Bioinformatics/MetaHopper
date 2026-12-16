@@ -3,8 +3,8 @@
 ## Curation workflow
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" --resume /data/project/Sample01
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" --refresh-report /data/project/Sample01
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" --resume /data/project/Sample01
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" --refresh-report /data/project/Sample01
 ```
 
 `--resume` continues compatible completed work; `--refresh-report` changes only
@@ -15,15 +15,15 @@ runs available for later expansion.
 
 ## One-shot workflow
 
-The commands and checkpoint details below apply to **MetaHopper.py**.
+The commands and checkpoint details below apply to **MetaHopper-unsupervised.py**.
 
 Repeating a command with an existing `-o RUN` automatically checks completion
 records and reuses successful stages with matching inputs, settings and outputs.
 You can also restore a run's saved arguments with:
 
 ```bash
-python MetaHopper.py --resume RUN
-python MetaHopper.py --resume RUN --annotate bakta --annotation-rank genus -t 24
+python MetaHopper-unsupervised.py --resume RUN
+python MetaHopper-unsupervised.py --resume RUN --annotate bakta --annotation-rank genus -t 24
 ```
 
 Explicit options supplied with `--resume` override saved arguments. A flag
@@ -58,7 +58,7 @@ a verifiable completion record rerun once and receive the new records.
 To recompute all **enabled** stages, bypassing completion and per-bin caches:
 
 ```bash
-python MetaHopper.py --resume RUN --force-overwrite
+python MetaHopper-unsupervised.py --resume RUN --force-overwrite
 ```
 
 The flag applies only to that invocation. Input checks use paths, sizes and

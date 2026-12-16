@@ -7,17 +7,19 @@ Activate `metahopper-lean`. Use one pair of FASTQ files and a **new output direc
 per sample. Reads remain required even when you supply an existing assembly.
 The examples use placeholder `/data/` paths; replace them with your own full paths.
 
-Use `MetaHopper-supervised.py -h` for the short help, or print the complete option
-reference with:
+Both commands use the same definitions for shared options. Print the complete
+supported option reference with:
 
 ```bash
 python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" --help_all
 ```
 
-`--help-all` is an alias. The full reference includes shared read QC, assembly,
-filtering, taxonomy and BinaRena options, and labels settings that supervised mode
-fixes, leaves inactive or rejects. Shared initial-analysis options apply to new
-runs from reads; `--resume` and `--from-run` reuse saved settings. Help does not
+`-h`, `--help`, `--help_all` and `--help-all` print the same complete help in both
+commands. Shared read QC, assembly, filtering, taxonomy and BinaRena settings have
+the same names and meanings. Workflow-only options are grouped separately;
+unsupported options are rejected instead of silently forwarded or ignored.
+Shared initial-analysis options apply to new supervised runs from reads;
+`--resume` and `--from-run` reuse saved settings. Help does not
 require reads, configuration files or databases and does not start an analysis.
 
 ## Generate bins and the review report
@@ -146,8 +148,7 @@ supplied. Run the main CLI once per library and give each sample its own output 
 ### Subtract host reads
 
 Add `--host /data/references/host.fna.gz` to filter QC reads before MEGAHIT.
-By default, either mate mapping removes the whole pair; `--host-keep-orphans`
-rescues an unmapped mate as a single read. Use a curated host-only reference,
+Either mate mapping removes the whole pair. Use a curated host-only reference,
 particularly when studying symbionts. See [host subtraction](host-filtering.md)
 for cache settings, output counts and resume behavior.
 

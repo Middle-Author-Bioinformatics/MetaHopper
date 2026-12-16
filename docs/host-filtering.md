@@ -16,7 +16,7 @@ Host subtraction is **off unless `--host` is supplied**. Bowtie2 is already in t
 base environment; provide your own host reference, with no extra database download.
 
 ```bash
-python MetaHopperV2.py \
+python MetaHopper-supervised.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   --host /data/references/host.fna.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01-hostfiltered \
@@ -35,9 +35,6 @@ merged and passing-orphan streams remain disjoint; no read is duplicated.
 | Merged fragment or single/orphan read aligns | Remove that record |
 | Merged fragment or single/orphan read does not align | Keep as a single read |
 
-The unsupervised workflow also offers `--host-keep-orphans` to rescue the unmapped mate of a host-positive pair
-as a single read. This improves retention but can retain host sequence that the
-reference fails to represent. It does not rescue a mate that itself aligns.
 Mapped reads are removed even with MAPQ 0; discordant host alignments also count.
 The aligner uses end-to-end, very-sensitive mode. Divergent or partly host-derived
 reads can remain, so this is depletion against one reference, not proof of microbial
@@ -66,16 +63,15 @@ contigs from the supplied assembly.
 - `logs/host_index.log`, `logs/host_filter_lane*.log`: indexing/alignment logs.
 
 The content-keyed index cache defaults to
-`${XDG_CACHE_HOME:-$HOME/.cache}/metahopper/host-index`. The unsupervised command
-also accepts `--host-cache-dir /data/cache/metahopper-host` to share a cache across runs.
+`${XDG_CACHE_HOME:-$HOME/.cache}/metahopper/host-index` in both workflows.
 Builds are locked so concurrent samples cannot use an incomplete index. A cache
 hit still hashes the supplied reference to verify its content.
 
 Use a new output directory to preserve an earlier analysis. In the unsupervised
-workflow, on `--resume RUN`,
-changing the host or pairing policy invalidates host subtraction and affected
-downstream results while compatible QC remains reusable. `--no-host` clears a
-saved host reference; omitting `--host` on resume keeps the saved setting.
+workflow, changing `--host` on resume invalidates host subtraction and affected
+downstream results while compatible QC remains reusable. Omitting `--host` on
+resume keeps the saved reference. To disable previously enabled host subtraction,
+start a new run without `--host`.
 Supervised resume reuses the saved host and pairing settings; start a new run to change them.
 If no reads remain, the run stops before assembly and leaves the summary for review.
 Report regeneration uses saved results. Apply host subtraction during analysis.
@@ -84,10 +80,10 @@ Report regeneration uses saved results. Apply host subtraction during analysis.
 ## Eukaryotic filtering with Kraken2
 
 Kraken2 filtering is **off by default**. Enable it with `--kraken2-db` in either
-`MetaHopper.py` or `MetaHopperV2.py` for a new analysis:
+`MetaHopper-unsupervised.py` or `MetaHopper-supervised.py` for a new analysis:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   -1 /data/reads/Sample01_R1.fq.gz \
   -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01_filtered \
@@ -147,8 +143,7 @@ assignment. Both mates are retained or removed together. Passing merged fragment
 and QC orphans are classified as single records. Input order, identifiers and read
 counts are checked while writing the retained FASTQs. The confidence default of
 0.1 and minimum three hit groups are MetaHopper's filter settings; they are not a
-guarantee against classification errors. The unsupervised command accepts confidence
-values from 0 to 1; new supervised runs use the preset of 0.1.
+guarantee against classification errors. Both workflows use the preset of 0.1.
 
 All subsequent assembly, coverage, recruitment and expansion steps use the same
 retained streams. No passing single-read stream is silently omitted.
@@ -163,8 +158,8 @@ an unrelated NR taxdump version. Database/report errors stop the stage.
 
 Completed filtering is reused only when its inputs, settings, database files and
 output fingerprints match. V2 binning and later expansion use these filtered
-reads too. V1 can disable a previously configured filter with `--no-kraken2` on
-resume; changing read processing invalidates dependent results.
+reads too. Resume reuses saved filtering settings. To disable a previously
+enabled filter, start a new run without `--kraken2-db`.
 
 Removing a large host fraction may reduce MEGAHIT time and memory substantially,
 but classification and FASTQ writing add work. Compare removal counts, assembly

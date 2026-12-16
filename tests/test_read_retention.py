@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import MetaHopper as pipeline
+from helper_script._internal import metahopper_pipeline as pipeline
 from helper_script._internal.core import Pools, stream_mapping, downsample_pool
 from helper_script._internal.metahopper_reads import ReadSet, fastq, finish_qc, load_qc, load_legacy_paired_qc
 from helper_script._internal.metahopper_recruit import bounded_walk

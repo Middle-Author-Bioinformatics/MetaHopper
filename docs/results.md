@@ -2,7 +2,7 @@
 
 ## Curation run layout
 
-For `MetaHopperV2.py`, `RUN` is the output directory passed with `-o`:
+For `MetaHopper-supervised.py`, `RUN` is the output directory passed with `-o`:
 
 | Path | Contents |
 | --- | --- |
@@ -20,7 +20,7 @@ Imported runs keep their original assembly/graph/read files in the source run.
 The expansion helper writes chosen FASTAs and downstream results to a separate
 output, including `metahopper_final_bins.zip`. See [the full workflow](v2.md).
 
-The remaining layout and interpretation below describe **MetaHopper.py**.
+The remaining layout and interpretation below describe **MetaHopper-unsupervised.py**.
 
 ## Run layout
 
@@ -96,7 +96,7 @@ does not shrink that total. Nested ranks must not be summed together.
 
 | Entry point | Default CheckM behavior |
 | --- | --- |
-| `MetaHopper.py` | Off. `--checkm` assesses final bins at every rank in `--ranks`; default phylum, class, order, family, genus and species |
+| `MetaHopper-unsupervised.py` | Off. `--checkm` assesses final bins at every rank in `--ranks`; default phylum, class, order, family, genus and species |
 | `helper_script/metahopper_batch.py` | Forwards explicitly requested `--checkm`; no extra analysis defaults |
 | `helper_script/metahopper_postprocess.py` | Assesses saved final genus bins, reusing valid quality results where possible; preserves existing scores at other ranks |
 

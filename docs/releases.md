@@ -1,5 +1,9 @@
 # Version history
 
+The active commands are now `MetaHopper-supervised.py` and
+`MetaHopper-unsupervised.py`. Historical names mentioned below have compatibility
+launchers under `deprecated/`; they are not separate pipeline implementations.
+
 ## V2 local exports and plotting — 2.0.0-dev11
 
 Coverage axes now start logarithmically (including zero), with uniform dot sizes.
@@ -22,7 +26,7 @@ at **2.0.0-dev10**. Historical results were not relabeled.
 
 ## Unreleased — helper scripts in one directory
 
-Keep the main `python MetaHopper.py` command. Standalone commands now live in
+Keep the main `python MetaHopper-unsupervised.py` command. Standalone commands now live in
 `helper_script/`; update older `helpers/` or root-level command paths. Internal
 modules and report assets are grouped under `helper_script/_internal/`, and
 regressions under `tests/`. Wrappers, imports and documented commands use the new
@@ -87,7 +91,7 @@ The current checkout includes:
 - A structured manual, base Conda specification, documentation build checks and
   Read the Docs configuration.
 
-`python MetaHopper.py --version` reports the active runtime identifier. Record
+`python MetaHopper-unsupervised.py --version` reports the active runtime identifier. Record
 `git rev-parse HEAD` as well: development commits between releases can differ
 while sharing a version. Scientific results retain their recorded provenance.
 

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import zipfile
 
-import MetaHopper as legacy
+from helper_script._internal import metahopper_pipeline as legacy
 from helper_script import metahopper_binning as b
 from helper_script._internal.core import Pools, stream_mapping, downsample_pool
 from helper_script._internal import taxbin as tb

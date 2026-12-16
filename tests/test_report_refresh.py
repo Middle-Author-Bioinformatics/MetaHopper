@@ -118,7 +118,7 @@ class ReportRefreshTests(unittest.TestCase):
 
     def test_supervised_refresh_without_optional_quality_keeps_catalogue_and_custom_output(self):
         from tests.test_v2_pipeline import V2Tests
-        import MetaHopper as legacy
+        from helper_script._internal import metahopper_pipeline as legacy
         from helper_script._internal import metahopper_v2_quality as quality
         fixture = V2Tests()
         fixture.setUp()

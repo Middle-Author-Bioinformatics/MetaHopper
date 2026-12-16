@@ -32,7 +32,7 @@ class HelperLayoutTests(unittest.TestCase):
         return result
 
     def test_every_public_command_can_show_help_from_an_unrelated_directory(self):
-        scripts = [REPO / 'MetaHopper.py', *sorted((REPO / 'helper_script').glob('*.py'))]
+        scripts = [REPO / 'MetaHopper-supervised.py', REPO / 'MetaHopper-unsupervised.py', *sorted((REPO / 'helper_script').glob('*.py'))]
         for script in scripts:
             if script.name == '__init__.py':
                 continue

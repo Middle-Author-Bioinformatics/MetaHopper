@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-import MetaHopper as pipeline
+from helper_script._internal import metahopper_pipeline as pipeline
 from helper_script import metahopper_annotate as annotation
 from helper_script import metahopper_pathways as pathways
 from helper_script._internal.metahopper_state import Checkpoints, fingerprint, output_lock

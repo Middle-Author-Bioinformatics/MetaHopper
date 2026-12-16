@@ -4,19 +4,19 @@ For assembling and reviewing candidate bins, start with the
 [curation workflow](v2.md). This page explains the methods and retains the
 one-shot integration reference below.
 
-Choose binning directly in **`MetaHopper.py`**. It is off by default and runs
+Choose binning directly in **`MetaHopper-unsupervised.py`**. It is off by default and runs
 after the core analysis; the main invocation and taxonomic partitions stay familiar.
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopper.py" --resume /data/project/Sample01 \
+python "$HOME/bin/MetaHopper/MetaHopper-unsupervised.py" --resume /data/project/Sample01 \
   --binning metabat2
 ```
 
 For neural alternatives after installing/configuring their environments:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopper.py" --resume /data/project/Sample01 \
-  --binning comebin taxvamb --binning-device cuda
+python "$HOME/bin/MetaHopper/MetaHopper-unsupervised.py" --resume /data/project/Sample01 \
+  --binning comebin taxvamb
 ```
 
 The same options work on a new run alongside `-1`, `-2`, `-o` and `-c`.
@@ -46,7 +46,7 @@ COMEbin uses bundled markers and the existing CheckM 1 data.
 
 ## Curation workflow defaults
 
-`MetaHopperV2.py` runs all three backends by default, alongside six taxonomic
+`MetaHopper-supervised.py` runs all three backends by default, alongside six taxonomic
 ranks. MetaBAT2 produces sensitive, standard and specific presets. These are
 alternative partitions of the **same original contigs**, not separate organisms.
 With `--checkm`, prokaryotic genus taxonomy bins and exported additional-binner
@@ -63,7 +63,7 @@ and other completed sets remain available. Other tool failures stop the run.
 CPU neural binning can take hours or longer; use a prepared run for a short
 teaching demonstration. See [curation commands and presets](v2.md).
 
-## One-shot workflow with MetaHopper.py
+## One-shot workflow with MetaHopper-unsupervised.py
 
 The sections below describe the existing one-shot integration, where additional
 binning is off by default and uses the consolidated final assembly. Its behavior
@@ -86,9 +86,9 @@ For example, from the directory containing a completed `APHALN_SEG35A` run:
 
 ```bash
 git -C "$repo" pull --ff-only
-python "$repo/MetaHopper.py" --resume APHALN_SEG35A \
+python "$repo/MetaHopper-unsupervised.py" --resume APHALN_SEG35A \
   -c "$config" -t 24 --memory 128 \
-  --binning metabat2 comebin taxvamb --binning-device cpu
+  --binning metabat2 comebin taxvamb
 ```
 
 A compatible full run contains `run.json`, final consolidated FASTA,
