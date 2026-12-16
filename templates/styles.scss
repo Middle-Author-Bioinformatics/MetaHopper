@@ -1,9 +1,91 @@
-article h1 { color: #123e45 !important; font-size: 25pt !important; font-weight: 700 !important; border-bottom: 2px solid #126a6d !important; padding-bottom: 5pt; }
-article h2 { color: #164f57 !important; font-size: 17pt !important; font-weight: 700 !important; border-bottom: none !important; margin-top: 12pt; }
-article h3 { color: #26383c !important; font-size: 13pt !important; font-weight: 700 !important; border-bottom: none !important; }
-article h1, article h2, article h3 { break-after: avoid; }
+article h1 {
+  color: #123e45 !important;
+  font-size: 25pt !important;
+  font-weight: 700 !important;
+  padding-bottom: 5pt;
+}
 
-article, article > section, article h1 { break-before: auto !important; page-break-before: auto !important; }
-article h1, article h2, article h3 { break-after: avoid !important; }
+article h2 {
+  color: #164f57 !important;
+  font-size: 17pt !important;
+  font-weight: 700 !important;
+  margin-top: 12pt;
+}
+
+article h3 {
+  color: #26383c !important;
+  font-size: 13pt !important;
+  font-weight: 700 !important;
+}
+
+article h1, article h2, article h3 {
+  border: none !important;
+  break-after: avoid !important;
+}
+
+// Compact chapters without changing the cover or contents pagination.
+article:not(#doc-cover):not(#doc-toc):not(#doc-back_cover) {
+  &, > section, h1 {
+    break-before: auto !important;
+    page-break-before: auto !important;
+    min-height: 0 !important;
+  }
+}
+
 article p { margin-top: 0.35em; margin-bottom: 0.55em; }
 article pre { break-inside: auto; page-break-inside: auto; }
+
+// Fixed print dimensions avoid the PDF engine's flex/vh cover overlap.
+article#doc-cover {
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding-top: 30mm;
+  text-align: center;
+  break-before: auto !important;
+  page-break-before: auto !important;
+  break-after: page !important;
+  page-break-after: always !important;
+
+  > .wrapper {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  > .wrapper.upper {
+    max-height: none !important;
+    margin-bottom: 14mm !important;
+  }
+
+  .logo {
+    width: 95mm !important;
+    height: 95mm !important;
+    margin: 0 auto;
+    background-position: center !important;
+  }
+
+  h1 {
+    font-size: 34pt !important;
+    line-height: 1.25 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  h2 {
+    font-size: 18pt !important;
+    line-height: 1.4 !important;
+    margin: 5mm 0 0 !important;
+  }
+}
+
+article#doc-toc {
+  min-height: 0 !important;
+  break-before: page !important;
+  page-break-before: always !important;
+  break-after: page !important;
+  page-break-after: always !important;
+
+  li > a { border-bottom: none !important; }
+}
