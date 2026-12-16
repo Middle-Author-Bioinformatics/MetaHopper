@@ -169,6 +169,8 @@ def run(args, supplied):
             else:
                 source_record = b.completed_run(source_run)
                 config_path = args.config or source_record.get('arguments', {}).get('config')
+                if not args.config and config_path and not Path(config_path).is_absolute():
+                    config_path = None
             if any(root == source or root.is_relative_to(source) or source.is_relative_to(root)
                    for source in (requested_source, source_run)):
                 raise ValueError('New curation output must be separate from the source run')
@@ -183,7 +185,7 @@ def run(args, supplied):
             initial_args.out = str(root / 'initial')
             initial_args.config = config_path
             legacy.validate_options(initial_args)
-        if not config_path: raise ValueError('Provide -c CONFIG; the source run has no saved configuration path')
+        if not config_path: raise ValueError('Provide -c CONFIG; the source run has no saved absolute configuration path')
         saved = dict(schema='metahopper-v2-1', version=VERSION, config=config_path, source_run=str(source_run) if source_run else None)
     threads = args.threads if 'threads' in supplied else saved.get('threads', args.threads)
     memory = args.memory if 'memory' in supplied else saved.get('memory', args.memory)

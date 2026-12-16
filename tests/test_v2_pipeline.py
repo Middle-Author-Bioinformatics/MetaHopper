@@ -168,6 +168,15 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(json.loads((clone / 'candidate_bins.json').read_text())['catalogue_sha256'], original['catalogue_sha256'])
         self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns) for p in before}, before)
 
+    def test_new_curation_does_not_guess_an_old_relative_config_path(self):
+        self.legacy_source()
+        record = b.completed_run(self.fixture)
+        record['arguments']['config'] = 'config.json'
+        b.atomic_json(self.fixture / 'run.json', record)
+        with self.assertRaisesRegex(SystemExit, 'Provide -c CONFIG'):
+            v2.cli(['--resume', str(self.fixture), '-o', str(self.output), '--binning', 'none'])
+        self.assertFalse(self.output.exists())
+
     def test_assembly_only_import_and_expansion_require_no_hidden_read_paths(self):
         self.legacy_source()
         source_assembly = self.fixture / 'assembly/preliminary_contigs.fasta'
