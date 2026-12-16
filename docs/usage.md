@@ -7,6 +7,19 @@ Activate `metahopper-lean`. Use one pair of FASTQ files and a **new output direc
 per sample. Reads remain required even when you supply an existing assembly.
 The examples use placeholder `/data/` paths; replace them with your own full paths.
 
+Use `MetaHopper-supervised.py -h` for the short help, or print the complete option
+reference with:
+
+```bash
+python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" --help_all
+```
+
+`--help-all` is an alias. The full reference includes shared read QC, assembly,
+filtering, taxonomy and BinaRena options, and labels settings that supervised mode
+fixes, leaves inactive or rejects. Shared initial-analysis options apply to new
+runs from reads; `--resume` and `--from-run` reuse saved settings. Help does not
+require reads, configuration files or databases and does not start an analysis.
+
 ## Generate bins and the review report
 
 After [installation](installation.md):
@@ -36,9 +49,9 @@ three presets. COMEbin and TaxVAMB also run on CPUs. All three are the default;
 Do not add the one-shot workflow's `--annotate`, `--pathways` or
 `--ranks` flags to this command.
 
-Eukaryotic coding-density rescue is enabled by default. It gives high-coding-density
-contigs predicted as eukaryotic by Tiara a second taxonomic check. Use
-`--no-rescue-eukarya` to disable it. It acts after assembly and cannot recover reads
+Supervised mode keeps eukaryotic coding-density rescue enabled. It gives high-coding-density
+contigs predicted as eukaryotic by Tiara a second taxonomic check. `--no-rescue-eukarya` is overridden
+in this phase. Rescue acts after assembly and cannot recover reads
 already removed by preassembly cleanup.
 
 Next: [review bins and export assignments](v2.md#2-review-and-save-bins).

@@ -1395,7 +1395,8 @@ def stage_binning(args, config, out, ck, manifest, started):
     ck.finish('completed_with_warnings' if manifest.get('warnings') or failed else 'completed')
 
 
-def parse_args(argv=None):
+def argument_parser():
+    """Build the shared option definitions without parsing inputs or reading run state."""
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0], formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument('--version', action='version', version=f'MetaHopper {VERSION}')
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2')
@@ -1486,6 +1487,11 @@ def parse_args(argv=None):
     g.add_argument('--binning', nargs='+', choices=['none', 'metabat2', 'comebin', 'taxvamb'], default=[],
                    help='Generate candidate bins from retained prokaryotic contigs; off by default. Use none to disable on resume.')
     g.add_argument('--binning-device', choices=['cpu', 'cuda'], default='cpu', help='Device for neural binners')
+    return p
+
+
+def parse_args(argv=None):
+    p = argument_parser()
     tokens = list(sys.argv[1:] if argv is None else argv)
     args = p.parse_args(tokens)
     try:
