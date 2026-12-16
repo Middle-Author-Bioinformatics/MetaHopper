@@ -232,7 +232,7 @@ def run_command(command, logfile, commands_file):
 
 
 def read_libraries(roots):
-    from helper_script._internal.metahopper_reads import load_qc, load_legacy_paired_qc
+    from helper_script._internal.metahopper_reads import ReadSet, load_qc, load_legacy_paired_qc
     from helper_script._internal.metahopper_host import load_host_reads
     from helper_script._internal.metahopper_reads import load_legacy_kraken_reads
     result = []
@@ -241,8 +241,12 @@ def read_libraries(roots):
         root = Path(root).resolve(); manifest = completed_run(root)
         host = manifest.get('arguments', {}).get('host')
         kraken = manifest.get('arguments', {}).get('kraken2_db')
-        legacy_qc = not host and not kraken and not (root / 'qc/read_manifest.json').exists()
-        if kraken:
+        arguments = manifest.get('arguments', {})
+        assembly_only = bool(arguments.get('assembly') and 'read1' in arguments and not arguments['read1'])
+        legacy_qc = not assembly_only and not host and not kraken and not (root / 'qc/read_manifest.json').exists()
+        if assembly_only:
+            reads = ReadSet()
+        elif kraken:
             reads = load_legacy_kraken_reads(root)
         elif host:
             reads = load_host_reads(root)
@@ -250,13 +254,13 @@ def read_libraries(roots):
             reads = load_legacy_paired_qc(root, paired=bool(manifest.get('arguments', {}).get('read2')))
         else:
             reads = load_qc(root)
-        if not reads: raise ValueError('No retained reads for ' + str(root))
+        if not reads and not assembly_only: raise ValueError('No retained reads for ' + str(root))
         fingerprints = []
         for path in reads:
             within(path, root)
             stat = path.stat()
             fingerprints.append(dict(path=str(path), size=stat.st_size, mtime_ns=stat.st_mtime_ns))
-        library = dict(sample=root.name, run=str(root), reads=reads, files=fingerprints, host_filtered=bool(host))
+        library = dict(sample=root.name, run=str(root), reads=reads, files=fingerprints, host_filtered=bool(host and not assembly_only))
         if kraken:
             library['kraken_filtered'] = True
             metadata = within(root / 'kraken_filter/summary.json', root)
@@ -292,6 +296,8 @@ def verify_bams(output, mapping):
 def mapping_inputs(output, tools, roots):
     prepared = load_inputs(output)
     libraries = read_libraries(roots or [prepared['context']['run']])
+    if any(not library['reads'] for library in libraries):
+        raise ValueError('Coverage mapping requires retained reads; an assembly-only source has no reads')
     identities = {n: probe(tools, n, ['--version']) for n in ('minimap2', 'samtools')}
     context = dict(reference_sha256=prepared['files']['contigs.fasta'], tools=identities,
                    libraries=[{k: v for k, v in lib.items() if k != 'reads'} for lib in libraries], mapping='minimap2-sr-primary-v1')

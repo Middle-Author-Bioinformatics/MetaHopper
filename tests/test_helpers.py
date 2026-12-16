@@ -59,6 +59,11 @@ class LocalCLITests(unittest.TestCase):
         command = cli.batch_command(cli.manifest_rows(self.path, 'run')[0], 'run', [])
         self.assertEqual(command[command.index('--assembly') + 1], str(assembly))
         self.assertNotIn('--assembly-graph', command)
+        self.path.write_text('sample\trun\tassembly\nOne\tOne\tassembly.fasta\n')
+        command = cli.batch_command(cli.manifest_rows(self.path, 'run')[0], 'run', [])
+        self.assertNotIn('-1', command)
+        self.assertNotIn('-2', command)
+        self.assertEqual(command[command.index('--assembly') + 1], str(assembly))
         self.path.write_text(header + 'One\tOne\tOne.fq\tassembly.fasta\told.gfa\n')
         with self.assertRaisesRegex(ValueError, 'assembly_graph is no longer supported'):
             cli.manifest_rows(self.path, 'run')

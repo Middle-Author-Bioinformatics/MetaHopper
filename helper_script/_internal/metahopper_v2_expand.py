@@ -284,9 +284,11 @@ def run(args):
     if b.sha(registry['classification'])!=registry['classification_sha256']: raise ValueError('Candidate classification changed')
     calls={r['contig']:r for r in b.read_table(root / 'initial/final/classification/contig_classification.tsv',['contig'])}
     selected=import_selection(args.bins.expanduser().resolve(),registry,calls)
+    libraries=b.read_libraries([read_source(root)])
+    if not any(library['reads'] for library in libraries):
+        raise ValueError('Bin expansion requires retained reads. This is an assembly-only run; create a run with reads before expanding bins.')
     config=load_config(args.config or manifest['config']);tools,identities=quality.preflight(config);config=dict(config,tools=tools)
     identities['unicycler']=b.probe(tools,'unicycler',['--version']);identities['minimap2']=b.probe(tools,'minimap2',['--version'])
-    libraries=b.read_libraries([read_source(root)])
     context=dict(candidate_signature=registry['signature'],selection=[{k:v for k,v in r.items() if k!='records'} for r in selected],
                  reads=[r['files'] for r in libraries],tools=identities,
                  tool_prefixes={key:tools.get(key,[key]) for key in ('bwa','unicycler','minimap2','prodigal')},modes=args.modes,

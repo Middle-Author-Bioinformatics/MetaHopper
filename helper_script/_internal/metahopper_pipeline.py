@@ -77,6 +77,16 @@ def external_binning_methods(args):
     return [method for method in binning_methods(args.binning) if method != 'spraynpray']
 
 
+def available_binning(methods, has_reads):
+    methods = binning_methods(methods)
+    skipped = [method for method in methods if method != 'spraynpray'] if not has_reads else []
+    if not skipped: return methods, []
+    reason = 'No reads available; skipping read-dependent binners: ' + ', '.join(skipped) + '.'
+    note('WARNING: ' + reason)
+    return [method for method in methods if method not in skipped], [
+        dict(method=method, status='skipped', reason=reason) for method in skipped]
+
+
 def note(message):
     print(time.strftime('[%H:%M:%S] ') + message, flush=True)
 
@@ -193,15 +203,20 @@ def audit_reuse(args, config, out):
                                contexts=checkpoint_context(args, config), previous_contexts=previous_contexts)
     qdir = out / 'qc'
     qc_outputs = qc_paths(out, bool(args.read2))
-    reads = list(load_qc(out)) if (qdir / 'read_manifest.json').is_file() else [qdir / 'qc.R1.fq.gz'] + ([qdir / 'qc.R2.fq.gz', qdir / 'qc.single.fq.gz'] if args.read2 else [])
+    reads = []
+    if args.read1:
+        if (qdir / 'read_manifest.json').is_file(): reads = list(load_qc(out))
+        else:
+            reads = [qdir / 'qc.R1.fq.gz']
+            if args.read2: reads += [qdir / 'qc.R2.fq.gz', qdir / 'qc.single.fq.gz']
     assembly = out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')
     assembly_outputs = [assembly]
     if getattr(args, 'assembly_graph', None):
         suffix = '.gfa.gz' if str(args.assembly_graph).endswith('.gz') else '.gfa'
         assembly_outputs.append(out / 'assembly' / ('preliminary_graph' + suffix))
     cdir = out / 'classification'
-    specs = [('qc', [args.read1, args.read2], qc_outputs, [])]
-    host = getattr(args, 'host', None)
+    specs = [('qc', [args.read1, args.read2], qc_outputs, [])] if args.read1 else []
+    host = getattr(args, 'host', None) if args.read1 else None
     if host:
         from helper_script._internal.metahopper_host import host_outputs, load_host_reads
         try: host_reads = list(load_host_reads(out))
@@ -471,7 +486,8 @@ def candidate_decision(before, after, retained, min_retained=0.95, max_inflation
 def validate(args, config):
     if getattr(args, 'diamond_hits', None) and not args.assembly:
         raise ValueError('--diamond-hits requires --assembly')
-    for p in [getattr(args, 'diamond_hits', None), args.read1, args.read2, args.assembly, getattr(args, 'assembly_graph', None), getattr(args, 'host', None)]:
+    for p in [getattr(args, 'diamond_hits', None), args.read1, args.read2, args.assembly, getattr(args, 'assembly_graph', None),
+              getattr(args, 'host', None) if args.read1 else None]:
         if p and not Path(p).is_file(): raise ValueError(f'Input file does not exist: {p}')
     for key in ('diamond_db', 'taxdump'):
         if not config.get(key): raise ValueError(f'Missing config key: {key}')
@@ -482,24 +498,25 @@ def validate(args, config):
     if not args.ranks: raise ValueError('--ranks must contain at least one taxonomic rank')
     if bad: raise ValueError(f'--ranks must be drawn from {",".join(tb.ORDER[2:])}; got {bad}')
     tax_ranks = taxonomic_bin_ranks(args)
-    if tax_ranks and not args.skip_reassembly and args.reassemble_rank not in tax_ranks:
+    if args.read1 and tax_ranks and not args.skip_reassembly and args.reassemble_rank not in tax_ranks:
         raise ValueError('--reassemble-rank must be one of --ranks')
-    required = ['fastp', 'prodigal', 'diamond', 'bwa']
-    if getattr(args, 'host', None): required += ['bowtie2', 'bowtie2-build']
-    if not args.skip_phyloflash:
+    required = ['prodigal', 'diamond']
+    if args.read1: required += ['fastp', 'bwa']
+    if args.read1 and getattr(args, 'host', None): required += ['bowtie2', 'bowtie2-build']
+    if args.read1 and not args.skip_phyloflash:
         required.append('phyloFlash.pl')
         if not config.get('phyloflash_db') or not Path(config['phyloflash_db']).exists():
             raise ValueError('phyloflash_db missing from config (or use --skip-phyloflash)')
     if args.prefilter == 'tiara': required.append('tiara')
     if not args.assembly: required.append('megahit')
-    if tax_ranks and not args.skip_reassembly: required += ['unicycler', 'minimap2']
+    if args.read1 and tax_ranks and not args.skip_reassembly: required += ['unicycler', 'minimap2']
     if args.checkm and tax_ranks: required.append('checkm')
     for name in required:
         command = config.get('tools', {}).get(name, [name])
         if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
             raise ValueError(f'tools.{name} must be an executable/prefix array')
         if not shutil.which(command[0]): raise ValueError(f'Missing executable for {name}: {command[0]}')
-    if tax_ranks and args.inspect != 'off' and not (HERE / 'helper_script/metahopper_inspect.py').is_file():
+    if args.read1 and tax_ranks and args.inspect != 'off' and not (HERE / 'helper_script/metahopper_inspect.py').is_file():
         raise ValueError('helper_script/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
     if not (HERE / 'helper_script/metahopper_report.py').is_file() and not args.skip_report:
         raise ValueError('helper_script/metahopper_report.py is missing from this checkout (or use --skip-report)')
@@ -520,15 +537,16 @@ def validate(args, config):
     if external_binning_methods(args):
         from helper_script.metahopper_binning import check_method
         for method in external_binning_methods(args): check_method(config.get('tools', {}), method)
-    import pysam, sklearn, numpy  # noqa: F401  (fail early if missing)
+    import sklearn, numpy  # noqa: F401  (fail early if missing)
+    if args.read1: import pysam  # noqa: F401
 
 
 # ---------------------------------------------------------------------------------------
 # Stages
 # ---------------------------------------------------------------------------------------
 def stage_phyloflash(runner, args, config, out, ck):
-    if args.skip_phyloflash:
-        ck.skip('phyloflash', 'Disabled by --skip-phyloflash'); note('1    phyloFlash skipped'); return
+    if args.skip_phyloflash or not args.read1:
+        ck.skip('phyloflash', 'No reads supplied or --skip-phyloflash'); note('1    phyloFlash skipped'); return
     completed = out / 'phyloflash' / 'phyloflash_all.tsv'
     if ck.get('phyloflash', inputs=[args.read1, args.read2], required=[completed]): return
     note('1    phyloFlash SSU survey')
@@ -596,6 +614,10 @@ def stage_host_filter(runner, args, out, reads, ck):
 
 
 def stage_retained_reads(runner, args, out, ck):
+    if not args.read1:
+        ck.skip('qc', 'No reads supplied')
+        ck.skip('host_filter', 'No reads supplied')
+        return ReadSet()
     if not getattr(args, 'kraken2_db', None):
         reads = stage_qc(runner, args, out, ck)
         return stage_host_filter(runner, args, out, reads, ck)
@@ -774,6 +796,8 @@ def main(args):
     if getattr(args, 'supervised_no_expansion', False):
         args.skip_reassembly = True
         args.bounded_kmer_walk = False
+    args.requested_binning = getattr(args, 'requested_binning', args.binning)
+    args.binning, args.skipped_binning = available_binning(args.requested_binning, bool(args.read1))
     config_path = Path(args.config).resolve(); config = json.loads(config_path.read_text())
     for key in ('diamond_db', 'taxdump', 'phyloflash_db', 'bakta_db', 'annotation_metadata',
                 'pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config'):
@@ -826,7 +850,10 @@ def run_pipeline(args, config, out):
     manifest = dict(version=VERSION, arguments={k: v for k, v in vars(args).items()}, config=config,
                     start=time.strftime('%FT%T%z'), status='running')
     atomic_json(out / 'run.json', manifest)
-    warnings = []
+    warnings = list(dict.fromkeys(row['reason'] for row in getattr(args, 'skipped_binning', [])))
+    if not args.read1:
+        warning = 'No reads supplied; phyloFlash, read QC, coverage mapping and read-based expansion are skipped.'
+        note('WARNING: ' + warning); warnings.append(warning)
     t0 = time.time()
     try:
         if not ck.get('dbinfo'):
@@ -892,7 +919,7 @@ def run_pipeline(args, config, out):
         groups = defaultdict(list)
         for c, l in part.items(): groups[tb.sanitize(l)].append(c)
         eligible = {}
-        if tax_ranks and not args.skip_reassembly:
+        if reads and tax_ranks and not args.skip_reassembly:
             cats = {x.strip() for x in args.reassemble_categories.split(',')}
             for name, members in groups.items():
                 if name == tb.UNCLASSIFIED: continue
@@ -911,7 +938,7 @@ def run_pipeline(args, config, out):
         pool = Pools(out / 'work' / 'read_pools') if contig_bins else None
         mapping_inputs = [assembly, *reads, out / 'diamond/hits.tsv']
         if args.prefilter == 'tiara': mapping_inputs.append(out / 'classification/tiara.tsv')
-        cpt = ck.get('mapping', inputs=mapping_inputs, required=[covfile, poolfile])
+        cpt = ck.get('mapping', inputs=mapping_inputs, required=[covfile, poolfile]) if reads else None
         if cpt and pool:
             # Completed candidates have deliberately discarded their read pools.
             # Only regenerate mapping when an unfinished candidate needs a missing pool.
@@ -924,7 +951,13 @@ def run_pipeline(args, config, out):
             if missing:
                 ck.start('mapping', 'Regenerating missing read pools for unfinished bins')
                 cpt = None
-        if cpt:
+        if not reads:
+            cov, breadth, routing = {}, {}, {}
+            covfile.parent.mkdir(parents=True, exist_ok=True)
+            write_if_changed(covfile, 'contig\tmean_depth\tcovered_fraction\n')
+            write_if_changed(poolfile, json.dumps(dict(counts={}, bases={}, suffix_counts={}, routing={})))
+            ck.skip('mapping', 'No reads supplied; coverage is unavailable')
+        elif cpt:
             cov, breadth = {}, {}
             with open(covfile) as f:
                 next(f)
@@ -977,12 +1010,12 @@ def run_pipeline(args, config, out):
 
         # 9: guarded Unicycler reassembly at one rank.
         accepted = {}
-        if tax_ranks and not args.skip_reassembly:
+        if reads and tax_ranks and not args.skip_reassembly:
             if getattr(args, 'supervised_no_expansion', False):
                 raise RuntimeError('Automatic expansion is forbidden in supervised mode')
             accepted = stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly)
         else:
-            note('9    Reassembly skipped'); ck.skip('reassembly', 'No taxonomic bins selected or --skip-reassembly')
+            note('9    Reassembly skipped'); ck.skip('reassembly', 'No reads/taxonomic bins selected or --skip-reassembly')
 
         # 10: consolidated final assembly.
         summaries = stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
@@ -1018,7 +1051,7 @@ def run_pipeline(args, config, out):
                 ck.done('pathways', [pathways['manifest']])
         else:
             ck.skip('pathways', 'No taxonomic bins selected or --pathways pathwaygenie was not requested')
-        if tax_ranks and args.inspect != 'off': stage_inspect(args, out, R, reads, ck)
+        if reads and tax_ranks and args.inspect != 'off': stage_inspect(args, out, R, reads, ck)
         else: ck.skip('inspection', 'No taxonomic bins selected or --inspect off')
         if not args.skip_report:
             ck.start('report')
@@ -1466,11 +1499,11 @@ def argument_parser(*, supervised=False, version=VERSION):
     p.add_argument('--version', action='version', version=f'MetaHopper {mode} {version}')
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2')
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
-    p.add_argument('--resume', metavar='RUN_DIR', help='Continue this workflow from its saved run directory')
+    p.add_argument('--resume', metavar='RUN_DIR', help='Continue a saved run; supervised: add -o NEW_DIR to reuse an existing analysis in a new curation run')
     p.add_argument('-t', '--threads', type=int, default=16, help='Worker threads; resume keeps the saved value unless supplied')
     p.add_argument('--memory', type=int, default=64, help='Memory in GB; resume keeps the saved value unless supplied')
     p.add_argument('--diamond-hits', help='Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings')
-    p.add_argument('--assembly', help='Skip MEGAHIT and use this FASTA')
+    p.add_argument('--assembly', help='Use this FASTA instead of MEGAHIT; reads are optional. Without reads, skip coverage, expansion, metabat2, comebin and taxvamb')
     p.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
     p.set_defaults(host_cache_dir=None, host_keep_orphans=False, binning_schema=2,
                    rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
@@ -1497,7 +1530,8 @@ def argument_parser(*, supervised=False, version=VERSION):
                    default=list(BINNING_METHODS) if supervised else ['spraynpray'],
                    help='none skips all binning; all runs spraynpray, metabat2, comebin and taxvamb. '
                         'spraynpray makes genus-level taxonomic partitions; metabat is an alias for metabat2. '
-                        'Accepts comma-separated or space-separated methods. Supervised defaults to all; unsupervised defaults to spraynpray')
+                        'Accepts comma-separated or space-separated methods. Without reads, metabat2/comebin/taxvamb are skipped with a warning. '
+                        'Supervised defaults to all; unsupervised defaults to spraynpray')
     g.add_argument('--checkm', action='store_true', help='Assess output bins with CheckM; supervised mode also runs QUAST')
     g = p.add_argument_group('BinaRena and SSU profiling (shared)')
     g.add_argument('--binarena-kmers', type=lambda s: [int(x) for x in s.split(',')], default=[4, 5, 6], help='Composition k-mer sizes')
@@ -1510,11 +1544,10 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--skip-phyloflash', action='store_true', help='Skip the initial phyloFlash SSU survey')
     if supervised:
         g = p.add_argument_group('supervised workflow only')
-        g.add_argument('--from-run', type=Path, help='Import preliminary results into a new output directory; reuse saved preprocessing/taxonomy settings')
         g.add_argument('--refresh-report', metavar='RUN_DIR', help='Refresh a completed supervised report without running analyses')
         g.add_argument('--seed', type=int, default=42, help='Candidate binner random seed')
-        p.epilog = ('Supervised mode uses all six taxonomy ranks and stops before expansion, inspection or annotation. '
-                    'Initial-analysis settings can be supplied on new read-based runs; --resume and --from-run reuse saved settings. '
+        p.epilog = ('Supervised mode stops before expansion, inspection or annotation; SprayNPray uses genus rank. '
+                    'Use --resume RUN to continue, or --resume RUN -o NEW_DIR to reuse saved results in a new curation run. '
                     'Use helper_script/metahopper_expand.py after exporting curated bins.')
     else:
         g = p.add_argument_group('unsupervised workflow only: reassembly')
@@ -1563,6 +1596,8 @@ def supplied_options(parser, tokens):
 
 
 def validate_options(args):
+    if args.read2 and not args.read1:
+        raise ValueError('-2 requires -1; supply --assembly alone for an assembly-only run')
     args.binning = binning_methods(args.binning)
     if args.bounded_kmer_walk and args.skip_reassembly:
         raise ValueError('--bounded-kmer-walk requires reassembly')
@@ -1578,6 +1613,8 @@ def parse_args(argv=None):
     args = p.parse_args(tokens)
     try:
         if args.resume:
+            if args.out and Path(args.out).expanduser().resolve() != Path(args.resume).expanduser().resolve():
+                raise ValueError('Unsupervised --resume continues the same directory; use the supervised command with -o NEW_DIR to reuse an analysis')
             saved = json.loads((Path(args.resume) / 'run.json').read_text())['arguments']
             saved['binning'] = saved_binning(saved)
             saved['binning_schema'] = 2
@@ -1592,10 +1629,11 @@ def parse_args(argv=None):
             prev['rescue_eukarya'] = True
             explicit = supplied_options(p, tokens)
             prev.update({key: getattr(args, key) for key in explicit})
+            if 'binning' in explicit: prev['requested_binning'] = args.binning
             prev.update(resume=str(Path(args.resume).resolve()), out=str(Path(args.resume).resolve()))
             args = argparse.Namespace(**prev)
-        elif not (args.read1 and args.out and args.config):
-            p.error('-1, -o and -c are required unless using --resume RUN_DIR')
+        elif not ((args.read1 or args.assembly) and args.out and args.config):
+            p.error('-o and -c plus either -1 or --assembly are required unless using --resume RUN_DIR')
         try:
             validate_options(args)
         except ValueError as error:

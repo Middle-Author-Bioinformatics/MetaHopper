@@ -112,6 +112,7 @@ class PipelineTests(unittest.TestCase):
                        '--prefilter', 'none', '--skip-phyloflash', '--inspect', 'off', '--ranks', 'phylum,genus',
                        '--min-bin-length', '1000', '--checkm']
         self.counts = Counter(); self.fail_tool = None; self.fail_label = None
+        self.real_validate = pipeline.validate
         self.patches = [patch.object(pipeline, 'validate'), patch.object(pipeline, 'Taxonomy', return_value=object()),
                         patch.object(pipeline.Runner, 'run', self.run_tool),
                         patch.object(pipeline, 'stream_mapping', side_effect=self.mapping),
@@ -126,6 +127,10 @@ class PipelineTests(unittest.TestCase):
     def execute(self, extra=(), resume=False):
         tokens = ['--resume', str(self.out)] if resume else self.tokens
         with contextlib.redirect_stdout(io.StringIO()): pipeline.cli(tokens + list(extra))
+
+    def use_assembly_only(self):
+        self.tokens = self.tokens[2:]  # Remove this fixture's -1 and FASTQ path.
+        self.tokens.remove('--skip-phyloflash')
 
     def run_tool(self, tool, arguments, label, **kwargs):
         self.counts[tool] += 1
@@ -237,6 +242,52 @@ class PipelineTests(unittest.TestCase):
         payload = json.loads(re.search(r'var DATA = (.*?);\s*/\*', html, re.S)[1])
         self.assertEqual(len(payload['scatter']['ids']), 2)
         self.assertTrue((self.out / 'metahopper_portable.zip').is_file())
+
+    def test_assembly_only_all_warns_skips_read_tools_and_preserves_unknown_coverage(self):
+        self.use_assembly_only()
+        messages = []
+        with patch.object(pipeline, 'note', side_effect=messages.append), \
+             patch.object(pipeline, 'stream_mapping', side_effect=AssertionError('No read mapping')), \
+             patch.object(pipeline, 'stage_binning', side_effect=AssertionError('No coverage binners')):
+            self.execute(['--binning', 'all'])
+            first = self.counts.copy()
+            self.execute(resume=True)
+            self.assertEqual(self.counts, first)
+        saved = json.loads((self.out / 'run.json').read_text())
+        self.assertEqual(saved['arguments']['binning'], ['spraynpray'])
+        self.assertEqual(saved['arguments']['requested_binning'], list(pipeline.BINNING_METHODS))
+        self.assertEqual({r['method'] for r in saved['arguments']['skipped_binning']}, {'metabat2','comebin','taxvamb'})
+        self.assertTrue(any('WARNING:' in m and 'metabat2, comebin, taxvamb' in m for m in messages))
+        for tool in ('fastp', 'phyloFlash.pl', 'mapping', 'final_mapping', 'unicycler'):
+            self.assertEqual(self.counts[tool], 0, tool)
+        with (self.out / 'final/binarena/binarena_input.tsv').open() as handle:
+            rows = list(csv.DictReader(handle, delimiter='\t'))
+        self.assertTrue(rows)
+        self.assertTrue(all(row['coverage'] == '' for row in rows))
+        steps = json.loads((self.out / 'pipeline_status.json').read_text())['steps']
+        for stage in ('phyloflash','qc','mapping','reassembly'):
+            self.assertEqual(steps[stage]['status'], 'skipped')
+        self.assertTrue((self.out / 'metahopper_portable.zip').is_file())
+        args = pipeline.parse_args(['--resume', str(self.out)])
+        audit = pipeline.audit_reuse(args, json.loads(self.config.read_text()), self.out)
+        self.assertNotIn('qc', {row['stage'] for row in audit})
+        self.assertEqual(next(row['status'] for row in audit if row['stage'] == 'assembly'), 'REUSE')
+
+    def test_assembly_only_metabat_selection_does_not_fall_back_to_taxonomic_binning(self):
+        self.use_assembly_only()
+        with patch.object(pipeline.tb, 'partition', side_effect=AssertionError('No fallback bins')):
+            self.execute(['--binning', 'metabat'])
+        self.assertFalse((self.out / 'final/bins').exists())
+        self.assertFalse((self.out / 'binning').exists())
+        self.assertEqual(set(dict(pipeline.fasta(self.out / 'final/assembly/consolidated_contigs.fasta'))), {'c1', 'c2'})
+
+    def test_assembly_only_validation_does_not_require_read_executables_or_phyloflash_database(self):
+        self.use_assembly_only()
+        args = pipeline.parse_args([t for t in self.tokens if t != '--checkm'])
+        config = json.loads(self.config.read_text())
+        config['tools'] = {name: ['available-core-tool'] for name in ('prodigal', 'diamond')}
+        with patch.object(pipeline.shutil, 'which', side_effect=lambda name: '/available' if name == 'available-core-tool' else None):
+            self.real_validate(args, config)
 
     def test_spraynpray_defaults_to_genus_and_none_archives_previous_bins(self):
         self.execute(['--binning', 'spraynpray', '--ranks', 'genus'])

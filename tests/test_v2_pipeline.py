@@ -138,6 +138,66 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(registry['sets'], ['taxonomy_genus'])
         self.assertFalse((self.output / 'binning').exists())
 
+    def test_assembly_only_overrides_requested_read_binners_before_preflight(self):
+        for requested, expected in [('all', ['taxonomy_genus']), ('metabat,comebin,taxvamb', [])]:
+            with self.subTest(requested=requested):
+                self.output = self.root / requested.replace(',', '_')
+                argv = ['--assembly', str(self.catalogue), '-o', str(self.output), '-c', str(self.config),
+                        '--binning', requested]
+                with patch.object(legacy, 'main', side_effect=self.fake_initial), \
+                     patch.object(b, 'check_method', side_effect=AssertionError('No read-binner preflight')), \
+                     patch.object(quality, 'preflight', side_effect=AssertionError('COMEbin must be skipped')):
+                    v2.cli(argv)
+                    v2.cli(['--resume', str(self.output)])
+                registry = json.loads((self.output / 'candidate_bins.json').read_text())
+                self.assertEqual(registry['sets'], expected)
+                self.assertEqual({r['method'] for r in registry['backend_status']}, {'metabat2','comebin','taxvamb'})
+                self.assertFalse((self.output / 'binning').exists())
+
+    def test_resume_with_new_output_reuses_a_supervised_source_and_inherits_config(self):
+        self.legacy_source()
+        original = self.imported_v2(['spraynpray'])
+        source = self.output
+        before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in source.rglob('*') if p.is_file()}
+        clone = self.root / 'NewCuration'
+        with patch.object(legacy, 'main', side_effect=AssertionError('No initial analysis on reuse')):
+            v2.cli(['--resume', str(source), '-o', str(clone), '--binning', 'spraynpray'])
+        record = json.loads((clone / 'v2_run.json').read_text())
+        self.assertEqual(record['config'], str(self.config))
+        self.assertEqual(record['source_run'], str(self.fixture))
+        self.assertEqual(json.loads((clone / 'candidate_bins.json').read_text())['catalogue_sha256'], original['catalogue_sha256'])
+        self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns) for p in before}, before)
+
+    def test_new_curation_does_not_guess_an_old_relative_config_path(self):
+        self.legacy_source()
+        record = b.completed_run(self.fixture)
+        record['arguments']['config'] = 'config.json'
+        b.atomic_json(self.fixture / 'run.json', record)
+        with self.assertRaisesRegex(SystemExit, 'Provide -c CONFIG'):
+            v2.cli(['--resume', str(self.fixture), '-o', str(self.output), '--binning', 'none'])
+        self.assertFalse(self.output.exists())
+
+    def test_assembly_only_import_and_expansion_require_no_hidden_read_paths(self):
+        self.legacy_source()
+        source_assembly = self.fixture / 'assembly/preliminary_contigs.fasta'
+        source_assembly.parent.mkdir()
+        shutil.copyfile(self.fixture / 'megahit/final.contigs.fa', source_assembly)
+        record = b.completed_run(self.fixture)
+        record['arguments'].update(assembly=str(source_assembly), read1=None, read2=None)
+        b.atomic_json(self.fixture / 'run.json', record)
+        shutil.rmtree(self.fixture / 'qc')
+        with patch.object(b, 'check_method', side_effect=AssertionError('No read-binner preflight')), \
+             patch.object(quality, 'preflight', side_effect=AssertionError('No read-binner quality preflight')):
+            registry = self.imported_v2(['all'])
+            self.assertEqual(registry['sets'], ['taxonomy_genus'])
+            self.assertFalse((self.output / 'binning').exists())
+            selection = self.selection_text(registry, self.root / 'selected.tsv',
+                                            {cid: 'Alpha' for cid, _ in b.fasta(registry['catalogue'])})
+            out = self.root / 'expanded'
+            with self.assertRaisesRegex(SystemExit, 'expansion requires retained reads'):
+                expansion.cli(['-i', str(self.output), '--bins', str(selection), '-o', str(out), '-c', str(self.config)])
+            self.assertFalse(out.exists())
+
     def test_import_of_unbinned_source_uses_retained_flags_without_creating_unrequested_bins(self):
         original = self.legacy_source()
         shutil.rmtree(self.fixture / 'bins')
@@ -205,7 +265,7 @@ class V2Tests(unittest.TestCase):
         return original
 
     def imported_v2(self,methods=None):
-        args=['--from-run',str(self.fixture),'-o',str(self.output),'-c',str(self.config),'-t','2']
+        args=['--resume',str(self.fixture),'-o',str(self.output),'-c',str(self.config),'-t','2']
         if methods is not None:args+=['--binning',*methods]
         with patch.object(legacy,'main',side_effect=AssertionError('Import must not rerun the V1 pipeline')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
             v2.cli(args)
@@ -449,8 +509,9 @@ elif name=='comebin':
     def selection_text(self,registry,path,assignments=None):
         # Run the report's real JS exporter and feed its bytes to the actual backend importer.
         script=legacy.HERE/'helper_script/_internal/metahopper_v2.js'
-        data=dict(catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],points=[dict(id=c) for c in self.records])
-        payload=dict(data=data,assignments=assignments if assignments is not None else {c:'Curated Alpha' for c in self.records})
+        ids = [cid for cid, _ in b.fasta(registry['catalogue'])]
+        data=dict(catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],points=[dict(id=c) for c in ids])
+        payload=dict(data=data,assignments=assignments if assignments is not None else {c:'Curated Alpha' for c in ids})
         code="const fs=require('node:fs'),v=require(process.argv[1]),p=JSON.parse(fs.readFileSync(0,'utf8'));process.stdout.write(v.exportText(p.data,p.assignments,'taxonomy_genus'));"
         output=subprocess.run(['node','-e',code,str(script)],input=json.dumps(payload),text=True,capture_output=True,check=True).stdout
         path.write_text(output);return path
