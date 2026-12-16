@@ -137,8 +137,9 @@ def parser():
     p.add_argument('--from-run', type=Path, help='Import completed V1 preliminary results read-only; requires a separate empty -o directory')
     p.add_argument('--resume', metavar='V2_RUN'); p.add_argument('-t', '--threads', type=int); p.add_argument('--memory', type=int)
     p.add_argument('--refresh-report', metavar='V2_RUN', help='Refresh an existing completed candidate HTML from saved results; no analysis tools run')
-    p.add_argument('--binning', nargs='+', choices=['none', *b.METHODS], help='Default: metabat2 comebin taxvamb; none enables taxonomy-only curation')
-    p.add_argument('--binning-device', choices=['cpu', 'cuda']); p.add_argument('--seed', type=int)
+    p.add_argument('--binning', nargs='+', choices=['none', *b.METHODS], help='Default: metabat2 comebin taxvamb; none enables taxonomy-only binning')
+    p.set_defaults(binning_device=None)
+    p.add_argument('--seed', type=int)
     p.add_argument('--checkm', action='store_true', help='Optional candidate CheckM and QUAST before exit')
     return p
 
@@ -146,7 +147,7 @@ def parser():
 def full_help_parser(prog=None):
     """Compose a help-only reference from the actual option definitions."""
     p = argparse.ArgumentParser(
-        prog=prog, parents=[legacy.argument_parser(), parser()], conflict_handler='resolve',
+        prog=prog, parents=[legacy.argument_parser(supervised=True), parser()], conflict_handler='resolve',
         description='MetaHopper supervised: complete option reference. '
                     'Shared initial-analysis options apply to new runs from reads. '
                     '[fixed] settings are enforced, [inactive] settings do not run in this phase, '
@@ -161,7 +162,6 @@ def full_help_parser(prog=None):
         'bounded_kmer_walk': '[unavailable] Initial supervised runs do not expand bins.',
         'annotate': '[unavailable] Bakta annotation is a separate downstream step after curation.',
         'pathways': '[unavailable] Pathway analysis is a separate downstream step after curation.',
-        'rescue_eukarya': '[fixed] Eukaryotic coding-density rescue is enabled; --no-rescue-eukarya is overridden.',
         'skip_reassembly': '[fixed] Automatic reassembly/expansion is disabled before curation.',
         'reassemble_rank': '[fixed] The initial bin display rank is genus; this option is overridden.',
         'inspect': '[fixed] Initial inspection is disabled (off).',
@@ -182,10 +182,6 @@ def full_help_parser(prog=None):
         elif action.default is None:
             # Wrapper defaults are resolved from the run state; do not print misleading None defaults.
             action.default = argparse.SUPPRESS
-        if '--no-host' in action.option_strings:
-            action.help = 'Disable host-reference subtraction on a new run; resume reuses saved settings.'
-        if '--no-kraken2' in action.option_strings:
-            action.help = 'Disable Kraken2 filtering on a new run; resume reuses saved settings.'
     return p
 
 
@@ -202,7 +198,7 @@ def run(args, extra):
         if extra or args.read1 or args.read2 or args.out or args.from_run: raise ValueError('Resume accepts configuration and resource overrides; start a new run for different inputs')
         config_path = args.config or saved['config']
         source_run = Path(saved['source_run']) if saved.get('source_run') else None
-        initial_args = None if source_run else legacy.parse_args(['--resume', str(root / 'initial'), '-c', config_path])
+        initial_args = None if source_run else legacy.parse_args(['--resume', str(root / 'initial'), '-c', config_path], supervised=True)
     else:
         if not args.out or not args.config or not (args.read1 or args.from_run): raise ValueError('-o and -c plus either -1 or --from-run are required')
         root = Path(args.out).expanduser().resolve(); config_path = str(Path(args.config).expanduser().resolve())
@@ -216,7 +212,7 @@ def run(args, extra):
             forbidden = {'--checkm', '--annotate', '--pathways', '--bounded-kmer-walk', '--ranks', '--force-overwrite'}
             if any(token.split('=')[0] in forbidden for token in extra): raise ValueError('V2 controls rank, quality and downstream stages; omit V1 analysis-stage flags')
             initial_args = legacy.parse_args(['-1', args.read1, '-o', str(root / 'initial'), '-c', config_path,
-                                            *(['-2', args.read2] if args.read2 else []), *extra])
+                                            *(['-2', args.read2] if args.read2 else []), *extra], supervised=True)
         saved = dict(schema='metahopper-v2-1', version=VERSION, config=config_path, source_run=str(source_run) if source_run else None)
     threads = args.threads if args.threads is not None else saved.get('threads', 16)
     memory = args.memory if args.memory is not None else saved.get('memory', 64)

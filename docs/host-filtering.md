@@ -20,7 +20,7 @@ python MetaHopperV2.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   --host /data/references/host.fna.gz \
   -c /data/config/metahopper.json -o /data/project/Sample01-hostfiltered \
-  -t 24 --memory 128 --binning-device cpu
+  -t 24 --memory 128
 ```
 
 ## What is retained
@@ -35,7 +35,7 @@ merged and passing-orphan streams remain disjoint; no read is duplicated.
 | Merged fragment or single/orphan read aligns | Remove that record |
 | Merged fragment or single/orphan read does not align | Keep as a single read |
 
-`--host-keep-orphans` instead rescues the unmapped mate of a host-positive pair
+The unsupervised workflow also offers `--host-keep-orphans` to rescue the unmapped mate of a host-positive pair
 as a single read. This improves retention but can retain host sequence that the
 reference fails to represent. It does not rescue a mate that itself aligns.
 Mapped reads are removed even with MAPQ 0; discordant host alignments also count.
@@ -66,15 +66,17 @@ contigs from the supplied assembly.
 - `logs/host_index.log`, `logs/host_filter_lane*.log`: indexing/alignment logs.
 
 The content-keyed index cache defaults to
-`${XDG_CACHE_HOME:-$HOME/.cache}/metahopper/host-index`. Set
-`--host-cache-dir /data/cache/metahopper-host` to share a cache across runs.
+`${XDG_CACHE_HOME:-$HOME/.cache}/metahopper/host-index`. The unsupervised command
+also accepts `--host-cache-dir /data/cache/metahopper-host` to share a cache across runs.
 Builds are locked so concurrent samples cannot use an incomplete index. A cache
 hit still hashes the supplied reference to verify its content.
 
-Use a new output directory to preserve an earlier analysis. On `--resume RUN`,
+Use a new output directory to preserve an earlier analysis. In the unsupervised
+workflow, on `--resume RUN`,
 changing the host or pairing policy invalidates host subtraction and affected
 downstream results while compatible QC remains reusable. `--no-host` clears a
 saved host reference; omitting `--host` on resume keeps the saved setting.
+Supervised resume reuses the saved host and pairing settings; start a new run to change them.
 If no reads remain, the run stops before assembly and leaves the summary for review.
 Report regeneration uses saved results. Apply host subtraction during analysis.
 
@@ -92,8 +94,7 @@ python "$HOME/bin/MetaHopper/MetaHopperV2.py" \
   -c "$HOME/.config/metahopper/config.json" \
   -t 24 --memory 128 \
   --kraken2-db /absolute/path/to/kraken2_database \
-  --kraken2-confidence 0.1 \
-  --rescue-eukarya --binning metabat2 comebin taxvamb --binning-device cpu
+  --rescue-eukarya --binning metabat2 comebin taxvamb
 ```
 
 Replace the database path with a real installed database. A completed V1 import
@@ -146,7 +147,8 @@ assignment. Both mates are retained or removed together. Passing merged fragment
 and QC orphans are classified as single records. Input order, identifiers and read
 counts are checked while writing the retained FASTQs. The confidence default of
 0.1 and minimum three hit groups are MetaHopper's filter settings; they are not a
-guarantee against classification errors. Confidence is configurable from 0 to 1.
+guarantee against classification errors. The unsupervised command accepts confidence
+values from 0 to 1; new supervised runs use the preset of 0.1.
 
 All subsequent assembly, coverage, recruitment and expansion steps use the same
 retained streams. No passing single-read stream is silently omitted.

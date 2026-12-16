@@ -70,7 +70,7 @@ python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
   -1 /data/reads/Sample01_R1.fq.gz -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01 -c "$HOME/.config/metahopper/config.json" \
   -t 24 --memory 128 --rescue-eukarya \
-  --binning metabat2 comebin taxvamb --binning-device cpu
+  --binning metabat2 comebin taxvamb
 ```
 
 This stops at the candidate-bin report. Copy `metahopper_report.html` to your
