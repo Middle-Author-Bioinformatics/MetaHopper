@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import zipfile
 
@@ -82,7 +83,7 @@ def fasta_text(records):
     return ''.join('>' + name + '\n' + '\n'.join(seq[i:i + 80] for i in range(0, len(seq), 80)) + '\n' for name, seq in records)
 
 
-def bin_archive(tsv, assembly, temporary):
+def curated_bins(tsv, assembly):
     metadata, rows = read_table(tsv, 'metahopper-v2-curation', 'contig\tbin')
     if metadata.get('schema') != 'metahopper-v2-selection-1':
         raise ValueError('Invalid bin-selection schema')
@@ -107,16 +108,31 @@ def bin_archive(tsv, assembly, temporary):
     groups = {}
     for cid, label in assignments.items():
         groups.setdefault(label, []).append(cid)
+    for i, (label, members) in enumerate(sorted(groups.items()), 1):
+        safe = re.sub('[^A-Za-z0-9._-]+', '_', label).lstrip('.')[:80] or 'bin'
+        manifest['bins'].append(dict(label=label, members=sorted(members), file=f'bins/{i:04d}_{safe}.fasta'))
+    return manifest, sequences
+
+
+def bin_directory(tsv, assembly, directory):
+    manifest, sequences = curated_bins(tsv, assembly)
+    for row in manifest['bins']:
+        row['file'] = Path(row['file']).name
+        (directory / row['file']).write_text(fasta_text((cid, sequences[cid]) for cid in row['members']))
+    (directory / 'selection.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    shutil.copyfile(tsv, directory / 'assignments.tsv')
+    return f'{len(manifest["bins"])} bin FASTAs'
+
+
+def bin_archive(tsv, assembly, temporary):
+    """Legacy archive export; the bin-export CLI writes a FASTA directory."""
+    manifest, sequences = curated_bins(tsv, assembly)
     with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-        for i, (label, members) in enumerate(sorted(groups.items()), 1):
-            safe = re.sub('[^A-Za-z0-9._-]+', '_', label).lstrip('.')[:80] or 'bin'
-            name = f'bins/{i:04d}_{safe}.fasta'
-            members.sort()
-            archive.writestr(name, fasta_text((cid, sequences[cid]) for cid in members))
-            manifest['bins'].append(dict(label=label, members=members, file=name))
+        for row in manifest['bins']:
+            archive.writestr(row['file'], fasta_text((cid, sequences[cid]) for cid in row['members']))
         archive.writestr('selection.json', json.dumps(manifest, indent=2) + '\n')
         archive.writestr('assignments.tsv', Path(tsv).read_text())
-    return f'{len(groups)} bin FASTAs'
+    return f'{len(manifest["bins"])} bin FASTAs'
 
 
 def graph_path(tsv, gfa, assembly, temporary):
@@ -195,11 +211,11 @@ def graph_path(tsv, gfa, assembly, temporary):
 def cli(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument('--bins', type=Path, help='Saved-bin assignment TSV from the report; produces a FASTA ZIP')
+    source.add_argument('--bins', type=Path, help='Saved-bin assignment TSV from the report; produces a directory of bin FASTAs')
     source.add_argument('--path', type=Path, help='Ordered graph-path TSV from the graph dialog; produces a path FASTA')
     parser.add_argument('--assembly', type=Path, help='Matching assembly FASTA (.gz accepted); required for bins, optional for sequence-free graph segments')
     parser.add_argument('--gfa', type=Path, help='Matching GFA1 graph (.gz accepted); required for graph paths')
-    parser.add_argument('-o', '--output', type=Path, required=True, help='New ZIP (bins) or FASTA (path); never overwrites an existing output')
+    parser.add_argument('-o', '--output', type=Path, required=True, help='New FASTA directory (bins) or FASTA file (graph path); existing outputs are preserved')
     args = parser.parse_args(argv)
     if args.bins and not args.assembly:
         parser.error('--bins requires --assembly')
@@ -207,19 +223,26 @@ def cli(argv=None):
         parser.error('--path requires --gfa')
     output = args.output.expanduser().absolute()
     if output.exists() or output.is_symlink():
-        parser.error('Output already exists; choose a new filename')
+        parser.error('Output already exists; choose a new output path')
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile(prefix='.' + output.name + '.', dir=output.parent, delete=False) as handle:
-            temporary = Path(handle.name)
-        result = bin_archive(args.bins, args.assembly, temporary) if args.bins else graph_path(args.path, args.gfa, args.assembly, temporary)
-        os.link(temporary, output)  # Exclusive publication; a concurrent output is never replaced.
+        if args.bins:
+            temporary = Path(tempfile.mkdtemp(prefix='.' + output.name + '.', dir=output.parent))
+            result = bin_directory(args.bins, args.assembly, temporary)
+            temporary.rename(output)
+            temporary = None
+        else:
+            with tempfile.NamedTemporaryFile(prefix='.' + output.name + '.', dir=output.parent, delete=False) as handle:
+                temporary = Path(handle.name)
+            result = graph_path(args.path, args.gfa, args.assembly, temporary)
+            os.link(temporary, output)
         print(f'Exported {result}: {output}')
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f'Export failed: {error}\n')
     finally:
         if temporary is not None:
-            temporary.unlink(missing_ok=True)
+            if temporary.is_dir(): shutil.rmtree(temporary)
+            else: temporary.unlink(missing_ok=True)
 
 
 if __name__ == '__main__':

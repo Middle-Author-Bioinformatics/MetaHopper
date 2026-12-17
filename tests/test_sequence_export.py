@@ -38,19 +38,64 @@ class SequenceExportTests(unittest.TestCase):
     def test_bins_use_hashes_not_fasta_wrapping_and_preserve_source(self):
         with gzip.open(self.root / 'same.fa.gz', 'wt') as handle:
             handle.write('>b description\nTTA\nAA\n>a description\nAC\nGTT\n')
-        out = self.root / 'bins.zip'
+        out = self.root / 'bin_fastas'
         export.cli(['--bins', str(self.tsv), '--assembly', str(self.root / 'same.fa.gz'), '-o', str(out)])
-        with zipfile.ZipFile(out) as archive:
-            self.assertIsNone(archive.testzip())
-            manifest = json.loads(archive.read('selection.json'))
-            self.assertEqual(manifest['assignments'], {'a': 'Host A', 'b': 'Host B'})
-            self.assertEqual(archive.read(manifest['bins'][0]['file']).decode(), '>a\nACGTT\n')
-            self.assertEqual(archive.read('assignments.tsv').decode(), self.tsv.read_text())
-        before = out.read_bytes()
+        self.assertTrue(out.is_dir())
+        manifest = json.loads((out / 'selection.json').read_text())
+        self.assertEqual(manifest['assignments'], {'a': 'Host A', 'b': 'Host B'})
+        self.assertEqual((out / manifest['bins'][0]['file']).read_text(), '>a\nACGTT\n')
+        self.assertEqual((out / 'assignments.tsv').read_text(), self.tsv.read_text())
+        self.assertEqual(len(list(out.glob('*.fasta'))), 2)
+        self.assertFalse(list(out.glob('*.zip')))
+        before = {p.name: p.read_bytes() for p in out.iterdir()}
         with self.assertRaises(SystemExit):
             export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(out)])
-        self.assertEqual(out.read_bytes(), before)
+        self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
         self.assertEqual(self.assembly.read_text(), '>a\nACGTT\n>b\nTTAAA\n')
+
+    def test_exported_directory_expands_with_original_labels_and_curated_viral_or_unknown_contigs(self):
+        from helper_script._internal.metahopper_v2_expand import import_selection
+        out = self.root / 'curated_fastas'
+        export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(out)])
+        registry = dict(catalogue=str(self.assembly), catalogue_sha256=export.sha(self.assembly),
+                        signature='signature', bins=[])
+        calls = {'a': dict(domain='Viruses', tiara_class='unknown'),
+                 'b': dict(domain='Unclassified', tiara_class='unknown')}
+        selected = import_selection(out, registry, calls)
+        self.assertEqual({row['label']: dict(row['records']) for row in selected},
+                         {'Host A': {'a': 'ACGTT'}, 'Host B': {'b': 'TTAAA'}})
+        self.assertTrue(all(row['baseline'] == 'taxonomy_genus' for row in selected))
+        self.assertFalse((out / 'bins').exists())
+
+    def test_exported_directory_checks_identity_sequence_and_manifest_membership(self):
+        from helper_script._internal.metahopper_v2_expand import import_selection
+        out = self.root / 'curated_fastas'
+        export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(out)])
+        registry = dict(catalogue=str(self.assembly), catalogue_sha256=export.sha(self.assembly),
+                        signature='signature', bins=[])
+        manifest_path = out / 'selection.json'; original = manifest_path.read_text()
+        manifest = json.loads(original); manifest['candidate_signature'] = 'another-run'
+        manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, 'different V2 catalogue'):
+            import_selection(out, registry, {})
+        manifest_path.write_text(original)
+        path = out / json.loads(original)['bins'][0]['file']; text = path.read_text()
+        path.write_text(text.replace('ACGTT', 'ACGTA'))
+        with self.assertRaisesRegex(ValueError, 'differs from original'):
+            import_selection(out, registry, {})
+        path.write_text(text)
+        extra = out / 'extra.fasta'; extra.write_text(text)
+        with self.assertRaisesRegex(ValueError, 'different bin files'):
+            import_selection(out, registry, {})
+        extra.unlink()
+        manifest = json.loads(original); manifest['bins'][0]['members'] = ['b']
+        manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, 'membership differ'):
+            import_selection(out, registry, {})
+        manifest['bins'][0]['file'] = '../assembly.fa'
+        manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, 'outside its result directory'):
+            import_selection(out, registry, {})
 
     def test_missing_changed_and_duplicate_fasta_cannot_publish(self):
         for i, text in enumerate(('>a\nACGTT\n', '>a\nACGTA\n>b\nTTAAA\n', '>a\nACGTT\n>a\nACGTT\n>b\nTTAAA\n')):

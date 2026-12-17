@@ -593,6 +593,27 @@ elif name=='comebin':
         source.write_bytes(('\ufeff'+source.read_text().replace('\n','\r\n')).encode('utf-8'))
         self.assertEqual(expansion.import_selection(source,registry,calls),selected)
 
+    def test_manual_directory_seeds_expand_without_a_per_contig_taxonomy_veto(self):
+        from helper_script import metahopper_export as export
+        self.calls[0].update(domain='Viruses', genus='Metaviridae_virus', tiara_class='unknown')
+        self.calls[1].update(domain='Unclassified', genus='Unclassified', tiara_class='unknown')
+        b.table(self.fixture / 'final/classification/contig_classification.tsv', self.calls, list(self.calls[0]))
+        registry = self.prepare_v2(['none'])
+        source = self.selection_text(registry, self.root / 'curated.tsv', {cid:'Ricket' for cid in self.records})
+        folder = self.root / 'curated_fastas'
+        export.cli(['--bins', str(source), '--assembly', registry['catalogue'], '-o', str(folder)])
+        out = self.root / 'expanded'
+        def versions(root, destination, selected, config, args, context):
+            self.assertEqual(selected[0]['label'], 'Ricket')
+            self.assertEqual(set(selected[0]['members']), set(self.records))
+            raise RuntimeError('Reached expansion with the exact curated FASTA membership')
+        with patch.object(quality, 'preflight', return_value=(self.tools, self.identities)), \
+             patch.object(expansion, 'expand_versions', side_effect=versions), \
+             self.assertRaisesRegex(SystemExit, 'Reached expansion with the exact curated FASTA membership'):
+            expansion.cli(['-i', str(self.output), '--bins', str(folder), '-o', str(out), '--skip-annotation'])
+        selected = json.loads((out / 'selection/selection.json').read_text())
+        self.assertEqual(set(selected['bins'][0]['members']), set(self.records))
+
     def test_text_import_rejects_duplicate_unknown_wrong_run_and_empty_assignments(self):
         registry=self.prepare_v2(['none']);calls={r['contig']:r for r in self.calls}
         source=self.selection_text(registry,self.root/'selection.tsv');text=source.read_text();cid=next(iter(self.records))
