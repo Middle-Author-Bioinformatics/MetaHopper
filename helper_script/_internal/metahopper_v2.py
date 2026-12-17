@@ -308,7 +308,8 @@ def run(args, supplied):
         finally:
             b.atomic_json(root / 'v2_run.json', saved)
     print('V2 candidate report: ' + str(root / 'metahopper_report.html'), flush=True)
-    print('Export bin assignments (.tsv), then run helper_script/metahopper_expand.py with --bins FILE.tsv.', flush=True)
+    print('Export bin assignments (.tsv), use helper_script/metahopper_export.py to recover a FASTA directory, '
+          'then pass that directory to helper_script/metahopper_expand.py with --bins FASTA_DIR.', flush=True)
 
 
 def cli(argv=None):

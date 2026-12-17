@@ -75,9 +75,21 @@ def import_selection(source, registry, calls):
     catalogue = dict(b.fasta(registry['catalogue']))
     candidates, manifest = [], None
     if source.is_dir():
-        for path in sorted(source.iterdir()):
-            if path.is_file() and path.suffix.lower() in ('.fasta', '.fna', '.fa'):
-                candidates.append((path.stem, list(b.fasta(path)), None))
+        if (source / 'selection.json').is_file():
+            manifest = json.loads((source / 'selection.json').read_text())
+            validate_curation_identity(manifest, registry)
+            used = set()
+            for row in manifest['bins']:
+                path = b.within(source / row['file'], source)
+                if path in used: raise ValueError('Duplicate bin file in selection manifest')
+                used.add(path)
+                candidates.append((row['label'], list(b.fasta(path)), row['members']))
+            present = {path.resolve() for path in source.rglob('*') if path.is_file() and path.suffix.lower() in ('.fasta', '.fna', '.fa')}
+            if present != used: raise ValueError('FASTA directory and selection manifest list different bin files; export a fresh directory')
+        else:
+            for path in sorted(source.iterdir()):
+                if path.is_file() and path.suffix.lower() in ('.fasta', '.fna', '.fa'):
+                    candidates.append((path.stem, list(b.fasta(path)), None))
     elif not zipfile.is_zipfile(source):
         manifest = read_curation_text(source); validate_curation_identity(manifest, registry)
         assignments = manifest.get('assignments')
@@ -117,8 +129,7 @@ def import_selection(source, registry, calls):
             if cid not in catalogue or catalogue[cid].upper() != seq.upper(): raise ValueError('Curated sequence differs from original V2 catalogue: ' + cid)
             seen.add(cid); members.append(cid); actual_assignments[cid] = label
         if declared is not None and (len(declared) != len(members) or set(declared) != set(members)): raise ValueError('Manifest and FASTA membership differ')
-        if not all(b.selection(calls[c], len(catalogue[c]), 0, True)[0] for c in members):
-            raise ValueError('Expansion requires positive prokaryotic evidence for every seed contig: ' + label)
+        # Manual bin membership is authoritative; identity and ownership checks still apply.
         baseline = manifest.get('baseline') if manifest else None
         seed_rank = baseline.removeprefix('taxonomy_') if isinstance(baseline, str) and baseline.startswith('taxonomy_') else 'curated'
         member_set = set(members)
@@ -342,10 +353,10 @@ def run(args):
 
 
 def cli(argv=None):
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('-i','--input',required=True,type=Path,help='Completed V2 candidate run')
-    p.add_argument('--bins',required=True,type=Path,help='Exported curation TSV/JSON; legacy curated ZIP or unchanged FASTA directory also accepted')
-    p.add_argument('-o','--out',required=True,type=Path);p.add_argument('-c','--config')
+    p=argparse.ArgumentParser(description=__doc__, epilog='Run from any directory. Relative paths are resolved from your current working directory.')
+    p.add_argument('-i','--input',required=True,type=Path,help='Completed supervised sample directory; supplies the saved assembly and retained reads')
+    p.add_argument('--bins',required=True,type=Path,help='Curated FASTA directory from metahopper_export.py; curation TSV/JSON and legacy ZIPs are also accepted')
+    p.add_argument('-o','--out',required=True,type=Path,help='Separate expansion output directory, outside the input sample directory');p.add_argument('-c','--config')
     p.add_argument('-t','--threads',type=int,default=16);p.add_argument('--memory',type=int,default=64)
     p.add_argument('--modes',nargs='+',choices=MODES,default=list(MODES))
     p.add_argument('--target-coverage',type=float,default=200);p.add_argument('--timeout-h',type=float,default=4)
