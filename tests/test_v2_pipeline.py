@@ -1,7 +1,9 @@
 """V2 orchestration contracts with synthetic external tools, not biological accuracy tests."""
 import argparse
 import copy
+from contextlib import redirect_stdout
 import gzip
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -148,7 +150,7 @@ class V2Tests(unittest.TestCase):
                      patch.object(b, 'check_method', side_effect=AssertionError('No read-binner preflight')), \
                      patch.object(quality, 'preflight', side_effect=AssertionError('COMEbin must be skipped')):
                     v2.cli(argv)
-                    v2.cli(['--resume', str(self.output)])
+                    v2.cli(['--resume', str(self.output), '-1', '/missing/R1', '-2', '/missing/R2'])
                 registry = json.loads((self.output / 'candidate_bins.json').read_text())
                 self.assertEqual(registry['sets'], expected)
                 self.assertEqual({r['method'] for r in registry['backend_status']}, {'metabat2','comebin','taxvamb'})
@@ -160,8 +162,11 @@ class V2Tests(unittest.TestCase):
         source = self.output
         before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in source.rglob('*') if p.is_file()}
         clone = self.root / 'NewCuration'
-        with patch.object(legacy, 'main', side_effect=AssertionError('No initial analysis on reuse')):
-            v2.cli(['--resume', str(source), '-o', str(clone), '--binning', 'spraynpray'])
+        with patch.object(legacy, 'main', side_effect=AssertionError('No initial analysis on reuse')), \
+             redirect_stdout(StringIO()) as output:
+            v2.cli(['--resume', str(source), '-o', str(clone), '--binning', 'spraynpray',
+                    '-1', '/missing/R1', '-2', '/missing/R2'])
+        self.assertIn('ignoring supplied read flags; reusing saved reads', output.getvalue())
         record = json.loads((clone / 'v2_run.json').read_text())
         self.assertEqual(record['config'], str(self.config))
         self.assertEqual(record['source_run'], str(self.fixture))
@@ -251,6 +256,36 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(captured[0].binarena_kmers, [4])
         saved = json.loads((self.output / 'v2_run.json').read_text())
         self.assertEqual((saved['threads'], saved['memory']), (2, 50))
+
+    def test_resume_ignores_redundant_reads_and_reuses_completed_initial_analysis(self):
+        self.prepare_v2(['spraynpray'])
+        manifest = self.output / 'initial/run.json'
+        original = manifest.read_bytes()
+        for flags in (['-1', '/missing/R1'], ['-2', '/missing/R2'],
+                      ['-1', '/missing/R1', '-2', '/missing/R2'],
+                      ['--read1=/missing/R1', '--read2=/missing/R2'],
+                      ['-1/missing/R1', '-2/missing/R2']):
+            with self.subTest(flags=flags), \
+                 patch.object(legacy, 'main', side_effect=AssertionError('Reuse saved initial analysis')), \
+                 redirect_stdout(StringIO()) as output:
+                v2.cli(['--resume', str(self.output), '-o', str(self.output), *flags])
+            self.assertIn('ignoring supplied read flags; reusing saved reads', output.getvalue())
+            self.assertEqual(manifest.read_bytes(), original)
+            self.assertEqual(json.loads((self.output / 'v2_run.json').read_text())['status'], 'completed')
+
+    def test_resume_uses_saved_reads_when_initial_analysis_needs_finishing(self):
+        self.prepare_v2(['spraynpray'])
+        manifest = self.output / 'initial/run.json'
+        record = json.loads(manifest.read_text())
+        saved_reads = record['arguments']['read1'], record['arguments']['read2']
+        record['status'] = 'failed'
+        b.atomic_json(manifest, record)
+        with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial, \
+             redirect_stdout(StringIO()):
+            v2.cli(['--resume', str(self.output), '-2', '/missing/different.R2'])
+        initial.assert_called_once()
+        args = initial.call_args.args[0]
+        self.assertEqual((args.read1, args.read2), saved_reads)
 
     def test_resume_failed_binner_after_original_inputs_are_renamed(self):
         hits = self.fixture / 'diamond/hits.tsv'

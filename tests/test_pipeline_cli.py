@@ -1,6 +1,7 @@
 """Both active commands expose the same shared options and reject unsupported flags."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -125,6 +126,33 @@ class PipelineCLITests(unittest.TestCase):
                             '-c', '/missing/config', '--no-merge-reads'])
         with self.assertRaisesRegex(SystemExit, 'accepts only'):
             supervised.cli(['--refresh-report', '/missing/run', '--memory', '50'])
+
+    def test_unsupervised_resume_ignores_all_read_flag_forms_and_keeps_saved_inputs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            saved = dict(read1='/saved/R1.fq.gz', read2='/saved/R2.fq.gz',
+                         config='/saved/config.json', threads=2, memory=8)
+            manifest = root / 'run.json'
+            manifest.write_text(json.dumps({'arguments': saved}))
+            original = manifest.read_bytes()
+            for flags in (['-1', '/missing/R1'], ['-2', '/missing/R2'],
+                          ['-1', '/missing/R1', '-2', '/missing/R2'],
+                          ['--read1=/missing/R1', '--read2=/missing/R2'],
+                          ['-1/missing/R1', '-2/missing/R2']):
+                with self.subTest(flags=flags), redirect_stdout(StringIO()) as output:
+                    args = pipeline.parse_args(['--resume', folder, '-t', '4', *flags])
+                self.assertEqual((args.read1, args.read2), (saved['read1'], saved['read2']))
+                self.assertEqual(args.config, saved['config'])
+                self.assertEqual((args.threads, args.memory), (4, 8))
+                self.assertIn('ignoring supplied read flags; reusing saved reads', output.getvalue())
+                self.assertEqual(manifest.read_bytes(), original)
+            saved.update(read1=None, read2=None, assembly='/saved/assembly.fasta')
+            manifest.write_text(json.dumps({'arguments': saved}))
+            with redirect_stdout(StringIO()):
+                args = pipeline.parse_args(['--resume', folder, '-2', '/missing/R2'])
+            self.assertIsNone(args.read1)
+            self.assertIsNone(args.read2)
+            self.assertEqual(args.assembly, saved['assembly'])
 
     def test_shared_processing_defaults_preserve_existing_sampling(self):
         for parser in (pipeline.argument_parser(), supervised.parser()):

@@ -152,6 +152,7 @@ def run(args, supplied):
             raise ValueError('--refresh-report accepts only the completed V2 run directory')
         from helper_script._internal.metahopper_v2_report import refresh_report
         return refresh_report(args.refresh_report)
+    supplied = legacy.ignore_resume_reads(args, supplied)
     requested_source = Path(args.resume).expanduser().resolve() if args.resume else None
     destination = Path(args.out).expanduser().resolve() if args.out else None
     resuming = bool(requested_source and (destination is None or destination == requested_source))
