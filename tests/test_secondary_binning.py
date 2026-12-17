@@ -13,7 +13,7 @@ from helper_script import metahopper_binning as b
 # A deliberately synthetic contract fixture. It emits SAM and uses pysam's
 # actual sorting/merging/indexing; its 'binners' only copy contigs, not ML results.
 TOOL = r'''
-import gzip,json,sys
+import csv,gzip,json,sys
 from pathlib import Path
 import pysam
 name,*a=sys.argv[1:]
@@ -51,6 +51,16 @@ elif name=='depth':Path(val('--outputDepth')).write_text('synthetic depth\n')
 elif name=='metabat2':
  p=Path(val('-o')+'.1.fa');p.parent.mkdir(parents=True,exist_ok=True);p.write_text(Path(val('-i')).read_text())
 elif name in ('vamb','comebin'):
+ if name=='vamb':
+  # Vamb 5 requires a single rank and parent for every taxon name.
+  ranks,parents={},{}
+  with Path(val('--taxonomy')).open() as h:
+   for row in csv.DictReader(h,delimiter='\t'):
+    lineage=row['predictions'].split(';') if row['predictions'] else []
+    for level,taxon in enumerate(lineage):
+     if ranks.setdefault(taxon,level)!=level:raise ValueError('Taxonomy is ambiguous: "'+taxon+'" appears at multiple ranks')
+    for parent,child in zip(lineage,lineage[1:]):
+     if parents.setdefault(child,parent)!=parent:raise ValueError('Taxonomy is ambiguous: "'+child+'" has multiple parents')
  root=Path(val('--outdir' if name=='vamb' else '-o'));folder=root/('bins' if name=='vamb' else 'comebin_res/comebin_res_bins');folder.mkdir(parents=True)
  (folder/'synthetic.fna').write_text(Path(val('--fasta' if name=='vamb' else '-a')).read_text())
 else:raise SystemExit('unknown synthetic tool')
@@ -101,6 +111,50 @@ class SecondaryBinningTests(unittest.TestCase):
         self.assertFalse(b.selection(dict(domain='Unclassified',tiara_class='organelle'),5000,2500,True)[0])
         self.assertFalse(b.selection(dict(domain='Bacteria'),1000,2500,False)[0])
         self.assertTrue(b.selection(dict(domain='Archaea'),5000,2500,False)[0])
+
+    def test_consistent_taxonomy_keeps_the_existing_input_and_cache_command(self):
+        source = self.output / 'taxonomy.tsv'
+        b.table(source, [dict(contigs='a', predictions='Bacteria;P;C;O;FamilyA;Sodalis'),
+                         dict(contigs='unknown', predictions='')], ['contigs', 'predictions'])
+        before = (source.read_bytes(), source.stat().st_mtime_ns)
+        self.assertEqual(b.taxvamb_taxonomy(self.output), source)
+        self.assertEqual((source.read_bytes(), source.stat().st_mtime_ns), before)
+        self.assertFalse((self.output / 'taxvamb').exists())
+
+    def test_multiple_parents_trim_only_the_conflicting_taxon_and_descendants(self):
+        source = self.output / 'taxonomy.tsv'
+        rows = [dict(contigs='a', predictions='Bacteria;P;C;O;FamilyA;Sodalis;Sodalis_sp'),
+                dict(contigs='b', predictions='Bacteria;P;C;O;FamilyB;Sodalis;Sodalis_sp'),
+                dict(contigs='c', predictions='Bacteria;P;C;O;FamilyA;Other_genus'),
+                dict(contigs='unknown', predictions='')]
+        b.table(source, rows, ['contigs', 'predictions']); before = source.read_bytes()
+        path = b.taxvamb_taxonomy(self.output)
+        actual = b.read_table(path, ['contigs', 'predictions'])
+        self.assertEqual([r['contigs'] for r in actual], [r['contigs'] for r in rows])
+        self.assertEqual([r['predictions'] for r in actual],
+                         ['Bacteria;P;C;O;FamilyA', 'Bacteria;P;C;O;FamilyB', rows[2]['predictions'], ''])
+        self.assertEqual(source.read_bytes(), before)
+        audit = b.read_table(path.with_name('taxonomy_adjustments.tsv'), ['contig', 'reason', 'original_lineage'])
+        self.assertEqual({r['contig'] for r in audit}, {'a', 'b'})
+        self.assertEqual({r['reason'] for r in audit}, {'multiple_parents'})
+        self.assertTrue(all('Sodalis_sp' in r['original_lineage'] for r in audit))
+
+    def test_taxon_at_multiple_ranks_stops_before_its_first_occurrence(self):
+        b.table(self.output / 'taxonomy.tsv',
+                [dict(contigs='a', predictions='Bacteria;P;C;O;FamilyA;Repeated'),
+                 dict(contigs='b', predictions='Bacteria;P;C;O;Repeated;Other')], ['contigs', 'predictions'])
+        path = b.taxvamb_taxonomy(self.output)
+        self.assertEqual([r['predictions'] for r in b.read_table(path, ['predictions'])],
+                         ['Bacteria;P;C;O;FamilyA', 'Bacteria;P;C;O'])
+        self.assertEqual({r['reason'] for r in b.read_table(path.with_name('taxonomy_adjustments.tsv'), ['reason'])},
+                         {'multiple_ranks'})
+
+    def test_all_ambiguous_taxonomy_fails_explicitly_and_retains_an_audit(self):
+        b.table(self.output / 'taxonomy.tsv', [dict(contigs='a', predictions='A;B'),
+                                              dict(contigs='b', predictions='B;A')], ['contigs', 'predictions'])
+        with self.assertRaisesRegex(ValueError, 'no unambiguous taxonomy'):
+            b.taxvamb_taxonomy(self.output)
+        self.assertTrue((self.output / 'taxvamb/taxonomy_adjustments.tsv').is_file())
 
     def test_source_changes_missing_rows_duplicate_ids_and_modified_prepared_files_fail(self):
         b.prepare(self.run,self.output)
