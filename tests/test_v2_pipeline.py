@@ -240,7 +240,7 @@ class V2Tests(unittest.TestCase):
         with patch.object(legacy, 'main', side_effect=initial):
             v2.cli(argv)
             v2.cli(['--resume', str(self.output)])
-        self.assertEqual(len(captured), 2)
+        self.assertEqual(len(captured), 1)
         for args in captured:
             self.assertEqual(args.threads, 2)
             self.assertEqual(args.memory, 50)
@@ -249,6 +249,70 @@ class V2Tests(unittest.TestCase):
         self.assertTrue(captured[0].skip_phyloflash)
         self.assertEqual(captured[0].max_orfs_per_contig, 3)
         self.assertEqual(captured[0].binarena_kmers, [4])
+        saved = json.loads((self.output / 'v2_run.json').read_text())
+        self.assertEqual((saved['threads'], saved['memory']), (2, 50))
+
+    def test_resume_failed_binner_after_original_inputs_are_renamed(self):
+        hits = self.fixture / 'diamond/hits.tsv'
+        hits.parent.mkdir(); hits.write_text('original supplied hits\n')
+        argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-2', str(self.fixture / 'qc/qc.R2.fq.gz'),
+                '--assembly', str(self.catalogue), '--diamond-hits', str(hits),
+                '-o', str(self.output), '-c', str(self.config), '-t', '2']
+        real = b.execute_method
+        def fail(output, method, *args, **kwargs):
+            if method == 'comebin': raise RuntimeError('interrupted COMEbin training')
+            return real(output, method, *args, **kwargs)
+        with patch.object(legacy, 'main', side_effect=self.fake_initial), \
+             patch.object(quality, 'preflight', return_value=(self.tools, self.identities)), \
+             patch.object(b, 'execute_method', side_effect=fail), \
+             self.assertRaisesRegex(SystemExit, 'interrupted COMEbin'):
+            v2.cli(argv)
+        initial = self.output / 'initial'
+        paths = [p for p in initial.rglob('*') if p.is_file()]
+        paths += [p for p in (self.output / 'binning').rglob('*') if p.is_file()
+                  and (p.suffix in ('.bam', '.bai') or 'metabat2_' in str(p) or p.name == 'mapping.json')]
+        before = {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths}
+        self.fixture.rename(self.fixture.with_name('renamed_original_inputs'))
+        self.assertFalse(hits.exists())
+        with patch.object(legacy, 'main', side_effect=AssertionError('Completed initial analysis must be reused')), \
+             patch.object(quality, 'preflight', return_value=(self.tools, self.identities)):
+            v2.cli(['--resume', str(self.output)])
+        self.assertEqual(before, {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths})
+        self.assertEqual(json.loads((self.output / 'v2_run.json').read_text())['status'], 'completed')
+        self.assertTrue((self.output / 'metahopper_report.html').is_file())
+        self.assertTrue((self.output / 'binning/taxvamb/result.json').is_file())
+
+    def test_incomplete_initial_analysis_still_resumes_the_initial_pipeline(self):
+        self.prepare_v2(['spraynpray'])
+        record_path = self.output / 'initial/run.json'
+        record = json.loads(record_path.read_text()); record['status'] = 'failed'
+        b.atomic_json(record_path, record)
+        with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
+            v2.cli(['--resume', str(self.output)])
+        initial.assert_called_once()
+
+    def test_missing_completed_output_or_retained_reads_are_repaired(self):
+        self.prepare_v2(['spraynpray'])
+        for relative in ('final/binarena/binarena_input.tsv', 'qc/qc.R1.fq.gz'):
+            with self.subTest(relative=relative):
+                target = self.output / 'initial' / relative
+                target.unlink()
+                def repair(args):
+                    shutil.copyfile(self.fixture / relative, target)
+                    return self.fake_initial(args)
+                with patch.object(legacy, 'main', side_effect=repair) as initial:
+                    v2.cli(['--resume', str(self.output)])
+                initial.assert_called_once()
+
+    def test_changed_prepared_catalogue_is_rejected_before_backend_resume(self):
+        self.prepare_v2()
+        path = self.output / 'initial/final/assembly/consolidated_contigs.fasta'
+        path.write_text(path.read_text().replace('ACGT', 'ACGA', 1))
+        with patch.object(legacy, 'main', side_effect=AssertionError('Do not overwrite changed initial results')), \
+             patch.object(quality, 'preflight', return_value=(self.tools, self.identities)), \
+             patch.object(b, 'execute_method', side_effect=AssertionError('Invalid inputs must stop before binning')), \
+             self.assertRaisesRegex(SystemExit, 'Main run changed'):
+            v2.cli(['--resume', str(self.output)])
 
     def legacy_source(self):
         # Source final/ contains a replacement; import must use the original preliminary data.

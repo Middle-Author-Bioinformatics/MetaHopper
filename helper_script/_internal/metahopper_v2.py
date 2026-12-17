@@ -131,6 +131,21 @@ def parser():
     return legacy.argument_parser(supervised=True, version=VERSION)
 
 
+def completed_initial(initial, ranks):
+    """Resume downstream work from saved results, without reopening original inputs."""
+    try:
+        b.completed_run(initial)
+        required = [initial / 'final' / name for name in (
+            'assembly/consolidated_contigs.fasta', 'classification/contig_classification.tsv',
+            'binarena/binarena_input.tsv')]
+        if not all(path.is_file() and path.stat().st_size for path in required): return False
+        if any(not any((initial / 'final/bins' / rank).glob('*.fasta')) for rank in ranks): return False
+        b.read_libraries([initial])  # Validate the retained QC/host-filtered reads used by binning.
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def run(args, supplied):
     if args.refresh_report:
         if supplied - {'refresh_report'}:
@@ -220,6 +235,8 @@ def run(args, supplied):
         try:
             if source_run:
                 import_initial(source_run, root / 'initial', tax_ranks)
+            elif resuming and completed_initial(root / 'initial', tax_ranks):
+                print('Reuse completed initial analysis and retained reads.', flush=True)
             else:
                 initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(tax_ranks or RANKS)
                 initial_args.reassemble_rank = 'genus'; initial_args.bounded_kmer_walk = False
