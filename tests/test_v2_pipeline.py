@@ -629,11 +629,25 @@ elif name=='comebin':
         self.assertFalse(catch['evaluate']);self.assertIn('catch-all',catch['quality_note'])
 
     def test_marker_guard_never_accepts_inflated_or_contaminated_versions(self):
-        seed=dict(id='s',mode='seed');candidate=dict(id='b',mode='bold',gate='accepted')
-        metric=dict(completeness_percent=96,contamination_percent=1,num_contigs=2,N50=1000)
+        seed=dict(id='s',mode='seed');candidate=dict(id='b',mode='bold',gate='accepted',retained_fraction=1.0)
+        metric=dict(completeness_percent=96,contamination_percent=1,num_contigs=2,N50=1000,total_length_bp=2000)
         bad=dict(metric,contamination_percent=4,num_contigs=1,N50=2000)
         self.assertEqual(expansion.choose(seed,[candidate],{'s':metric,'b':bad}),seed)
         candidate['gate']='rejected_length_inflation';self.assertEqual(expansion.choose(seed,[candidate],{'s':metric,'b':dict(metric,num_contigs=1)}),seed)
+
+    def test_expanded_candidate_requires_improvement_in_measured_quast_metrics(self):
+        seed = dict(id='seed', mode='seed')
+        candidate = dict(id='candidate', mode='normal', gate='pending_quast', retained_fraction=1.0)
+        baseline = dict(num_contigs=2, total_length_bp=2000, N50=1000,
+                        completeness_percent=95, contamination_percent=1)
+        self.assertEqual(expansion.choose(seed, [candidate], {'seed': baseline, 'candidate': dict(baseline)}), seed)
+        self.assertEqual(candidate['gate'], 'rejected_no_gain')
+        improved = dict(baseline, N50=1500)
+        self.assertEqual(expansion.choose(seed, [candidate], {'seed': baseline, 'candidate': improved}), candidate)
+        self.assertEqual(candidate['quality_basis'], 'quast')
+        candidate['retained_fraction'] = .90
+        self.assertEqual(expansion.choose(seed, [candidate], {'seed': baseline, 'candidate': improved}), seed)
+        self.assertEqual(candidate['gate'], 'rejected_sequence_loss')
 
     def test_standalone_report_embeds_graph_reader_and_sequence_fingerprints(self):
         import hashlib

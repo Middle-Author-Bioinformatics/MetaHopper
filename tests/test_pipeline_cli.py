@@ -59,11 +59,13 @@ class PipelineCLITests(unittest.TestCase):
                         self.assertEqual(first[flag].type('4,5'), second[flag].type('4,5'))
                     else:
                         self.assertEqual(getattr(first[flag], name), getattr(second[flag], name))
-                if flag != '--binning':
+                if flag not in ('--binning', '--checkm'):
                     self.assertEqual(first[flag].default, second[flag].default)
         self.assertEqual(first['--binning'].default, ['spraynpray'])
         self.assertEqual(second['--binning'].default, list(pipeline.BINNING_METHODS))
         self.assertIn('Supervised defaults to all', second['--binning'].help)
+        self.assertTrue(first['--checkm'].default)
+        self.assertFalse(second['--checkm'].default)
 
     def test_explicit_binning_choices_lists_and_metabat_alias_in_both_workflows(self):
         cases = [(['none'], []), (['all'], list(pipeline.BINNING_METHODS)),

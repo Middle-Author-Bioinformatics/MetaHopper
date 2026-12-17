@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from helper_script._internal import metahopper_pipeline as pipeline
-from helper_script._internal.metahopper_state import Checkpoints, output_lock
+from helper_script._internal.metahopper_state import Checkpoints, output_lock, fingerprint
 
 
 def write(path, text):
@@ -162,6 +162,16 @@ class PipelineTests(unittest.TestCase):
             ids = sorted(path.stem for path in Path(args[-2]).glob('*.fasta'))
             write(value('-f'), 'Bin Id\tCompleteness\tContamination\tStrain heterogeneity\n' +
                   ''.join(f'{cid}\t95\t1\t0\n' for cid in ids))
+        elif tool == 'quast':
+            records = pipeline.load_sequences(Path(args[0]))
+            lengths = sorted((len(seq) for seq in records.values()), reverse=True)
+            total = sum(lengths); running = 0
+            for l50, n50 in enumerate(lengths, 1):
+                running += n50
+                if running >= total / 2: break
+            metrics = {'# contigs': len(lengths), 'Total length': total, 'Largest contig': max(lengths),
+                       'N50': n50, 'L50': l50, 'GC (%)': 100 * sum(s.count('G') + s.count('C') for s in records.values()) / total}
+            write(value('-o') / 'report.tsv', 'Assembly\tfixture\n' + ''.join(f'{key}\t{val}\n' for key,val in metrics.items()))
 
     def mapping(self, runner, assembly, reads, threads, label, **kwargs):
         self.counts[label] += 1
@@ -197,6 +207,60 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(state['steps']['final']['status'], 'reused')
         self.assertEqual(state['steps']['checkm']['status'], 'reused')
         self.assertIn('95.00', (self.out / 'metahopper_report.html').read_text())
+
+    def test_final_quality_is_automatic_and_packaged_without_the_checkm_flag(self):
+        self.tokens.remove('--checkm')
+        self.execute()
+        saved = json.loads((self.out / 'run.json').read_text())
+        self.assertTrue(saved['arguments']['checkm'])
+        self.assertTrue((self.out / 'final/checkm.tsv').is_file())
+        self.assertTrue((self.out / 'final/quast.tsv').is_file())
+        with (self.out / 'final/quast.tsv').open() as handle:
+            results = list(csv.DictReader(handle, delimiter='\t'))
+        self.assertEqual({row['rank'] for row in results}, {'phylum', 'genus'})
+        self.assertTrue(all(float(row['N50']) == 2000 for row in results))
+        import zipfile
+        with zipfile.ZipFile(self.out / 'metahopper_portable.zip') as archive:
+            self.assertIn('final/quast.tsv', archive.namelist())
+            self.assertIn('final/quast/genus__Sodalis/report.tsv', archive.namelist())
+
+    def test_missing_candidate_quast_report_is_repaired_without_reassembly(self):
+        self.execute(); first = self.counts.copy()
+        report = self.out / 'reassembly/genus/Sodalis/quast_candidate/report.tsv'
+        report.unlink()
+        self.execute(resume=True)
+        self.assertEqual(self.counts['unicycler'], first['unicycler'])
+        self.assertEqual(self.counts['mapping'], first['mapping'])
+        self.assertEqual(self.counts['quast'], first['quast'] + 2)
+        self.assertTrue(report.is_file())
+
+    def test_legacy_candidate_is_scored_with_quast_without_reassembly(self):
+        self.execute(); first = self.counts.copy()
+        result = self.out / 'reassembly/genus/Sodalis/result.json'
+        row = json.loads(result.read_text())
+        for field in ('quality_basis', 'quast_command', 'quast_before', 'quast_after', 'quast_status'):
+            row.pop(field, None)
+        result.write_text(json.dumps(row))
+        proof_path = next(self.out.rglob('reassembly__genus__Sodalis.json'))
+        proof = json.loads(proof_path.read_text())
+        proof['output_stats'] = [fingerprint(path) for path in proof['files']]
+        proof_path.write_text(json.dumps(proof))
+        self.execute(resume=True)
+        self.assertEqual(self.counts['unicycler'], first['unicycler'])
+        self.assertEqual(self.counts['mapping'], first['mapping'])
+        self.assertEqual(self.counts['quast'], first['quast'] + 2)
+        self.assertEqual(json.loads(result.read_text())['quality_basis'], 'quast')
+
+    def test_failed_candidate_quast_keeps_original_and_retries_quality_only(self):
+        self.fail_tool = 'quast'
+        self.execute()
+        result = self.out / 'reassembly/genus/Sodalis/result.json'
+        self.assertEqual(json.loads(result.read_text())['outcome'], 'rejected_quast_failed')
+        first = self.counts.copy()
+        self.execute(resume=True)
+        self.assertEqual(self.counts['unicycler'], first['unicycler'])
+        self.assertEqual(self.counts['mapping'], first['mapping'])
+        self.assertEqual(json.loads(result.read_text())['outcome'], 'accepted')
 
     def test_binning_addition_reuses_core_and_failed_method_can_resume(self):
         self.execute(); first = self.counts.copy()
@@ -285,8 +349,9 @@ class PipelineTests(unittest.TestCase):
         self.use_assembly_only()
         args = pipeline.parse_args([t for t in self.tokens if t != '--checkm'])
         config = json.loads(self.config.read_text())
-        config['tools'] = {name: ['available-core-tool'] for name in ('prodigal', 'diamond')}
-        with patch.object(pipeline.shutil, 'which', side_effect=lambda name: '/available' if name == 'available-core-tool' else None):
+        config['tools'] = {name: ['available-core-tool'] for name in ('prodigal', 'diamond', 'checkm', 'quast')}
+        with patch.object(pipeline.shutil, 'which', side_effect=lambda name: '/available' if name == 'available-core-tool' else None), \
+             patch('helper_script.metahopper_binning.probe', return_value=['synthetic QUAST']):
             self.real_validate(args, config)
 
     def test_spraynpray_defaults_to_genus_and_none_archives_previous_bins(self):
