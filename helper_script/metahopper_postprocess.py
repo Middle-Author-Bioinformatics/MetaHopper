@@ -142,6 +142,8 @@ def run(root, config_path, threads=24, jobs=3, memory=64, max_nodes=4000000, max
         existing_quality = main_checks.peek('checkm', inputs=inputs,
                                             required=[table] + [root / 'final/bins' / r / 'summary.tsv' for r in all_ranks],
                                             legacy_path=root / 'run.json')
+        if existing_quality and not pipeline.checkm_has_bins(table, ['genus'], summaries):
+            existing_quality = None
         options.ranks = ['genus']
         contexts['checkm'] = dict(contexts['checkm'], ranks=['genus'])
         ck = Checkpoints(root, contexts=contexts, log=print, namespace='postprocess')

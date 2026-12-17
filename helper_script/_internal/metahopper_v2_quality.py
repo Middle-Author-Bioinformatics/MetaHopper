@@ -12,9 +12,14 @@ from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_state import fingerprint, digest
 
 
-def preflight(config):
+def quast_tools(config):
     tools = dict(config.get('tools', {}))
-    tools.setdefault('quast', [shutil.which('quast.py') or 'quast.py'])
+    tools.setdefault('quast', [shutil.which('quast.py') or shutil.which('quast') or 'quast'])
+    return tools
+
+
+def preflight(config):
+    tools = quast_tools(config)
     identities = {
         'quast': b.probe(tools, 'quast', ['--help'], ['--min-contig', '--threads']),
         'checkm': b.probe(tools, 'checkm', ['lineage_wf', '-h'], ['--tab_table', '--reduced_tree']),
@@ -42,6 +47,29 @@ def number(value, label):
     return value
 
 
+def quast_metrics(runner, fasta, output, threads=16, label='quast'):
+    """Measure the exact submitted FASTA with QUAST, including every contig."""
+    fasta, output = Path(fasta), Path(output)
+    source = b.sha(fasta)
+    if output.exists(): shutil.rmtree(output)
+    runner.run('quast', [fasta, '-o', output, '--threads', threads,
+                        '--min-contig', '0', '--no-html', '--no-plots', '--no-icarus'], label)
+    report = output / 'report.tsv'
+    with report.open() as handle: parsed = list(csv.reader(handle, delimiter='\t'))
+    if not parsed or len(parsed[0]) != 2: raise ValueError('Unexpected QUAST report: ' + str(report))
+    values = {row[0]: row[1] for row in parsed[1:] if len(row) == 2}
+    names = {'# contigs': 'num_contigs', 'Total length': 'total_length_bp',
+             'Largest contig': 'largest_contig_bp', 'N50': 'N50', 'L50': 'L50', 'GC (%)': 'GC_percent'}
+    if any(key not in values for key in names): raise ValueError('QUAST report lacks required assembly metrics')
+    metrics = {name: number(values[key], key) for key, name in names.items()}
+    records = list(b.fasta(fasta))
+    if (metrics['num_contigs'] != len(records) or
+            metrics['total_length_bp'] != sum(len(seq) for _, seq in records)):
+        raise ValueError('QUAST statistics do not describe submitted FASTA: ' + str(fasta))
+    if b.sha(fasta) != source: raise ValueError('FASTA changed during QUAST assessment: ' + str(fasta))
+    return dict(metrics, input_sha256=source, quast_report=str(report), report_sha256=b.sha(report))
+
+
 def assess(bins, output, config, threads=16, memory=64, identities=None):
     """One CheckM batch and independent QUAST reports; exact submitted IDs required."""
     from helper_script._internal import metahopper_pipeline as legacy
@@ -49,7 +77,7 @@ def assess(bins, output, config, threads=16, memory=64, identities=None):
     if identities is None:
         tools, identities = preflight(config)
     else:
-        tools = dict(config.get('tools', {})); tools.setdefault('quast', [shutil.which('quast.py') or 'quast.py'])
+        tools = quast_tools(config)
     requested = [row for row in bins if row.get('evaluate', True)]
     if len({r['id'] for r in requested}) != len(requested): raise ValueError('Duplicate bin quality identifier')
     source = {r['id']: b.sha(r['fasta']) for r in requested}
@@ -93,23 +121,9 @@ def assess(bins, output, config, threads=16, memory=64, identities=None):
             produced.append(checkm)
         for n, row in enumerate(requested):
             folder = output / 'quast' / f'bin_{n:06d}'
-            if folder.exists(): shutil.rmtree(folder)
-            runner.run('quast', [row['fasta'], '-o', folder, '--threads', threads,
-                       '--min-contig', '0', '--no-html', '--no-plots', '--no-icarus'], 'quast_' + f'{n:06d}')
+            measured = quast_metrics(runner, row['fasta'], folder, threads, 'quast_' + f'{n:06d}')
             report = folder / 'report.tsv'
-            with report.open() as handle:
-                parsed = list(csv.reader(handle, delimiter='\t'))
-            if not parsed or len(parsed[0]) != 2: raise ValueError('Unexpected QUAST report: ' + str(report))
-            values = {r[0]: r[1] for r in parsed[1:] if len(r) == 2}
-            names = {'# contigs': 'num_contigs', 'Total length': 'total_length_bp',
-                     'Largest contig': 'largest_contig_bp', 'N50': 'N50', 'L50': 'L50', 'GC (%)': 'GC_percent'}
-            for key, name in names.items():
-                if key not in values: raise ValueError('QUAST report lacks ' + key)
-                metrics[row['id']][name] = number(values[key], key)
-            records = list(b.fasta(row['fasta']))
-            if metrics[row['id']]['num_contigs'] != len(records) or metrics[row['id']]['total_length_bp'] != sum(len(s) for _, s in records):
-                raise ValueError('QUAST statistics do not describe submitted bin: ' + row['id'])
-            metrics[row['id']].update(status='completed', input_sha256=source[row['id']], quast_report=str(report.relative_to(output)))
+            metrics[row['id']].update(measured, status='completed', quast_report=str(report.relative_to(output)))
             produced.append(report)
         if source != {r['id']: b.sha(r['fasta']) for r in requested}:
             raise ValueError('Bin FASTAs changed during quality assessment')

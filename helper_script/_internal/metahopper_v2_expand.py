@@ -143,14 +143,18 @@ def inherited_taxonomy(members, calls):
 
 
 def choose(seed, candidates, metrics):
-    """Retention/size/contiguity gates precede a non-worsening marker guard."""
+    """Select QUAST improvements while preserving retention and marker safeguards."""
     baseline = metrics[seed['id']]
     eligible = [seed]
     for row in candidates:
         score = metrics.get(row['id'])
+        if row.get('gate') in ('pending_quast', 'accepted', 'rejected_no_gain', 'rejected_marker_quality') and score:
+            row['gate'] = legacy.candidate_decision(baseline, score, row['retained_fraction'], .95, 1.25)
+            row['quality_basis'] = 'quast'
         if row.get('gate') == 'accepted' and score:
             if (score['completeness_percent'] >= baseline['completeness_percent'] - 1 and
                 score['contamination_percent'] <= baseline['contamination_percent'] + 1): eligible.append(row)
+            else: row['gate'] = 'rejected_marker_quality'
     return max(eligible, key=lambda r: (-metrics[r['id']]['num_contigs'], metrics[r['id']]['N50'],
                metrics[r['id']]['completeness_percent'], -metrics[r['id']]['contamination_percent'],
                -(['seed', *MODES].index(r.get('mode', 'seed')))))
@@ -212,8 +216,8 @@ def expand_versions(root, out, selected, config, args, context):
                     runner.run('minimap2', ['-x', 'asm5', '-c', '--secondary=no', '-t', args.threads, path, seed_path],
                                bid + '_' + mode + '_retention', stdout=directory / 'retention.paf')
                     retention = legacy.paf_retention(directory / 'retention.paf', {c: len(s) for c, s in seed['records']})
-                    gate = legacy.candidate_decision(bin_stats(seed['records']), bin_stats(records), retention, .95, 1.25)
-                    candidate.update(fasta=str(path), gate=gate, retained_fraction=retention)
+                    gate = legacy.candidate_safety(bin_stats(seed['records']), bin_stats(records), retention, .95, 1.25) or 'pending_quast'
+                    candidate.update(fasta=str(path), gate=gate, retained_fraction=retention, evaluate=gate == 'pending_quast')
                 files = [p for p in directory.iterdir() if p.is_file() and p.name != 'result.json']
                 record.update(status='completed', candidate=candidate, files={p.name: b.sha(p) for p in files})
                 all_rows.append(candidate)
@@ -312,6 +316,7 @@ def run(args):
             b.atomic_json(out / 'versions.json',versions)
             metrics=quality.assess([r for r in versions if r.get('evaluate')],out / 'quality',config,args.threads,args.memory,identities)
             final_registry,final_metrics,features=final_outputs(root,out,selected,versions,metrics,calls,config,args)
+            b.atomic_json(out / 'versions.json', versions)
             if not args.skip_annotation:
                 from helper_script.metahopper_annotate import annotate_run
                 result=annotate_run(out,config,rank='curated',threads=args.threads)

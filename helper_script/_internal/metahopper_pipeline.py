@@ -172,6 +172,7 @@ def checkpoint_context(args, config):
                             raw_reads=[fingerprint(args.read1), fingerprint(args.read2)]),
         'final': dict(partitions, **ordination, bwa=tool('bwa'), prodigal=tool('prodigal')),
         'checkm': {'tool': tool('checkm'), 'ranks': args.ranks, 'enabled': args.checkm},
+        'quast': {'tool': tool('quast'), 'ranks': taxonomic_bin_ranks(args), 'enabled': args.checkm, 'min_contig': 0},
         'inspection': dict(options('inspect', 'reassemble_rank'),
                            references=fingerprint(getattr(args, 'references', None), recursive=True),
                            tools={name: tool(name) for name in ('bowtie2', 'bowtie2-build', 'samtools',
@@ -470,11 +471,16 @@ def paf_retention(paf, original_lengths, min_identity=0.95):
     return aligned / max(1, sum(original_lengths.values()))
 
 
-def candidate_decision(before, after, retained, min_retained=0.95, max_inflation=1.25):
-    """7.4 candidate_decision without marker comparison."""
+def candidate_safety(before, after, retained, min_retained=0.95, max_inflation=1.25):
     ratio = after['total_length_bp'] / max(1, before['total_length_bp'])
     if retained < min_retained or ratio < min_retained: return 'rejected_sequence_loss'
     if ratio > max_inflation: return 'rejected_length_inflation'
+
+
+def candidate_decision(before, after, retained, min_retained=0.95, max_inflation=1.25):
+    """Compare QUAST contiguity after applying sequence-retention safeguards."""
+    unsafe = candidate_safety(before, after, retained, min_retained, max_inflation)
+    if unsafe: return unsafe
     if after['num_contigs'] <= before['num_contigs'] * 0.9 or after['N50'] >= max(1, before['N50']) * 1.2:
         return 'accepted'
     return 'rejected_no_gain'
@@ -511,6 +517,11 @@ def validate(args, config):
     if not args.assembly: required.append('megahit')
     if args.read1 and tax_ranks and not args.skip_reassembly: required += ['unicycler', 'minimap2']
     if args.checkm and tax_ranks: required.append('checkm')
+    if tax_ranks and (args.checkm or (args.read1 and not args.skip_reassembly)):
+        from helper_script._internal.metahopper_v2_quality import quast_tools
+        from helper_script.metahopper_binning import probe
+        config['tools'] = quast_tools(config)
+        probe(config['tools'], 'quast', ['--help'], ['--min-contig', '--threads'])
     for name in required:
         command = config.get('tools', {}).get(name, [name])
         if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
@@ -1022,8 +1033,10 @@ def run_pipeline(args, config, out):
                                 coding, orfs, pre, excluded, reads, warnings, ck, legacy_run)
         if args.checkm and tax_ranks:
             run_checkm(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck, legacy_run)
+            run_quast(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck)
         else:
             ck.skip('checkm', 'No taxonomic bins selected or --checkm was not requested')
+            ck.skip('quast', 'No taxonomic bins selected or quality assessment was not requested')
         if tax_ranks and getattr(args, 'annotate', None) == 'bakta':
             from helper_script.metahopper_annotate import annotate_run
             ck.start('annotation', 'Per-bin Bakta caches are checked individually')
@@ -1116,12 +1129,56 @@ def reassembly_cache_args(out, rank, name, entry, seqs, assembly):
     required = [result]
     try:
         row = json.loads(result.read_text())
-        if row.get('outcome') == 'accepted': required.append(directory / 'assembly.fasta')
+        required = reassembly_result_files(directory, row)
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     return dict(inputs=[assembly, out / 'work/coverage.tsv', out / 'work/pool_counts.json'],
                 options=dict(sequence_sha256=sequence_digest((c, seqs[c]) for c in entry['members']), skip=entry['skip']),
                 required=required, legacy_path=result)
+
+
+def reassembly_result_files(directory, row):
+    files = [directory / 'result.json']
+    if row.get('outcome') != 'skipped' and not row.get('outcome', '').startswith('failed'):
+        files += [directory / 'assembly.fasta', directory / 'original_to_candidate.paf']
+        files += [directory / name for name in ('assembly.gfa', 'contig_graph_aliases.tsv') if (directory / name).is_file()]
+    return files
+
+
+def reassembly_quality_matches(runner, directory, row):
+    from helper_script.metahopper_binning import sha
+    if row.get('quality_basis') != 'quast' or row.get('quast_command') != runner.command('quast', []): return False
+    for side, folder in (('before', 'quast_original'), ('after', 'quast_candidate')):
+        try:
+            if sha(directory / folder / 'report.tsv') != row.get('quast_' + side, {}).get('report_sha256'): return False
+        except OSError: return False
+    return True
+
+
+def assess_reassembly(runner, args, directory, originals, row):
+    """A failed QUAST check keeps the original bin and can retry without reassembly."""
+    from helper_script._internal.metahopper_v2_quality import quast_metrics
+    original = directory / 'original.fasta'
+    write_fasta(original, originals)
+    try:
+        before = quast_metrics(runner, original, directory / 'quast_original', args.threads,
+                               directory.name + '_quast_original')
+        after = quast_metrics(runner, directory / 'assembly.fasta', directory / 'quast_candidate', args.threads,
+                              directory.name + '_quast_candidate')
+        retained = paf_retention(directory / 'original_to_candidate.paf', {cid: len(seq) for cid, seq in originals})
+        ratio = after['total_length_bp'] / max(1, before['total_length_bp'])
+        row.update(quality_basis='quast', quast_command=runner.command('quast', []),
+                   quast_before=before, quast_after=after, quast_status='completed',
+                   contigs_before=before['num_contigs'], total_length_before_bp=before['total_length_bp'], N50_before=before['N50'],
+                   contigs_after=after['num_contigs'], total_length_after_bp=after['total_length_bp'], N50_after=after['N50'],
+                   original_sequence_retained=retained, recovered_fraction=ratio,
+                   outcome=candidate_decision(before, after, retained, args.min_retained, args.max_length_inflation),
+                   reason=f'QUAST comparison; retained {retained:.1%}; length ratio {ratio:.2f}')
+    except (RuntimeError, ValueError, OSError) as exc:
+        row.update(outcome='rejected_quast_failed', quality_basis=None, quast_status='failed', reason='QUAST failed: ' + str(exc))
+    finally:
+        original.unlink(missing_ok=True)
+    for side in ('before', 'after'): row[f'total_length_{side}'] = row[f'total_length_{side}_bp']
 
 
 def cached_reassembly(ck, out, rank, name, entry, seqs, assembly):
@@ -1137,7 +1194,7 @@ def pool_suffix_counts(pool, name, paired):
 def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly):
     note(f'9    Unicycler reassembly at {R} rank (one bin at a time)')
     rroot = out / 'reassembly' / R; rroot.mkdir(parents=True, exist_ok=True)
-    started = time.time(); rows = {}; accepted = {}
+    started = time.time(); quality_seconds = 0; rows = {}; accepted = {}
     order = sorted(eligible, key=lambda n: eligible[n]['bp'])
     lengths = {c: len(s) for c, s in seqs.items()}
     gcn = {c: s.count('G') + s.count('C') for c, s in seqs.items()}
@@ -1146,6 +1203,13 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
         stage = f'reassembly__{R}__{name}'
         if ck.get(stage, **reassembly_cache_args(out, R, name, e, seqs, assembly)):
             row = json.loads(done.read_text()); rows[name] = row
+            if row['outcome'] != 'skipped' and not reassembly_quality_matches(runner, wdir, row):
+                quality_started = time.time()
+                assess_reassembly(runner, args, wdir, [(c, seqs[c]) for c in e['members']], row)
+                quality_seconds += time.time() - quality_started
+                atomic_json(done, row)
+                ck.done(stage, reassembly_result_files(wdir, row))
+                if row.get('quast_status') == 'failed': warnings.append(name + ': ' + row['reason'])
             if row['outcome'] == 'accepted': accepted[name] = wdir / 'assembly.fasta'
             continue
         wdir.mkdir(exist_ok=True)
@@ -1219,9 +1283,10 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
             row.update(contigs_after=after['num_contigs'], total_length_after_bp=after['total_length_bp'],
                        N50_after=after['N50'], original_sequence_retained=round(retained, 4),
                        recovered_fraction=round(after['total_length_bp'] / max(1, before['total_length_bp']), 4))
-            row['outcome'] = candidate_decision(before, after, retained, args.min_retained, args.max_length_inflation)
-            row['reason'] = f'retained {retained:.1%}; length ratio {row["recovered_fraction"]:.2f}'
-            (wdir / 'original.fasta').unlink(missing_ok=True)
+            quality_started = time.time()
+            assess_reassembly(runner, args, wdir, [(c, seqs[c]) for c in e['members']], row)
+            quality_seconds += time.time() - quality_started
+            if row.get('quast_status') == 'failed': warnings.append(name + ': ' + row['reason'])
             if row['outcome'] == 'accepted': accepted[name] = wdir / 'assembly.fasta'
             note(f'     {row["outcome"]}: {row["reason"]}; contigs {before["num_contigs"]}->{after["num_contigs"]}, '
                  f'N50 {before["N50"]:,}->{after["N50"]:,}')
@@ -1240,19 +1305,15 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
         if row['outcome'].startswith('failed'):
             ck.fail(stage, row['reason'])
         else:
-            outputs = [done]
-            if row['outcome'] == 'accepted':
-                outputs += [wdir / 'assembly.fasta']
-                outputs += [wdir / name_ for name_ in ('assembly.gfa', 'contig_graph_aliases.tsv') if (wdir / name_).is_file()]
-            ck.done(stage, outputs)
+            ck.done(stage, reassembly_result_files(wdir, row))
         if pool and not row['outcome'].startswith('failed'):
             for p in pool.directory.glob(f'{name}.*.fq.gz'): p.unlink()
     fields = list(dict.fromkeys(k for r in rows.values() for k in r))
     with open(out / 'bins' / R / 'reassembly_summary.tsv', 'w', newline='') as fh:
         w = csv.DictWriter(fh, fields, delimiter='\t', lineterminator='\n'); w.writeheader(); w.writerows(rows.values())
     (rroot / 'rank_timing.json').write_text(json.dumps(dict(
-        elapsed_seconds=time.time() - started, candidate_quality_seconds=0,
-        note='Rank time covers Unicycler and retention checks; the shared mapping pass is excluded.'), indent=2))
+        elapsed_seconds=time.time() - started, candidate_quality_seconds=quality_seconds,
+        note='Rank time covers Unicycler, retention checks and QUAST; the shared mapping pass is excluded.'), indent=2))
     return accepted
 
 
@@ -1277,6 +1338,8 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
     # Assessment of an old final bin set must not be shown for regenerated bins.
     (fdir / 'checkm.tsv').unlink(missing_ok=True)
     (ck.dir / 'checkm.json').unlink(missing_ok=True)
+    (fdir / 'quast.tsv').unlink(missing_ok=True)
+    (ck.dir / 'quast.json').unlink(missing_ok=True)
     fdir = out / 'final'; adir = fdir / 'assembly'; adir.mkdir(parents=True, exist_ok=True)
     records, prov, final_calls = [], [], {}
     if not tax_ranks:
@@ -1340,6 +1403,17 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
     return summaries
 
 
+def checkm_has_bins(table, ranks, summaries):
+    """An old success marker must still cover the bins currently requested."""
+    expected = {f'{rank}__{name}' for rank in ranks for name in summaries[rank] if name != tb.UNCLASSIFIED}
+    try:
+        with table.open() as handle:
+            reader = csv.DictReader(handle, delimiter='\t')
+            if not {'Bin Id', 'Completeness', 'Contamination'}.issubset(reader.fieldnames or []): return False
+            return expected <= {row['Bin Id'] for row in reader}
+    except (OSError, ValueError, KeyError): return False
+
+
 def run_checkm(runner, args, out, bins_dir, ranks, summaries, warnings, ck, legacy_run=None,
                preserve_other_ranks=False):
     """One CheckM run over every distinct named final bin (Unclassified excluded)."""
@@ -1347,7 +1421,13 @@ def run_checkm(runner, args, out, bins_dir, ranks, summaries, warnings, ck, lega
     scored = [bins_dir / rank / 'summary.tsv' for rank in ranks]
     inputs = [out / 'final/assembly/consolidated_contigs.fasta'] + [
         path for path in bin_outputs(out / 'final', ranks) if path.suffix == '.fasta']
-    if ck.get('checkm', inputs=inputs, required=[table] + scored, legacy_path=legacy_run): return
+    cached = ck.get('checkm', inputs=inputs, required=[table] + scored, legacy_path=legacy_run, mutable_files=scored)
+    if cached and not checkm_has_bins(table, ranks, summaries):
+        ck.start('checkm', 'Cached results do not cover the requested bins'); cached = None
+    if cached:
+        if any(item['path'] in set(map(str, scored)) for item in cached.get('output_stats', [])):
+            ck.done('checkm', [table], mutable_files=scored)
+        return
     note('     CheckM (lineage_wf, reduced tree) on named final bins')
     inp = out / 'work' / 'checkm_input'; dest = out / 'work' / 'checkm_work'
     for d in (inp, dest):
@@ -1407,7 +1487,37 @@ def run_checkm(runner, args, out, bins_dir, ranks, summaries, warnings, ck, lega
         tsv(temporary, list(summaries[r].values()), tb.SUMMARY_FIELDS)
         temporary.replace(summary)
     shutil.rmtree(dest, ignore_errors=True)
-    ck.done('checkm', [table] + scored)
+    ck.done('checkm', [table], mutable_files=scored)
+
+
+def run_quast(runner, args, out, bins_dir, ranks, summaries, warnings, ck):
+    """QUAST on every named final bin; shared summary files remain mutable."""
+    from helper_script._internal.metahopper_v2_quality import quast_metrics
+    table = out / 'final/quast.tsv'
+    scored = [bins_dir / rank / 'summary.tsv' for rank in ranks]
+    bins = [(rank, name, bins_dir / rank / f'{name}.fasta')
+            for rank in ranks for name in summaries[rank] if name != tb.UNCLASSIFIED]
+    inputs = [path for rank, name, path in bins]
+    reports = [out / 'final/quast' / f'{rank}__{name}' / 'report.tsv' for rank, name, path in bins]
+    if not bins:
+        ck.skip('quast', 'No named final bins to assess'); return
+    if ck.get('quast', inputs=inputs, required=[table, *reports, *scored], mutable_files=scored): return
+    table.unlink(missing_ok=True)
+    shutil.rmtree(out / 'final/quast', ignore_errors=True)
+    rows = []
+    try:
+        for rank, name, path in bins:
+            values = quast_metrics(runner, path, out / 'final/quast' / f'{rank}__{name}',
+                                   args.threads, f'quast_final_{rank}__{name}')
+            rows.append(dict(rank=rank, bin=name, **values))
+            summaries[rank][name].update({key: value for key, value in values.items() if key in tb.SUMMARY_FIELDS})
+        tsv(table, rows, ['rank', 'bin', 'input_sha256', 'num_contigs', 'total_length_bp', 'N50', 'L50',
+                          'largest_contig_bp', 'GC_percent', 'quast_report'])
+        for rank in ranks:
+            tsv(bins_dir / rank / 'summary.tsv', list(summaries[rank].values()), tb.SUMMARY_FIELDS)
+        ck.done('quast', [table, *reports], mutable_files=scored)
+    except (RuntimeError, ValueError, OSError) as exc:
+        warnings.append(f'QUAST failed: {exc}'); ck.fail('quast', str(exc))
 
 
 def stage_inspect(args, out, R, reads, ck):
@@ -1532,7 +1642,8 @@ def argument_parser(*, supervised=False, version=VERSION):
                         'spraynpray makes genus-level taxonomic partitions; metabat is an alias for metabat2. '
                         'Accepts comma-separated or space-separated methods. Without reads, metabat2/comebin/taxvamb are skipped with a warning. '
                         'Supervised defaults to all; unsupervised defaults to spraynpray')
-    g.add_argument('--checkm', action='store_true', help='Assess output bins with CheckM; supervised mode also runs QUAST')
+    g.add_argument('--checkm', action='store_true', default=not supervised,
+                   help='CheckM and QUAST quality assessment; automatic on unsupervised final bins, optional on supervised candidates')
     g = p.add_argument_group('BinaRena and SSU profiling (shared)')
     g.add_argument('--binarena-kmers', type=lambda s: [int(x) for x in s.split(',')], default=[4, 5, 6], help='Composition k-mer sizes')
     g.add_argument('--binarena-methods', type=lambda s: [x.strip() for x in s.split(',')], default=['pca'], help='Ordination methods')
@@ -1627,6 +1738,7 @@ def parse_args(argv=None):
             prev['force_overwrite'] = False
             # Keep the shared rescue default enabled on continuation.
             prev['rescue_eukarya'] = True
+            prev['checkm'] = True
             explicit = supplied_options(p, tokens)
             prev.update({key: getattr(args, key) for key in explicit})
             if 'binning' in explicit: prev['requested_binning'] = args.binning
