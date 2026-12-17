@@ -1607,7 +1607,8 @@ def argument_parser(*, supervised=False, version=VERSION):
     p.add_argument('-h', '--help', '--help_all', '--help-all', action='help',
                    help='Show all supported options and exit')
     p.add_argument('--version', action='version', version=f'MetaHopper {mode} {version}')
-    p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2')
+    p.add_argument('-1', '--read1', help='Forward reads; ignored with --resume, which reuses saved reads')
+    p.add_argument('-2', '--read2', help='Reverse reads; ignored with --resume, which reuses saved reads')
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
     p.add_argument('--resume', metavar='RUN_DIR', help='Continue a saved run; supervised: add -o NEW_DIR to reuse an existing analysis in a new curation run')
     p.add_argument('-t', '--threads', type=int, default=16, help='Worker threads; resume keeps the saved value unless supplied')
@@ -1706,6 +1707,15 @@ def supplied_options(parser, tokens):
     return result
 
 
+def ignore_resume_reads(args, supplied):
+    """Accept redundant read flags on resume without changing saved inputs."""
+    if args.resume and supplied & {'read1', 'read2'}:
+        note('Resume: ignoring supplied read flags; reusing saved reads.')
+        args.read1 = args.read2 = None
+        return supplied - {'read1', 'read2'}
+    return supplied
+
+
 def validate_options(args):
     if args.read2 and not args.read1:
         raise ValueError('-2 requires -1; supply --assembly alone for an assembly-only run')
@@ -1739,7 +1749,7 @@ def parse_args(argv=None):
             # Keep the shared rescue default enabled on continuation.
             prev['rescue_eukarya'] = True
             prev['checkm'] = True
-            explicit = supplied_options(p, tokens)
+            explicit = ignore_resume_reads(args, supplied_options(p, tokens))
             prev.update({key: getattr(args, key) for key in explicit})
             if 'binning' in explicit: prev['requested_binning'] = args.binning
             prev.update(resume=str(Path(args.resume).resolve()), out=str(Path(args.resume).resolve()))

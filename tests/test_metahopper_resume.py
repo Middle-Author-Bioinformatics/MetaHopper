@@ -485,6 +485,16 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse(args.force_overwrite)
         self.assertFalse(hasattr(args, 'portable_max_mb'))
 
+    def test_resume_with_redundant_reads_reuses_cached_work_and_preserves_saved_reads(self):
+        self.execute()
+        before = self.counts.copy()
+        saved = json.loads((self.out / 'run.json').read_text())['arguments']
+        self.execute(['-1', '/missing/different.R1.fq', '-2', '/missing/different.R2.fq'], resume=True)
+        self.assertEqual(self.counts, before)
+        resumed = json.loads((self.out / 'run.json').read_text())['arguments']
+        for key in ('read1', 'read2', 'assembly'):
+            self.assertEqual(resumed[key], saved[key])
+
 
 if __name__ == '__main__': unittest.main()
 
