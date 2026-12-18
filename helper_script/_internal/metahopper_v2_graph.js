@@ -121,6 +121,7 @@ const V2Graph = (() => {
         if (path) {
           if (path.length !== null && path.length !== p.length) { missing.push(p.id + ': path length mismatch'); continue; }
           for (const [id] of path.steps) add(id,p);
+          if(path.steps.length===1&&graph.nodes.get(path.steps[0][0]).length===p.length)coverage.set(path.steps[0][0],p.coverage);
           mappings.push(p.id + ': exact path name (sequence not verified)');
         } else if (node) {
           if (node.sequenceMismatch) { missing.push(p.id + ': sequence fingerprint mismatch'); continue; }
@@ -205,37 +206,27 @@ const V2Graph = (() => {
     }
     return {Parser, load, extract,extendPath,reversePath,pathText};
   }
-  function workerMain(core,sequences) {
-    let graph = null,file=null;
+  function workerMain(core) {
+    let graph = null;
     self.onmessage = async event => {
       const request = event.data;
       try {
         if (request.type === 'load') {
           graph = null;
           graph = await core.load(request.file, request.identities, text => self.postMessage({type:'progress',text}));
-          file=request.file;
           self.postMessage({type:'loaded', name:request.file.name, nodes:graph.nodes.size, links:graph.linkCount});
-        } else if(request.type==='path') {
-          if(!graph||!file)throw Error('Load a GFA graph first.');
-          const wanted=new Map(request.steps.map(s=>[s.id,graph.nodes.get(s.id)])),found=await sequences.readGfa(file,wanted);
-          const missing=new Map([...wanted].filter(([id])=>!found.has(id)).map(([id,n])=>[id,{length:n.length,sequence_sha256:graph.identities.get(id)?.sequence_sha256}]));
-          if(missing.size&&request.assembly)for(const [id,seq]of await sequences.readFasta(request.assembly,missing,{requireAll:false}))found.set(id,seq);
-          const steps=[];
-          for(const step of request.steps)steps.push({...step,length:wanted.get(step.id).length,sha256:found.has(step.id)?await sequences.sha(found.get(step.id)):''});
-          const fasta=request.fasta?sequences.assemble(steps,found):null;
-          self.postMessage({type:'pathResult',requestId:request.requestId,steps,fasta,metadata:{schema:'metahopper-graph-path-1',source_graph:file.name,source_size:file.size}});
         } else {
           if (!graph) throw Error('Load a GFA graph first.');
           self.postMessage({type:'result', requestId:request.requestId, result:core.extract(graph, request.selection, request.limit)});
         }
-      } catch (error) { self.postMessage({type:request.type==='path'?'pathError':'error',requestId:request.requestId,text:error.message}); }
+      } catch (error) { self.postMessage({type:'error',requestId:request.requestId,text:error.message}); }
     };
   }
-  function mount({points, getSelection,getAssembly=()=>null}) {
+  function mount({points, getSelection,savedGraph=null,identity={}}) {
     const $ = id => document.getElementById(id), dialog = $('graphDialog'), stage = $('graphStage'), tip = $('graphTip');
     let worker = null, loaded = false, snapshot = [], requestId = 0, currentResult = null, svg = null, group = null, drag = null;
-    let transform = {x:0,y:0,k:1}, bounds = null, source = '',chosenPath=[],pathBusy=false;
-    let displayedNodes=new Map(),pathJob=0,exportId=0;
+    let transform = {x:0,y:0,k:1}, bounds = null, source = '',chosenPath=[];
+    let displayedNodes=new Map();
     const message = text => { $('graphStatus').textContent = text; };
     const element = (tag, attrs = {}, text) => {
       const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -253,7 +244,7 @@ const V2Graph = (() => {
     }
     function save(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
     function pathSummary(error='') {
-      for(const id of ['graphPathUndo','graphPathClear','graphPathReverse','graphPathTsv','graphPathFasta'])$(id).disabled=pathBusy||!chosenPath.length;
+      for(const id of ['graphPathUndo','graphPathClear','graphPathReverse','graphPathTsv'])$(id).disabled=!chosenPath.length;
       $('graphPathStatus').textContent=error||(chosenPath.length?chosenPath.map(s=>s.id+s.orientation).join(' → '):'Click linked segments in order to select a path.');
       if(group)for(const node of group.querySelectorAll('[data-segment]')) {
         const selected=chosenPath.some(s=>s.id===node.getAttribute('data-segment')),rect=node.querySelector('rect');
@@ -261,7 +252,7 @@ const V2Graph = (() => {
       }
     }
     function choose(id) {
-      if(pathBusy||!currentResult)return;
+      if(!currentResult)return;
       try{chosenPath=V2Graph.core.extendPath(chosenPath,id,currentResult.edges);pathSummary();}catch(error){pathSummary(error.message);}
     }
     function clear() { currentResult=null;displayedNodes.clear();$('graphComponent').disabled=true;stage.replaceChildren();tip.hidden=true;bounds=null;svg=null;group=null;$('graphDownload').disabled=true;pathSummary(); }
@@ -349,7 +340,7 @@ const V2Graph = (() => {
         const next=Math.max(.005,Math.min(100,transform.k*Math.exp(-Math.max(-300,Math.min(300,event.deltaY))*.002))), ratio=next/transform.k;
         transform.x=x-(x-transform.x)*ratio; transform.y=y-(y-transform.y)*ratio; transform.k=next; apply();
       },{passive:false});
-      svg.onpointerdown=event => { if(event.button!==0||pathBusy)return;drag={x:event.clientX,y:event.clientY,tx:transform.x,ty:transform.y,node:event.target.closest('[data-segment]')?.getAttribute('data-segment'),moved:false};svg.setPointerCapture(event.pointerId);tip.hidden=true; };
+      svg.onpointerdown=event => { if(event.button!==0)return;drag={x:event.clientX,y:event.clientY,tx:transform.x,ty:transform.y,node:event.target.closest('[data-segment]')?.getAttribute('data-segment'),moved:false};svg.setPointerCapture(event.pointerId);tip.hidden=true; };
       svg.onpointermove=event => { if(!drag)return;const r=svg.getBoundingClientRect();transform.x=drag.tx+(event.clientX-drag.x)*w/r.width;transform.y=drag.ty+(event.clientY-drag.y)*h/r.height;apply(); };
       svg.onpointerup=event => {if(drag&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<4&&drag.node)choose(drag.node);drag=null;};
       svg.onpointercancel=()=>{drag=null;};
@@ -358,42 +349,42 @@ const V2Graph = (() => {
     $('showGraph').onclick=() => {
       snapshot=getSelection().map(p => ({id:p.id,length:p.length,coverage:p.coverage}));
       if (!snapshot.length) return;
-      dialog.showModal(); if(loaded)request(); else message('Choose a GFA1 file for these '+snapshot.length+' selected contigs.');
+      dialog.showModal();
+      if(loaded)request();
+      else if(savedGraph?.gfa)loadFile(new File([savedGraph.gfa],savedGraph.name));
+      else message('No saved graph is available in this report. Refresh the completed report on the server to include its assembly graph.');
     };
-    $('loadGraph').onclick=() => $('graphFile').click();
-    $('graphFile').onchange=() => {
-      const file=$('graphFile').files?.[0]; if(!file)return;
-      worker?.terminate();worker=null;loaded=false;source='';chosenPath=[];pathBusy=false;pathJob=0;clear();$('graphMapping').textContent='';
+    function loadFile(file) {
+      if(!file)return;
+      worker?.terminate();worker=null;loaded=false;source='';chosenPath=[];clear();$('graphMapping').textContent='';
       if(typeof Worker==='undefined'){message('Local graph loading requires browser Web Worker support.');return;}
       try {
-        const url=URL.createObjectURL(new Blob(['('+workerMain.toString()+')(('+graphCore.toString()+')(),('+V2Sequences.factory.toString()+')());'],{type:'text/javascript'}));
+        const url=URL.createObjectURL(new Blob(['('+workerMain.toString()+')(('+graphCore.toString()+')());'],{type:'text/javascript'}));
         worker=new Worker(url); URL.revokeObjectURL(url);
         worker.onmessage=event => {
           const reply=event.data;
           if(reply.type==='progress')message(reply.text);
-          else if((reply.type==='pathResult'||reply.type==='pathError')&&reply.requestId===pathJob){
-            pathBusy=false;pathJob=0;
-            if(reply.type==='pathError'){pathSummary(reply.text);return;}
-            if(reply.fasta!==null)save('metahopper_graph_path.fasta',new Blob(['>selected_graph_path source='+encodeURIComponent(reply.metadata.source_graph)+' steps='+reply.steps.map(s=>encodeURIComponent(s.id)+s.orientation).join(',')+'\n'+V2Sequences.core.wrap(reply.fasta)+'\n'],{type:'text/plain'}));
-            else save('metahopper_graph_path.tsv',new Blob([V2Graph.core.pathText(reply.steps,reply.metadata)],{type:'text/tab-separated-values;charset=utf-8'}));
-            pathSummary('Exported '+reply.steps.length+' ordered segments'+(reply.fasta!==null?' as an overlap-checked path sequence.':' as a path TSV for the backend export helper.'));
-          }
           else if(reply.type==='error'){clear();message(reply.text);}
           else if(reply.type==='loaded'){loaded=true;source=reply.name+' ('+reply.nodes.toLocaleString()+' segments, '+reply.links.toLocaleString()+' links)';request();}
           else if(reply.type==='result'&&reply.requestId===requestId)render(reply.result);
         };
-        worker.onerror=() => { loaded=false;pathBusy=false;chosenPath=[];clear();message('Graph worker failed. Try a smaller GFA or a current browser.'); };
+        worker.onerror=() => { loaded=false;chosenPath=[];clear();message('Graph worker failed. Try a current browser.'); };
         message('Reading '+file.name+' locally…');
         worker.postMessage({type:'load',file,identities:points.map(p => ({id:p.id,length:p.length,coverage:p.coverage,sequence_sha256:p.sequence_sha256}))});
       } catch(error){message('Could not start the local graph reader: '+error.message);}
-    };
+    }
     $('graphComponent').onchange=()=>{if(currentResult){chosenPath=[];render(currentResult,$('graphComponent').value);}};
     $('graphLimit').onchange=request; $('graphFit').onclick=fit;
     $('graphPathUndo').onclick=()=>{chosenPath.pop();pathSummary();};
     $('graphPathClear').onclick=()=>{chosenPath=[];pathSummary();};
     $('graphPathReverse').onclick=()=>{try{chosenPath=V2Graph.core.reversePath(chosenPath);pathSummary();}catch(error){pathSummary(error.message);}};
-    function exportPath(fasta){if(!chosenPath.length||pathBusy||!loaded)return;pathBusy=true;pathJob=++exportId;pathSummary('Reading path sequences locally…');worker.postMessage({type:'path',requestId:pathJob,steps:chosenPath,fasta,assembly:getAssembly()});}
-    $('graphPathTsv').onclick=()=>exportPath(false);$('graphPathFasta').onclick=()=>exportPath(true);
+    $('graphPathTsv').onclick=()=>{
+      if(!chosenPath.length||!loaded)return;
+      const steps=chosenPath.map(step=>({...step,length:displayedNodes.get(step.id)?.length,sha256:''}));
+      const metadata={schema:'metahopper-graph-path-1',...identity,source_graph:savedGraph.name,source_sha256:savedGraph.source_sha256};
+      save('metahopper_graph_path.tsv',new Blob([V2Graph.core.pathText(steps,metadata)],{type:'text/tab-separated-values;charset=utf-8'}));
+      pathSummary('Exported '+steps.length+' ordered segments. Generate FASTA on the server with metahopper_export.py -i RUN --path metahopper_graph_path.tsv -o path.fasta.');
+    };
     $('closeGraph').onclick=() => { dialog.close();tip.hidden=true; };
     dialog.addEventListener('close',() => {tip.hidden=true;});
     $('graphDownload').disabled=true;

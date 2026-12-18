@@ -15,7 +15,7 @@ from helper_script._internal import metahopper_v2 as supervised
 REPO = Path(__file__).resolve().parents[1]
 REMOVED = {
     '--from-run': ['/missing/source'],
-    '--assembly-graph': ['assembly.gfa'], '--kraken2-db': ['/missing/database'],
+    '--assembly-graph': ['assembly.gfa'],
     '--no-host': [], '--host-cache-dir': ['/tmp/cache'], '--host-keep-orphans': [],
     '--no-kraken2': [], '--kraken2-confidence': ['0.2'], '--binning-device': ['cuda'],
     '--rescue-coding-density': ['0.5'], '--no-rescue-eukarya': [], '--prefilter-audit': ['1'],
@@ -62,9 +62,9 @@ class PipelineCLITests(unittest.TestCase):
                         self.assertEqual(getattr(first[flag], name), getattr(second[flag], name))
                 if flag not in ('--binning', '--checkm'):
                     self.assertEqual(first[flag].default, second[flag].default)
-        self.assertEqual(first['--binning'].default, ['spraynpray'])
-        self.assertEqual(second['--binning'].default, list(pipeline.BINNING_METHODS))
-        self.assertIn('Supervised defaults to all', second['--binning'].help)
+        self.assertEqual(first['--binning'].default, list(pipeline.DEFAULT_BINNING))
+        self.assertEqual(second['--binning'].default, list(pipeline.DEFAULT_BINNING))
+        self.assertIn('comebin and taxvamb are opt-in', second['--binning'].help)
         self.assertTrue(first['--checkm'].default)
         self.assertFalse(second['--checkm'].default)
 
@@ -82,6 +82,46 @@ class PipelineCLITests(unittest.TestCase):
                 with self.subTest(value=value), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as stopped:
                     parser.parse_args(['--binning', value])
                 self.assertEqual(stopped.exception.code, 2)
+
+    def test_initial_megahit_kmers_and_optional_kraken_are_shared(self):
+        for parser in (pipeline.argument_parser(), supervised.parser()):
+            args = parser.parse_args(['--megahit-kmers', '21,41,61,81,99,119,141',
+                                      '--kraken2-db', '/full/preformatted/db'])
+            self.assertEqual(args.megahit_kmers, [21, 41, 61, 81, 99, 119, 141])
+            self.assertEqual(args.kraken2_profile_db, '/full/preformatted/db')
+            self.assertIsNone(parser.parse_args([]).kraken2_profile_db)
+            for value in ('14', '16', '257', '21,21', '41,21', '21,51', '21,no', '21,', ''):
+                with self.subTest(value=value), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                    parser.parse_args(['--megahit-kmers', value])
+
+    def test_omitting_custom_kmers_preserves_old_assembly_checkpoint_context(self):
+        args = pipeline.argument_parser().parse_args([])
+        config = {'tools': {'megahit': [sys.executable]}}
+        original = pipeline.checkpoint_context(args, config)['assembly']
+        self.assertEqual(set(original), {'min_contig_len', 'tool'})
+        args.megahit_kmers = [21, 41, 61]
+        self.assertEqual(pipeline.checkpoint_context(args, config)['assembly']['megahit_kmers'], [21, 41, 61])
+        args.assembly = '/supplied/assembly.fa'
+        self.assertNotIn('megahit_kmers', pipeline.checkpoint_context(args, config)['assembly'])
+
+    def test_custom_megahit_kmers_reach_only_initial_assembly_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            args = pipeline.argument_parser().parse_args(['--megahit-kmers', '21,41,61', '--min-contig-len', '15'])
+            calls = []
+            class Runner:
+                def run(self, tool, values, label):
+                    calls.append((tool, values, label))
+                    out = Path(values[values.index('-o') + 1]); out.mkdir(parents=True)
+                    (out / 'final.contigs.fa').write_text('>k61_1\n' + 'ACGT' * 10 + '\n')
+            from helper_script._internal.metahopper_state import Checkpoints
+            from helper_script._internal.metahopper_reads import ReadSet
+            with patch.object(pipeline, 'stage_megahit_graph', return_value=False):
+                pipeline.stage_assembly(Runner(), args, root, ReadSet(singles=('single.fq',)), Checkpoints(root, log=lambda _: None))
+            self.assertEqual(calls[0][0], 'megahit')
+            values = calls[0][1]
+            self.assertEqual(values[values.index('--k-list') + 1], '21,41,61')
+            self.assertEqual(values[values.index('-r') + 1], 'single.fq')
 
     def test_assembly_is_a_valid_input_without_reads_and_read2_requires_read1(self):
         args = pipeline.parse_args(['--assembly', 'contigs.fasta', '-o', 'output', '-c', 'config'])

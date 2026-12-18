@@ -95,6 +95,7 @@ class V2Tests(unittest.TestCase):
         return 0
 
     def prepare_v2(self,methods=None,checkm=False):
+        if methods is None: methods = ['all']  # These fixtures explicitly exercise every optional backend.
         argv=['-1',str(self.fixture/'qc/qc.R1.fq.gz'),'-2',str(self.fixture/'qc/qc.R2.fq.gz'),'-o',str(self.output),'-c',str(self.config),'-t','2']
         if methods is not None:argv+=['--binning',*methods]
         if checkm:argv+=['--checkm']
@@ -130,6 +131,73 @@ class V2Tests(unittest.TestCase):
         self.assertFalse((self.output / 'binning/comebin').exists())
         self.assertFalse((self.output / 'binning/taxvamb').exists())
 
+    def test_default_runs_metabat_and_spraynpray_without_optional_binner_preflight(self):
+        argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-2', str(self.fixture / 'qc/qc.R2.fq.gz'),
+                '-o', str(self.output), '-c', str(self.config), '-t', '2']
+        real = b.check_method
+        def check(tools, method):
+            self.assertEqual(method, 'metabat2')
+            return real(tools, method)
+        with patch.object(legacy, 'main', side_effect=self.fake_initial), \
+             patch.object(b, 'check_method', side_effect=check), \
+             patch.object(quality, 'preflight', side_effect=AssertionError('No optional binner/quality dependency')):
+            v2.cli(argv)
+        state = json.loads((self.output / 'v2_run.json').read_text())
+        self.assertEqual(state['binning'], ['metabat2', 'spraynpray'])
+        registry = json.loads((self.output / 'candidate_bins.json').read_text())
+        self.assertEqual(set(registry['sets']), {'taxonomy_genus', 'metabat2_sensitive',
+                                               'metabat2_standard', 'metabat2_specific'})
+        self.assertFalse((self.output / 'binning/comebin').exists())
+        self.assertFalse((self.output / 'binning/taxvamb').exists())
+
+    def test_optional_kraken_profile_reaches_retained_streams_and_is_reused_on_resume(self):
+        from tests.test_profiles import native_report
+        db = self.root / 'kraken-db'; db.mkdir()
+        for name in ('hash.k2d', 'opts.k2d', 'taxo.k2d'): (db / name).write_text('synthetic')
+        counter = self.root / 'kraken-invocations'
+        tool = self.root / 'kraken.py'
+        tool.write_text('import sys\nfrom pathlib import Path\nargs=sys.argv[1:]\n'
+                       f'counter=Path({str(counter)!r})\n'
+                       "with counter.open('a') as f:f.write(' '.join(args)+'\\n')\n"
+                       f"Path(args[args.index('--report')+1]).write_text({native_report()!r})\n")
+        self.tools['kraken2'] = [sys.executable, str(tool)]
+        b.atomic_json(self.config, dict(tools=self.tools))
+        argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-2', str(self.fixture / 'qc/qc.R2.fq.gz'),
+                '-o', str(self.output), '-c', str(self.config), '--binning', 'none',
+                '--kraken2-db', str(db), '--megahit-kmers', '21,41,61']
+        with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
+            v2.cli(argv)
+        self.assertEqual(initial.call_args.args[0].megahit_kmers, [21, 41, 61])
+        self.assertEqual(initial.call_args.args[0].kraken2_profile_db, str(db))
+        commands = counter.read_text().splitlines(); self.assertEqual(len(commands), 2)
+        self.assertIn('--paired', commands[0]); self.assertNotIn('--paired', commands[1])
+        self.assertIn('initial/qc/qc.R1.fq.gz', commands[0])
+        self.assertIn('initial/qc/qc.single.fq.gz', commands[1])
+        registry = json.loads((self.output / 'candidate_bins.json').read_text())
+        self.assertIn('Kraken2 taxonomic profile', report_data(self.output, registry, {})['reports']['kraken2'])
+        with patch.object(legacy, 'main', side_effect=AssertionError('Reuse initial analysis')):
+            v2.cli(['--resume', str(self.output)])
+        self.assertEqual(counter.read_text().splitlines(), commands)
+
+    def test_resume_can_drop_stalled_optional_binners_without_repeating_completed_work(self):
+        real = b.execute_method
+        def fail(output, method, *args, **kwargs):
+            if method == 'comebin': raise RuntimeError('interrupted optional COMEbin')
+            return real(output, method, *args, **kwargs)
+        with patch.object(b, 'execute_method', side_effect=fail), self.assertRaisesRegex(SystemExit, 'COMEbin'):
+            self.prepare_v2(['all'])
+        paths = [p for p in (self.output / 'initial').rglob('*') if p.is_file()]
+        paths += [p for p in (self.output / 'binning').rglob('*') if p.is_file()
+                  and (p.suffix in ('.bam', '.bai') or 'metabat2_' in str(p) or p.name == 'mapping.json')]
+        before = {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths}
+        with patch.object(legacy, 'main', side_effect=AssertionError('Reuse initial analysis')), \
+             patch.object(quality, 'preflight', side_effect=AssertionError('Dropped optional dependency')), \
+             patch.object(b, 'run_command', side_effect=AssertionError('Reuse completed mapping and MetaBAT')):
+            v2.cli(['--resume', str(self.output), '--binning', 'metabat,spraynpray'])
+        self.assertEqual(before, {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths})
+        self.assertEqual(set(json.loads((self.output / 'candidate_bins.json').read_text())['sets']),
+                         {'taxonomy_genus', 'metabat2_sensitive', 'metabat2_standard', 'metabat2_specific'})
+
     def test_metabat_alone_creates_no_taxonomic_bins(self):
         registry = self.prepare_v2(['metabat'])
         self.assertEqual(set(registry['sets']), {'metabat2_sensitive', 'metabat2_standard', 'metabat2_specific'})
@@ -139,6 +207,62 @@ class V2Tests(unittest.TestCase):
         registry = self.prepare_v2(['spraynpray'])
         self.assertEqual(registry['sets'], ['taxonomy_genus'])
         self.assertFalse((self.output / 'binning').exists())
+
+    def test_megahit_graph_is_backfilled_and_embedded_without_rerunning_assembly(self):
+        source = {'k15_' + str(i): seq for i, seq in enumerate(self.records.values(), 1)}
+        legacy.write_fasta(self.fixture / 'megahit/final.contigs.fa', source.items())
+        b.table(self.fixture / 'final/assembly/contig_provenance.tsv',
+                [dict(final_contig=cid, source_record=sid, source_type='original')
+                 for cid, sid in zip(self.records, source)], ['final_contig', 'source_record', 'source_type'])
+        registry = self.prepare_v2(['spraynpray'])
+        graph = self.output / 'initial/megahit/assembly.gfa'
+        self.assertTrue(graph.is_file())
+        source_fasta = self.output / 'initial/megahit/final.contigs.fa'
+        before = b.sha(source_fasta), source_fasta.stat().st_mtime_ns
+        data = report_data(self.output, registry, {})
+        embedded = data['assembly_graph']
+        self.assertEqual(embedded['name'], 'megahit/assembly.gfa')
+        self.assertIn('S\tk15_1\t*\tLN:i:30000', embedded['gfa'])
+        self.assertIn('P\t' + next(iter(self.records)) + '\tk15_1+\t*', embedded['gfa'])
+        self.assertNotIn(next(iter(source.values())), embedded['gfa'])
+        for path in (graph, graph.with_name('assembly_graph.json')):
+            path.unlink()
+        with patch.object(legacy, 'main', side_effect=AssertionError('Do not reassemble')), \
+             patch.object(b, 'execute_method', side_effect=AssertionError('Do not rebin')):
+            v2.cli(['--refresh-report', str(self.output)])
+        self.assertTrue(graph.is_file())
+        self.assertEqual((b.sha(source_fasta), source_fasta.stat().st_mtime_ns), before)
+        text = (self.output / 'metahopper_report.html').read_text()
+        self.assertIn('"assembly_graph":{"name":"megahit/assembly.gfa"', text)
+
+    def test_embedded_graph_keeps_long_connections_and_ignores_gap_records(self):
+        source = self.fixture / 'megahit/assembly.gfa'
+        count = 200010
+        with source.open('w') as handle:
+            for i, (cid, seq) in enumerate(self.records.items()):
+                handle.write(f'S\tnative_{cid}\t{seq}\n')
+            for i in range(count):
+                handle.write(f'S\tbridge_{i}\t*\tLN:i:4\n')
+                if i:
+                    handle.write(f'L\tbridge_{i-1}\t+\tbridge_{i}\t+\t0M\n')
+            ids = ['native_' + cid for cid in self.records]
+            handle.write(f'L\t{ids[0]}\t+\tbridge_0\t+\t0M\n')
+            handle.write(f'L\tbridge_{count-1}\t+\t{ids[1]}\t+\t0M\n')
+            handle.write(f'J\t{ids[0]}\t+\t{ids[1]}\t+\t100\n')
+        registry = self.prepare_v2(['spraynpray'])
+        gfa = report_data(self.output, registry, {})['assembly_graph']['gfa']
+        self.assertEqual(sum(line.startswith('S\t') for line in gfa.splitlines()), count + 2)
+        self.assertEqual(sum(line.startswith('L\t') for line in gfa.splitlines()), count + 1)
+        self.assertNotIn('\nJ\t', gfa)
+
+    def test_imported_report_embeds_existing_source_graph_without_changing_source(self):
+        original = self.legacy_source()
+        graph = self.fixture / 'megahit/assembly.gfa'
+        graph.write_text(''.join(f'S\t{cid}\t{seq}\n' for cid, seq in original.items()))
+        before = {p: (b.sha(p), p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
+        registry = self.imported_v2(['spraynpray'])
+        self.assertIsNotNone(report_data(self.output, registry, {})['assembly_graph'])
+        self.assertEqual({p: (b.sha(p), p.stat().st_mtime_ns) for p in before}, before)
 
     def test_assembly_only_overrides_requested_read_binners_before_preflight(self):
         for requested, expected in [('all', ['taxonomy_genus']), ('metabat,comebin,taxvamb', [])]:
@@ -292,7 +416,7 @@ class V2Tests(unittest.TestCase):
         hits.parent.mkdir(); hits.write_text('original supplied hits\n')
         argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-2', str(self.fixture / 'qc/qc.R2.fq.gz'),
                 '--assembly', str(self.catalogue), '--diamond-hits', str(hits),
-                '-o', str(self.output), '-c', str(self.config), '-t', '2']
+                '-o', str(self.output), '-c', str(self.config), '-t', '2', '--binning', 'all']
         real = b.execute_method
         def fail(output, method, *args, **kwargs):
             if method == 'comebin': raise RuntimeError('interrupted COMEbin training')
@@ -364,6 +488,7 @@ class V2Tests(unittest.TestCase):
         return original
 
     def imported_v2(self,methods=None):
+        if methods is None: methods = ['all']
         args=['--resume',str(self.fixture),'-o',str(self.output),'-c',str(self.config),'-t','2']
         if methods is not None:args+=['--binning',*methods]
         with patch.object(legacy,'main',side_effect=AssertionError('Import must not rerun the V1 pipeline')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
@@ -467,7 +592,7 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(json.loads((out/'chosen_bins.json').read_text())[0]['mode'],'normal')
         self.assertTrue((out/'metahopper_final_bins.zip').exists())
 
-    def test_default_all_backends_with_opt_in_quality_and_standalone_report(self):
+    def test_explicit_all_backends_with_opt_in_quality_and_standalone_report(self):
         before=b.sha(Path(legacy.__file__))
         registry=self.prepare_v2(checkm=True)
         sets={r['set'] for r in registry['bins']}
@@ -811,9 +936,11 @@ elif name=='comebin':
         write_report(self.output,registry,{})
         html=(self.output/'metahopper_report.html').read_text()
         self.assertIn('id="showGraph"',html)
-        self.assertIn('id="graphFile"',html)
+        self.assertNotIn('id="graphFile"',html)
         self.assertIn('id="assemblyFile"',html)
-        self.assertIn('id="graphPathFasta"',html)
+        self.assertNotIn('id="graphPathFasta"',html)
+        self.assertIn('id="graphPathTsv"',html)
+        self.assertIn('metahopper_export.py -i RUN --path path.tsv -o path.fasta',html)
         self.assertIn('const V2Sequences',html)
         self.assertIn('new Worker(url)',html)
         self.assertNotIn('__GRAPH_SCRIPT__',html)

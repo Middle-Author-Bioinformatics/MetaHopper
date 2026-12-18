@@ -13,7 +13,7 @@ from helper_script._internal import metahopper_pipeline as legacy
 from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_state import digest, output_lock
 from helper_script._internal import metahopper_v2_quality as quality
-from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import
+from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import, preliminary_reference
 from helper_script._internal.metahopper_v2_comebin import recover_no_seeds, read_skip
 
 VERSION = '2.0.0-dev11'
@@ -157,7 +157,7 @@ def run(args, supplied):
     destination = Path(args.out).expanduser().resolve() if args.out else None
     resuming = bool(requested_source and (destination is None or destination == requested_source))
     if resuming:
-        allowed = {'resume', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm'}
+        allowed = {'resume', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm', 'kraken2_profile_db'}
         if supplied - allowed:
             raise ValueError('Resume reuses saved initial-analysis settings; start a new run for different inputs/settings')
         root = requested_source
@@ -175,7 +175,7 @@ def run(args, supplied):
         if root.exists() and any(p.name != 'pipeline.lock' for p in root.iterdir()): raise ValueError('Use a new empty V2 output directory, or --resume an existing V2 run')
         source_run = requested_source
         if source_run:
-            allowed = {'resume', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm'}
+            allowed = {'resume', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm', 'kraken2_profile_db'}
             if supplied - allowed: raise ValueError('--resume RUN -o NEW_DIR inherits saved QC/taxonomy settings; omit read and initial-analysis options')
             if (source_run / 'v2_run.json').is_file():
                 source_record = json.loads((source_run / 'v2_run.json').read_text())
@@ -216,9 +216,14 @@ def run(args, supplied):
     device = saved.get('device', 'cpu')
     seed = args.seed if 'seed' in supplied else saved.get('seed', args.seed)
     if not 0 <= seed < 2**31: raise ValueError('Seed must be within 0..2147483647')
-    if resuming and (methods != saved_methods or device != saved.get('device') or seed != saved.get('seed')):
-        raise ValueError('Changing candidate methods/device/seed requires a new V2 output directory')
+    if resuming and (not set(methods).issubset(saved_methods) or device != saved.get('device') or seed != saved.get('seed')):
+        raise ValueError('Adding candidate methods or changing device/seed requires a new V2 output directory; methods may be removed on resume')
     config = load_config(config_path)
+    profile_db = (args.kraken2_profile_db if 'kraken2_profile_db' in supplied else
+                  saved.get('kraken2_profile_db') or getattr(initial_args, 'kraken2_profile_db', None))
+    if profile_db:
+        from helper_script._internal.metahopper_profiles import preflight_kraken
+        profile_db = str(preflight_kraken(config, profile_db))
     # COMEbin uses CheckM markers internally, independently of candidate QC.
     if (args.checkm and methods) or 'comebin' in methods:
         tools, identities = quality.preflight(config)
@@ -232,6 +237,7 @@ def run(args, supplied):
         saved.update(version=VERSION, status='running', config=str(Path(config_path).resolve()), threads=threads, memory=memory,
                      binning=methods, requested_binning=requested_methods, skipped_binning=skipped_binning,
                      binning_schema=2, taxonomy_ranks=tax_ranks, device=device, seed=seed)
+        if profile_db: saved['kraken2_profile_db'] = profile_db
         b.atomic_json(root / 'v2_run.json', saved)
         try:
             if source_run:
@@ -249,6 +255,13 @@ def run(args, supplied):
                 initial_args.requested_binning = list(initial_args.binning)
                 print('Supervised mode: eukaryotic coding-density rescue enabled; automatic genome expansion disabled.', flush=True)
                 legacy.main(initial_args)
+            if profile_db:
+                from helper_script._internal.metahopper_profiles import run_kraken
+                source = read_source(root)
+                retained = b.read_libraries([source])[0]['reads']
+                run_kraken(legacy.Runner(config, root / 'initial', memory), profile_db, retained,
+                           preliminary_reference(source), root / 'initial', threads,
+                           log=legacy.note)
             if any(method != 'spraynpray' for method in methods):
                 work = root / 'binning'
                 with b.locked(work):

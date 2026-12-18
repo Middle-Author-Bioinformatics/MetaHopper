@@ -36,6 +36,19 @@ VERSION = '1.227'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 BINNING_METHODS = ('spraynpray', 'metabat2', 'comebin', 'taxvamb')
+DEFAULT_BINNING = ('metabat2', 'spraynpray')
+
+
+def megahit_kmers(value):
+    try:
+        values = [int(k.strip()) for k in value.split(',')]
+    except ValueError:
+        raise argparse.ArgumentTypeError('MEGAHIT k-mers must be a comma-separated list of integers') from None
+    if not values or any(k < 15 or k > 255 or k % 2 == 0 for k in values):
+        raise argparse.ArgumentTypeError('MEGAHIT k-mers must be odd integers from 15 to 255')
+    if any(b <= a or b - a > 28 for a, b in zip(values, values[1:])):
+        raise argparse.ArgumentTypeError('MEGAHIT k-mers must increase strictly, with adjacent differences at most 28')
+    return values
 
 
 def binning_methods(values):
@@ -181,6 +194,12 @@ def checkpoint_context(args, config):
     # Per-bin reuse must also change when host filtering changes, even if a
     # supplied assembly and aggregate coverage/pool counts happen to be equal.
     if getattr(args, 'host', None): contexts['reassembly']['host_filter'] = contexts['host_filter']
+    if not args.assembly and getattr(args, 'megahit_kmers', None):
+        contexts['assembly']['megahit_kmers'] = args.megahit_kmers
+    database = getattr(args, 'kraken2_profile_db', None)
+    if database:
+        contexts['kraken2_profile'] = dict(tool=tool('kraken2'), database=str(database),
+            files=[fingerprint(Path(database) / name) for name in ('hash.k2d', 'opts.k2d', 'taxo.k2d')])
     return contexts
 
 
@@ -490,6 +509,9 @@ def candidate_decision(before, after, retained, min_retained=0.95, max_inflation
 # Validation
 # ---------------------------------------------------------------------------------------
 def validate(args, config):
+    if getattr(args, 'kraken2_profile_db', None):
+        from helper_script._internal.metahopper_profiles import preflight_kraken
+        args.kraken2_profile_db = str(preflight_kraken(config, args.kraken2_profile_db))
     if getattr(args, 'diamond_hits', None) and not args.assembly:
         raise ValueError('--diamond-hits requires --assembly')
     for p in [getattr(args, 'diamond_hits', None), args.read1, args.read2, args.assembly, getattr(args, 'assembly_graph', None),
@@ -559,7 +581,8 @@ def stage_phyloflash(runner, args, config, out, ck):
     if args.skip_phyloflash or not args.read1:
         ck.skip('phyloflash', 'No reads supplied or --skip-phyloflash'); note('1    phyloFlash skipped'); return
     completed = out / 'phyloflash' / 'phyloflash_all.tsv'
-    if ck.get('phyloflash', inputs=[args.read1, args.read2], required=[completed]): return
+    report = out / 'phyloflash' / 'sample.phyloFlash.html'
+    if ck.get('phyloflash', inputs=[args.read1, args.read2], required=[completed, report]): return
     note('1    phyloFlash SSU survey')
     directory = out / 'work' / 'phyloflash'
     if directory.exists(): shutil.rmtree(directory)
@@ -573,12 +596,18 @@ def stage_phyloflash(runner, args, config, out, ck):
     source = directory / 'sample.phyloFlash.NTUfull_abundance.csv'
     if not source.exists(): raise RuntimeError('phyloFlash produced no NTU abundance CSV; see logs/phyloflash.log')
     abundance = phyloflash_abundance(source)
+    html_report = directory / 'sample.phyloFlash.html'
+    if not html_report.is_file() or not html_report.stat().st_size:
+        raise RuntimeError('phyloFlash produced no HTML report; see logs/phyloflash.log')
     (out / 'phyloflash').mkdir(exist_ok=True)
+    for path in directory.glob('*.csv'):
+        shutil.copy2(path, out / 'phyloflash' / path.name)
+    shutil.copy2(html_report, report)
     shutil.copy(source, out / 'phyloflash' / 'NTUfull_abundance.csv')
     tsv(out / 'phyloflash' / 'phyloflash_all.tsv', abundance,
         ['lineage', 'ssu_count', 'retained', 'reason', 'rank_retained', 'fraction_all_ssu', 'fraction_retained_ssu'])
     shutil.rmtree(directory)
-    ck.done('phyloflash', [out / 'phyloflash' / 'phyloflash_all.tsv'])
+    ck.done('phyloflash', [completed, report])
 
 
 def stage_qc(runner, args, out, ck):
@@ -647,7 +676,7 @@ def stage_retained_reads(runner, args, out, ck):
 
 
 def stage_megahit_graph(out, ck, force=False):
-    """Save the optional graph independently of the expensive assembly cache."""
+    """Save the default graph independently of the expensive assembly cache."""
     from helper_script.metahopper_graph import export_megahit_graph
     directory = out / 'megahit'
     outputs = [directory / 'assembly.gfa', directory / 'assembly_graph.json']
@@ -661,7 +690,7 @@ def stage_megahit_graph(out, ck, force=False):
         exported = export_megahit_graph(out, force=force)
         ck.done('megahit_graph', outputs)
         note(f'     MEGAHIT graph: {exported["segments"]:,} segments; {exported["links"]:,} links '
-             f'({exported["source_scope"]})')
+             f'({exported["source_scope"]}); saved to {directory / "assembly.gfa"}')
         return True
     except (OSError, ValueError) as exc:
         ck.fail('megahit_graph', str(exc))
@@ -692,6 +721,7 @@ def stage_assembly(runner, args, out, reads, ck):
         dataset = read_set(reads)
         cmd = (['-1', dataset.paired[0], '-2', dataset.paired[1]] if dataset.paired else [])
         if dataset.singles: cmd += ['-r', ','.join(map(str, dataset.singles))]
+        if getattr(args, 'megahit_kmers', None): cmd += ['--k-list', ','.join(map(str, args.megahit_kmers))]
         runner.run('megahit', cmd + ['-o', mdir, '-t', args.threads, '-m', args.memory * 1024 ** 3,
                                      '--min-contig-len', args.min_contig_len], 'megahit')
         source = mdir / 'final.contigs.fa'
@@ -804,6 +834,8 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
 
 
 def main(args):
+    if args.assembly and getattr(args, 'megahit_kmers', None):
+        note('Supplied assembly: --megahit-kmers is ignored because MEGAHIT is not run.')
     if getattr(args, 'supervised_no_expansion', False):
         args.skip_reassembly = True
         args.bounded_kmer_walk = False
@@ -872,6 +904,12 @@ def run_pipeline(args, config, out):
         stage_phyloflash(runner, args, config, out, ck)
         reads = stage_retained_reads(runner, args, out, ck)
         assembly = stage_assembly(runner, args, out, reads, ck)
+        if getattr(args, 'kraken2_profile_db', None):
+            from helper_script._internal.metahopper_profiles import run_kraken
+            profile_outputs = [out / 'kraken2' / name for name in ('kraken2.report.tsv', 'kraken2.krona.html', 'profile.json')]
+            if not ck.get('kraken2_profile', inputs=list(reads) or [assembly], required=profile_outputs):
+                run_kraken(runner, args.kraken2_profile_db, reads, assembly, out, args.threads, log=note)
+                ck.done('kraken2_profile', profile_outputs)
         seqs = load_sequences(assembly)
         ids = list(seqs); lengths = {c: len(s) for c, s in seqs.items()}
         tax = Taxonomy(config['taxdump'])
@@ -1615,6 +1653,10 @@ def argument_parser(*, supervised=False, version=VERSION):
     p.add_argument('--memory', type=int, default=64, help='Memory in GB; resume keeps the saved value unless supplied')
     p.add_argument('--diamond-hits', help='Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings')
     p.add_argument('--assembly', help='Use this FASTA instead of MEGAHIT; reads are optional. Without reads, skip coverage, expansion, metabat2, comebin and taxvamb')
+    p.add_argument('--megahit-kmers', type=megahit_kmers, metavar='K,K,...',
+                   help='Initial MEGAHIT k-mer sizes: odd integers 15..255, increasing with steps <=28; omitted uses MEGAHIT defaults')
+    p.add_argument('--kraken2-db', dest='kraken2_profile_db', metavar='ABSOLUTE_DB_PATH',
+                   help='Enable Kraken2 profiling with an existing preformatted database at this full path; also write an interactive taxonomic HTML report')
     p.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
     p.set_defaults(host_cache_dir=None, host_keep_orphans=False, binning_schema=2,
                    rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
@@ -1638,11 +1680,11 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--min-bin-length', type=int, default=50000, help='Small taxonomic bins cascade to the next called higher rank')
     g.add_argument('--min-bin-contigs', type=int, default=1, help='Minimum taxonomic bin contig count')
     g.add_argument('--binning', nargs='+', action=BinningAction, metavar='METHOD[,METHOD...]',
-                   default=list(BINNING_METHODS) if supervised else ['spraynpray'],
+                   default=list(DEFAULT_BINNING),
                    help='none skips all binning; all runs spraynpray, metabat2, comebin and taxvamb. '
                         'spraynpray makes genus-level taxonomic partitions; metabat is an alias for metabat2. '
                         'Accepts comma-separated or space-separated methods. Without reads, metabat2/comebin/taxvamb are skipped with a warning. '
-                        'Supervised defaults to all; unsupervised defaults to spraynpray')
+                        'Both workflows default to metabat2 and spraynpray; comebin and taxvamb are opt-in')
     g.add_argument('--checkm', action='store_true', default=not supervised,
                    help='CheckM and QUAST quality assessment; automatic on unsupervised final bins, optional on supervised candidates')
     g = p.add_argument_group('BinaRena and SSU profiling (shared)')

@@ -66,7 +66,7 @@ class ReportRefreshTests(unittest.TestCase):
              patch('helper_script.metahopper_package.create_package', side_effect=AssertionError('No package')):
             self.assertEqual(report.main(), 0)
         self.assertEqual(self.snapshot(), before)
-        self.assertIn('MetaHopper · Bins and BinaRena', target.read_text())
+        self.assertIn('MetaHopper · PhyloFlash, Bin Summary and BinaRena', target.read_text())
 
     def test_final_bins_never_fall_back_to_preliminary_sequences(self):
         (self.root / 'final/assembly/consolidated_contigs.fasta').unlink()
@@ -99,6 +99,21 @@ class ReportRefreshTests(unittest.TestCase):
         data = saved_report_data(report.RunLayout(self.root, 'preliminary'))
         self.assertEqual([p['id'] for p in data['points']], ['original'])
         self.assertEqual(data['stage'], 'preliminary')
+
+    def test_saved_unsupervised_report_embeds_default_megahit_graph(self):
+        self.write('megahit/final.contigs.fa', '>k3_1\nACGTACGT\n>k3_2\nGGCC\n>k3_3\nAAAA\n')
+        self.write('final/assembly/contig_provenance.tsv',
+                   'final_contig\tsource_record\tsource_type\n'
+                   'final_a\tk3_1\toriginal\nfinal_b\tk3_2\toriginal\nunbinned\tk3_3\toriginal\n')
+        paths = [self.root / name for name in ('megahit/final.contigs.fa', 'final/assembly/consolidated_contigs.fasta')]
+        before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in paths}
+        with patch('subprocess.run', side_effect=AssertionError('No assembly or mapping during refresh')):
+            data = saved_report_data(report.RunLayout(self.root, 'final'))
+        self.assertTrue((self.root / 'megahit/assembly.gfa').is_file())
+        self.assertIn('P\tfinal_a\tk3_1+\t*', data['assembly_graph']['gfa'])
+        self.assertNotIn('ACGTACGT', data['assembly_graph']['gfa'])
+        for path, identity in before.items():
+            self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), identity)
 
     def test_unbinned_run_refresh_keeps_the_contig_plot_without_inventing_bins(self):
         shutil.rmtree(self.root / 'final/bins')
