@@ -518,6 +518,39 @@ class V2Tests(unittest.TestCase):
             v2.cli(['--resume',str(self.output)])
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['status'],'completed')
 
+    def test_taxvamb_multiple_parents_recovery_preserves_other_completed_methods(self):
+        for n, row in enumerate(self.calls):
+            row.update(genus='Sodalis', species='Sodalis_sp', family='Family' + str(n))
+        b.table(self.fixture / 'final/classification/contig_classification.tsv', self.calls, list(self.calls[0]))
+        with patch.object(b, 'taxvamb_taxonomy', side_effect=lambda output: output / 'taxonomy.tsv'), \
+             self.assertRaisesRegex(SystemExit, 'non-zero exit status 1'):
+            self.prepare_v2()
+        work = self.output / 'binning'
+        self.assertIn('"Sodalis" has multiple parents', (work / 'taxvamb/run.log').read_text())
+        self.assertEqual(json.loads((work / 'comebin/result.json').read_text())['status'], 'completed')
+        # V2 refreshes this bookkeeping file on resume; check its contents separately.
+        context = (work / 'comebin/v2_context.json').read_bytes()
+        files = [work / name for name in ('input_manifest.json', 'mapping.json', 'taxonomy.tsv')]
+        files += [p for p in (self.output / 'initial').rglob('*') if p.is_file()]
+        files += [p for p in work.rglob('*') if p.is_file() and p.name != 'v2_context.json' and
+                  (p.suffix in ('.bam', '.bai') or any(part in ('comebin', 'metabat2_sensitive',
+                   'metabat2_standard', 'metabat2_specific') for part in p.relative_to(work).parts))]
+        before = {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in files}
+        with patch.object(legacy, 'main', side_effect=AssertionError('Reuse the completed initial stage')), \
+             patch.object(quality, 'preflight', return_value=(self.tools, self.identities)):
+            v2.cli(['--resume', str(self.output)])
+        after = {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in files}
+        self.assertEqual(before, after, [name for name in before if before[name] != after[name]])
+        self.assertEqual((work / 'comebin/v2_context.json').read_bytes(), context)
+        result = json.loads((work / 'taxvamb/result.json').read_text())
+        self.assertEqual(result['status'], 'completed')
+        self.assertIn('taxvamb/taxonomy.tsv', result['files'])
+        self.assertIn('taxvamb/taxonomy_adjustments.tsv', result['files'])
+        self.assertTrue((self.output / 'metahopper_report.html').is_file())
+        b.package(work)
+        with zipfile.ZipFile(work / 'alternative_binning.zip') as archive:
+            self.assertIn('taxvamb/taxonomy_adjustments.tsv', archive.namelist())
+
     def failing_marker_backend(self, repeated=False, unmatched=False, status=3):
         # Training is a fixture; preserve its artifact to prove recovery does not rerun it.
         template = r'''

@@ -7,7 +7,7 @@ from pathlib import Path as _Path
 import sys as _sys
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 import csv
 from datetime import datetime, timezone
@@ -110,6 +110,39 @@ def taxonomy_path(row):
         if any(c in value for c in ';\t\r\n'): raise ValueError('Invalid taxonomy label: ' + value)
         labels.append(value)
     return ';'.join(labels)
+
+
+def taxvamb_taxonomy(output):
+    """Export only unambiguous lineage prefixes; retain all contigs and original calls."""
+    source = output / 'taxonomy.tsv'
+    rows = read_table(source, ['contigs', 'predictions'])
+    lineages = [row['predictions'].split(';') if row['predictions'] else [] for row in rows]
+    ranks, parents = defaultdict(set), defaultdict(set)
+    for lineage in lineages:
+        for rank, name in enumerate(lineage):
+            ranks[name].add(rank)
+            parents[name].add(lineage[rank - 1] if rank else None)
+    ambiguous = {name for name in ranks if len(ranks[name]) > 1 or len(parents[name]) > 1}
+    if not ambiguous: return source
+    adjusted, audit = [], []
+    for row, lineage in zip(rows, lineages):
+        cut = next((rank for rank, name in enumerate(lineage) if name in ambiguous), len(lineage))
+        prediction = ';'.join(lineage[:cut])
+        adjusted.append(dict(contigs=row['contigs'], predictions=prediction))
+        if cut < len(lineage):
+            name = lineage[cut]
+            audit.append(dict(contig=row['contigs'], conflicting_taxon=name,
+                              reason='multiple_ranks' if len(ranks[name]) > 1 else 'multiple_parents',
+                              original_lineage=row['predictions'], taxvamb_lineage=prediction))
+    directory = output / 'taxvamb'; directory.mkdir(exist_ok=True)
+    target, report = directory / 'taxonomy.tsv', directory / 'taxonomy_adjustments.tsv'
+    table(target, adjusted, ['contigs', 'predictions'])
+    table(report, audit, ['contig', 'conflicting_taxon', 'reason', 'original_lineage', 'taxvamb_lineage'])
+    print(f'WARNING: TaxVAMB shortened {len(audit)} conflicting lineages to their last unambiguous rank; '
+          f'all contigs retained. Details: {report}', flush=True)
+    if not any(row['predictions'] for row in adjusted):
+        raise ValueError('TaxVAMB has no unambiguous taxonomy labels; review ' + str(report))
+    return target
 
 
 def prepare(root, output, minimum=2500, include_unclassified=False):
@@ -371,7 +404,7 @@ def method_commands(output, method, tools, threads, device, seed, minimum_bin):
                 prefix(tools, 'metabat2') + ['-i', str(reference), '-a', str(depth), '-o', str(raw / 'bin'), '-m', str(minimum), '-s', str(minimum_bin), '-t', str(threads), '--seed', str(seed)]]
     if method == 'taxvamb':
         return [prefix(tools, 'vamb') + ['bin', 'taxvamb', '--outdir', str(raw), '--fasta', str(reference), '--bamdir', str(bams),
-                                       '--taxonomy', str(output / 'taxonomy.tsv'), '--minfasta', str(minimum_bin), '-m', str(minimum), '-p', str(threads), '--seed', str(seed), '-o', *(['--cuda'] if device == 'cuda' else [])]]
+                                       '--taxonomy', str(taxvamb_taxonomy(output)), '--minfasta', str(minimum_bin), '-m', str(minimum), '-p', str(threads), '--seed', str(seed), '-o', *(['--cuda'] if device == 'cuda' else [])]]
     batch = min(1024, max(2, prepared['selected_contigs'] // 2))
     return [prefix(tools, 'comebin') + ['-a', str(reference), '-o', str(raw), '-p', str(bams), '-t', str(threads), '-d', device, '-s', str(seed), '-b', str(batch)]]
 
@@ -473,6 +506,8 @@ def execute_method(output, method, tools, threads, device, seed, minimum_bin, dr
         verify_bams(output, mapping)
         counts = normalize(output, method, minimum_bin)
         files = [directory / 'summary.tsv', directory / 'membership.tsv', directory / 'unbinned.fasta', *sorted((directory / 'bins').glob('*.fasta'))]
+        if method == 'taxvamb':
+            files += [directory / name for name in ('taxonomy.tsv', 'taxonomy_adjustments.tsv') if (directory / name).is_file()]
         native_table = (raw / 'vaevae_clusters_unsplit.tsv' if method == 'taxvamb' else
                         raw / 'comebin_res/comebin_res.tsv' if method == 'comebin' else None)
         if native_table is not None and native_table.is_file():
