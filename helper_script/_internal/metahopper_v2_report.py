@@ -10,6 +10,43 @@ from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_report_theme import THEME_CSS, THEME_SCRIPT
 
 
+def saved_assembly_graph(root, contig_ids, stage='final'):
+    """Embed graph topology, preserving source IDs and all connecting segments."""
+    from helper_script.metahopper_graph import build_catalog
+    from helper_script._internal.metahopper_v2_import import read_source
+    root = Path(root)
+    initial = root / 'initial' if (root / 'initial').is_dir() else root
+    if not initial.is_dir():
+        return None
+    source = read_source(root) if (root / 'v2_run.json').is_file() else initial
+    extra = [path for folder in ('megahit', 'assembly') for pattern in ('*.gfa', '*.gfa.gz')
+             for path in (source / folder).glob(pattern)] if source != initial else []
+    catalogue = build_catalog(initial, stage=stage, contig_ids=contig_ids, graph_paths=extra, compact=False)
+    graph = next((graph for graph in catalogue['graphs'] if graph.get('construction') == 'megahit_kmer_overlaps'), None)
+    if graph is None and len(catalogue['graphs']) == 1:
+        graph = catalogue['graphs'][0]
+    if graph is None:
+        return None
+    lines = ['H\tVN:Z:1.0\tTS:Z:' + graph.get('construction', 'assembly_graph') +
+             '\tSC:Z:' + graph.get('source_scope', 'saved_graph')]
+    for node in graph['nodes']:
+        line = f'S\t{node["id"]}\t*'
+        if node['length']:
+            line += f'\tLN:i:{node["length"]}'
+        if node.get('depth') is not None:
+            line += f'\tDP:f:{node["depth"]}'
+        lines.append(line)
+    lines.extend(f'L\t{edge["source"]}\t{edge["source_orient"]}\t{edge["target"]}\t'
+                 f'{edge["target_orient"]}\t{edge["overlap"]}'
+                 for edge in graph['links'] if edge.get('kind', 'L') == 'L')
+    for cid, mappings in catalogue['contigs'].items():
+        mapping = mappings[0]
+        if mapping['graph'] == graph['id'] and mapping['steps'] != [[cid, '+']]:
+            steps = ','.join(segment + orientation for segment, orientation in mapping['steps'])
+            lines.append(f'P\t{cid}\t{steps}\t*')
+    return dict(name=graph['source'], gfa='\n'.join(lines) + '\n')
+
+
 def report_data(root, registry, metrics, features=None):
     root = Path(root)
     catalogue = Path(registry['catalogue'])
@@ -32,7 +69,8 @@ def report_data(root, registry, metrics, features=None):
         bins.append(item)
     return dict(schema='metahopper-v2-report-1', catalogue_sha256=registry['catalogue_sha256'],
                 candidate_signature=registry['signature'], points=points, bins=bins, sets=registry.get('sets', sorted({r['set'] for r in bins})),
-                backend_status=registry.get('backend_status', []))
+                backend_status=registry.get('backend_status', []),
+                assembly_graph=saved_assembly_graph(root, {p['id'] for p in points}))
 
 
 HTML = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -63,7 +101,7 @@ __THEME_CSS__
 <div class="plotwrap"><div class="plot-column"><div class="controls"><button id="zoomMode" aria-pressed="false" title="Scroll to zoom; drag to pan"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 6 6" stroke="currentColor" stroke-width="2"/></svg> Zoom</button><button id="fit">Fit plot</button><button id="fitSelected">Fit selection</button><button id="zoomIn" aria-label="Zoom in">＋ Zoom in</button><button id="zoomOut" aria-label="Zoom out">− Zoom out</button><button id="clear">Clear selection</button><button id="showGraph">Assembly graph</button><label><input id="hideSaved" type="checkbox" checked> Hide saved contigs</label></div><p id="modeHint" class="hint">Selection mode: drag to lasso; Shift adds to the selection.</p><canvas id="canvas" aria-label="Contig scatter plot"></canvas><div id="legend"></div><p id="shown" class="hint"></p><p class="hint">Name filters match contig IDs and displayed bin names, including Unassigned. Tiny dots disappear with square/cube sizes; Uniform size shows all contigs.</p></div>
 <aside class="sidebar"><h2>Save a bin</h2><p id="selected" class="selection-count"></p><div style="margin:0 0 14px"><div class="hint">Selected genome size</div><strong id="selectionSize" aria-live="polite" style="font-size:1.15rem;color:var(--ink)">0 bp</strong></div><label>Bin name<input id="label" list="savedNames" autocomplete="off" placeholder="Name this bin…"></label><datalist id="savedNames"></datalist><div class="side-actions"><button id="assign" class="p">Save selection as bin</button><button id="unassign" title="Select contigs from a saved bin to put them back in the working plot">Unsave selection</button><button id="undo">Undo</button></div><p id="status" class="status" role="status"></p><p class="hint">Saved contigs leave the working plot. Click a saved bin below to review it, or uncheck Hide saved contigs.</p><h2 style="margin-top:20px">Saved bins</h2><p id="savedSummary" class="hint"></p><ul id="savedBins" class="saved-bins"></ul><button id="exportSaved" class="p">Export saved bins (.tsv)</button><p class="hint">Exports only the bins you saved. Use metahopper_export.py to recover a directory of curated FASTAs from the TSV, then pass that directory to metahopper_expand.py with the saved sample run.</p><p class="hint">Export the TSV to keep your bins beyond this open report.</p><h2 style="margin-top:20px">Local assembly</h2><button id="loadAssembly">Load assembly FASTA</button><input id="assemblyFile" type="file" accept=".fasta,.fa,.fna,.fasta.gz,.fa.gz,.fna.gz" hidden><p id="assemblyStatus" class="hint" role="status">Load the matching assembly to download bin FASTAs. Otherwise use the TSV with the backend helper.</p><button id="exportFasta" disabled>Download saved bins (.zip)</button><details class="complete-set"><summary>Complete bin set</summary><p id="curatedSummary" class="hint"></p><button id="export">Export complete bin set (.tsv)</button><button id="exportCompleteFasta" disabled>Download complete bins (.zip)</button><p class="hint">Includes untouched bins from the starting candidate set.</p></details></aside></div><div id="tooltip" hidden></div>
 <dialog id="graphDialog" aria-labelledby="graphTitle"><div class="controls"><h2 id="graphTitle">Assembly graph for selected contigs</h2><button id="closeGraph">Close</button></div>
-<p class="hint">Load a GFA1 graph from the same preliminary assembly. The file stays on this computer.</p>
+<p class="hint">The saved assembly graph opens automatically when available. Load the original GFA1 file to export graph-path sequences or inspect another graph. The file stays on this computer.</p>
 <div class="controls"><button id="loadGraph">Load assembly graph</button><input id="graphFile" type="file" accept=".gfa,.gfa.gz" hidden><label>Node limit<select id="graphLimit"><option value="500">500</option><option value="1000">1,000</option><option value="2000">2,000</option></select></label><label>Display<select id="graphComponent" disabled><option value="all">All components</option></select></label><button id="graphFit">Fit graph</button><button id="graphDownload">Download SVG</button></div>
 <p id="graphStatus" class="status" role="status">Choose a GFA file to explore the selected contigs.</p><div class="controls"><button id="graphPathUndo" disabled>Undo last segment</button><button id="graphPathClear" disabled>Clear path</button><button id="graphPathReverse" disabled>Reverse path</button><button id="graphPathTsv" disabled>Export path (.tsv)</button><button id="graphPathFasta" disabled>Export path (.fasta)</button></div><p id="graphPathStatus" class="status" role="status">Click linked segments in order to select a path.</p><div id="graphStage"></div><div id="graphTip" role="tooltip" hidden></div>
 <p class="hint">Orange: selected contig segments. Gray: connecting segments. Blue outline: your chosen path. Missing coverage means no segment-level depth is available; colors do not encode coverage. Scroll to zoom; drag to pan. Width reflects segment length. Lines show graph connections; a connection alone does not establish that contigs belong in the same bin.</p>

@@ -647,7 +647,7 @@ def stage_retained_reads(runner, args, out, ck):
 
 
 def stage_megahit_graph(out, ck, force=False):
-    """Save the optional graph independently of the expensive assembly cache."""
+    """Save the default graph independently of the expensive assembly cache."""
     from helper_script.metahopper_graph import export_megahit_graph
     directory = out / 'megahit'
     outputs = [directory / 'assembly.gfa', directory / 'assembly_graph.json']
@@ -661,7 +661,7 @@ def stage_megahit_graph(out, ck, force=False):
         exported = export_megahit_graph(out, force=force)
         ck.done('megahit_graph', outputs)
         note(f'     MEGAHIT graph: {exported["segments"]:,} segments; {exported["links"]:,} links '
-             f'({exported["source_scope"]})')
+             f'({exported["source_scope"]}); saved to {directory / "assembly.gfa"}')
         return True
     except (OSError, ValueError) as exc:
         ck.fail('megahit_graph', str(exc))

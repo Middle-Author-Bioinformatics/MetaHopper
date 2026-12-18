@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=path.join(__dirname,'../helper_script/_internal'),html=fs.readFileSync(path.join(root,'metahopper_v2_report.py'),'utf8');
 const hash=s=>createHash('sha256').update(s).digest('hex'),seqs={a:'ACGTT',bridge:'TTACC',b:'CCGGG'};
 const data={phase:'candidate',catalogue_sha256:'catalogue',candidate_signature:'signature',sets:['taxonomy_genus'],points:Object.entries(seqs).map(([id,s],i)=>({id,length:s.length,sequence_sha256:hash(s),coverage:[10,4,1000][i],GC:40+i*10,coding_density:.5+i*.1})),bins:[{id:'alpha',set:'taxonomy_genus',label:'Alpha',members:['a','b'],quality:{}},{id:'beta',set:'taxonomy_genus',label:'Beta',members:['bridge'],quality:{}}]};
+data.assembly_graph={name:'initial/megahit/assembly.gfa',gfa:'S\traw_a\t*\tLN:i:5\nS\tbridge\t*\tLN:i:5\nS\traw_b\t*\tLN:i:5\nL\traw_a\t+\tbridge\t+\t2M\nL\tbridge\t+\traw_b\t+\t2M\nP\ta\traw_a+\t*\nP\tb\traw_b+\t*\n'};
 const elements=new Map(),blobs=new Map(),downloads=[],errors=[];let serial=0,arcs=[];
 class Element {
  constructor(tag='div'){this.tag=tag;this.children=[];this.style={};this.value='';this.checked=false;this.hidden=false;this.disabled=false;this.clientWidth=800;this.clientHeight=540;this.attributes={};const classes=new Set();this.classList={add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)};}
@@ -40,7 +41,14 @@ async function until(check){for(let i=0;i<400;i++){if(check())return;await new P
 function graphClick(id,move=0){const svg=el('graphStage').children[0],node=svg.querySelectorAll('[data-segment]').find(n=>n.getAttribute('data-segment')===id);assert(node,'graph segment '+id+' must be displayed');svg.onpointerdown({button:0,target:node.querySelector('rect'),clientX:100,clientY:100,pointerId:1});svg.onpointerup({clientX:100+move,clientY:100,pointerId:1});}
 (async()=>{
  el('rows').children[0].children[0].children[0].click();assert.equal(el('selected').textContent,'2 selected');
- click('showGraph');el('graphFile').files=[new File(['S\ta\tACGTT\nS\tbridge\tTTACC\nS\tb\tCCGGG\nL\ta\t+\tbridge\t+\t2M\nL\tbridge\t+\tb\t+\t2M\n'],'assembly.gfa')];el('graphFile').onchange();
+ // The backend topology must open offline without a file upload, including renamed report IDs.
+ click('showGraph');
+ await until(()=>el('graphStage').children.length>0);
+ assert(el('graphStatus').textContent.includes('2/2 contigs mapped'));
+ assert(el('graphStage').children[0].querySelectorAll('[data-segment]').some(n=>n.getAttribute('data-segment')==='bridge'));
+ graphClick('raw_a');assert.equal(el('graphPathFasta').disabled,true);assert.equal(el('graphPathTsv').disabled,false);
+ // Loading a complete GFA replaces the embedded topology and enables sequence export.
+ el('graphFile').files=[new File(['S\ta\tACGTT\nS\tbridge\tTTACC\nS\tb\tCCGGG\nL\ta\t+\tbridge\t+\t2M\nL\tbridge\t+\tb\t+\t2M\n'],'assembly.gfa')];el('graphFile').onchange();
  await until(()=>el('graphStage').children.length>0);
  const bridge=el('graphStage').children[0].querySelectorAll('[data-segment]').find(n=>n.getAttribute('data-segment')==='bridge');bridge.onpointermove({clientX:10,clientY:20});assert(el('graphTip').textContent.includes('4.00× (mapped contig)'),'unselected report contig supplies connector coverage');
  graphClick('a',20);assert(el('graphPathStatus').textContent.includes('Click linked'),'panning cannot select a path');

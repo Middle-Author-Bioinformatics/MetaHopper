@@ -344,7 +344,7 @@ def compact_catalog(result, min_nodes=200000, hops=2):
     return result
 
 
-def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_nodes=4000000):
+def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_nodes=4000000, compact=True):
     root = Path(root).resolve()
     if not root.is_dir() or stage not in ('final', 'preliminary'):
         raise ValueError('Graph input must be an existing run directory with a final or preliminary bin set')
@@ -515,7 +515,8 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
         if node.get('depth') is None and len(set(values)) == 1:
             node['depth'] = values[0]
             node['depth_source'] = 'mapped_contig'
-    compact_catalog(result)
+    if compact:
+        compact_catalog(result)
     result['counts'] = dict(graphs=len(result['graphs']), matched_contigs=len(result['contigs']),
                             unmatched_contigs=len(result['unmapped']))
     return result

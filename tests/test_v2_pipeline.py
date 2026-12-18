@@ -140,6 +140,62 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(registry['sets'], ['taxonomy_genus'])
         self.assertFalse((self.output / 'binning').exists())
 
+    def test_megahit_graph_is_backfilled_and_embedded_without_rerunning_assembly(self):
+        source = {'k15_' + str(i): seq for i, seq in enumerate(self.records.values(), 1)}
+        legacy.write_fasta(self.fixture / 'megahit/final.contigs.fa', source.items())
+        b.table(self.fixture / 'final/assembly/contig_provenance.tsv',
+                [dict(final_contig=cid, source_record=sid, source_type='original')
+                 for cid, sid in zip(self.records, source)], ['final_contig', 'source_record', 'source_type'])
+        registry = self.prepare_v2(['spraynpray'])
+        graph = self.output / 'initial/megahit/assembly.gfa'
+        self.assertTrue(graph.is_file())
+        source_fasta = self.output / 'initial/megahit/final.contigs.fa'
+        before = b.sha(source_fasta), source_fasta.stat().st_mtime_ns
+        data = report_data(self.output, registry, {})
+        embedded = data['assembly_graph']
+        self.assertEqual(embedded['name'], 'megahit/assembly.gfa')
+        self.assertIn('S\tk15_1\t*\tLN:i:30000', embedded['gfa'])
+        self.assertIn('P\t' + next(iter(self.records)) + '\tk15_1+\t*', embedded['gfa'])
+        self.assertNotIn(next(iter(source.values())), embedded['gfa'])
+        for path in (graph, graph.with_name('assembly_graph.json')):
+            path.unlink()
+        with patch.object(legacy, 'main', side_effect=AssertionError('Do not reassemble')), \
+             patch.object(b, 'execute_method', side_effect=AssertionError('Do not rebin')):
+            v2.cli(['--refresh-report', str(self.output)])
+        self.assertTrue(graph.is_file())
+        self.assertEqual((b.sha(source_fasta), source_fasta.stat().st_mtime_ns), before)
+        text = (self.output / 'metahopper_report.html').read_text()
+        self.assertIn('"assembly_graph":{"name":"megahit/assembly.gfa"', text)
+
+    def test_embedded_graph_keeps_long_connections_and_ignores_gap_records(self):
+        source = self.fixture / 'megahit/assembly.gfa'
+        count = 200010
+        with source.open('w') as handle:
+            for i, (cid, seq) in enumerate(self.records.items()):
+                handle.write(f'S\tnative_{cid}\t{seq}\n')
+            for i in range(count):
+                handle.write(f'S\tbridge_{i}\t*\tLN:i:4\n')
+                if i:
+                    handle.write(f'L\tbridge_{i-1}\t+\tbridge_{i}\t+\t0M\n')
+            ids = ['native_' + cid for cid in self.records]
+            handle.write(f'L\t{ids[0]}\t+\tbridge_0\t+\t0M\n')
+            handle.write(f'L\tbridge_{count-1}\t+\t{ids[1]}\t+\t0M\n')
+            handle.write(f'J\t{ids[0]}\t+\t{ids[1]}\t+\t100\n')
+        registry = self.prepare_v2(['spraynpray'])
+        gfa = report_data(self.output, registry, {})['assembly_graph']['gfa']
+        self.assertEqual(sum(line.startswith('S\t') for line in gfa.splitlines()), count + 2)
+        self.assertEqual(sum(line.startswith('L\t') for line in gfa.splitlines()), count + 1)
+        self.assertNotIn('\nJ\t', gfa)
+
+    def test_imported_report_embeds_existing_source_graph_without_changing_source(self):
+        original = self.legacy_source()
+        graph = self.fixture / 'megahit/assembly.gfa'
+        graph.write_text(''.join(f'S\t{cid}\t{seq}\n' for cid, seq in original.items()))
+        before = {p: (b.sha(p), p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
+        registry = self.imported_v2(['spraynpray'])
+        self.assertIsNotNone(report_data(self.output, registry, {})['assembly_graph'])
+        self.assertEqual({p: (b.sha(p), p.stat().st_mtime_ns) for p in before}, before)
+
     def test_assembly_only_overrides_requested_read_binners_before_preflight(self):
         for requested, expected in [('all', ['taxonomy_genus']), ('metabat,comebin,taxvamb', [])]:
             with self.subTest(requested=requested):

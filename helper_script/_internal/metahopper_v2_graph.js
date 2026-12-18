@@ -231,11 +231,11 @@ const V2Graph = (() => {
       } catch (error) { self.postMessage({type:request.type==='path'?'pathError':'error',requestId:request.requestId,text:error.message}); }
     };
   }
-  function mount({points, getSelection,getAssembly=()=>null}) {
+  function mount({points, getSelection,getAssembly=()=>null,savedGraph=null}) {
     const $ = id => document.getElementById(id), dialog = $('graphDialog'), stage = $('graphStage'), tip = $('graphTip');
     let worker = null, loaded = false, snapshot = [], requestId = 0, currentResult = null, svg = null, group = null, drag = null;
     let transform = {x:0,y:0,k:1}, bounds = null, source = '',chosenPath=[],pathBusy=false;
-    let displayedNodes=new Map(),pathJob=0,exportId=0;
+    let displayedNodes=new Map(),pathJob=0,exportId=0,topologyOnly=false;
     const message = text => { $('graphStatus').textContent = text; };
     const element = (tag, attrs = {}, text) => {
       const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -254,6 +254,7 @@ const V2Graph = (() => {
     function save(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
     function pathSummary(error='') {
       for(const id of ['graphPathUndo','graphPathClear','graphPathReverse','graphPathTsv','graphPathFasta'])$(id).disabled=pathBusy||!chosenPath.length;
+      if(topologyOnly)$('graphPathFasta').disabled=true;
       $('graphPathStatus').textContent=error||(chosenPath.length?chosenPath.map(s=>s.id+s.orientation).join(' → '):'Click linked segments in order to select a path.');
       if(group)for(const node of group.querySelectorAll('[data-segment]')) {
         const selected=chosenPath.some(s=>s.id===node.getAttribute('data-segment')),rect=node.querySelector('rect');
@@ -358,11 +359,15 @@ const V2Graph = (() => {
     $('showGraph').onclick=() => {
       snapshot=getSelection().map(p => ({id:p.id,length:p.length,coverage:p.coverage}));
       if (!snapshot.length) return;
-      dialog.showModal(); if(loaded)request(); else message('Choose a GFA1 file for these '+snapshot.length+' selected contigs.');
+      dialog.showModal();
+      if(loaded)request();
+      else if(savedGraph?.gfa)loadFile(new File([savedGraph.gfa],savedGraph.name),true);
+      else message('Choose a GFA1 file for these '+snapshot.length+' selected contigs.');
     };
     $('loadGraph').onclick=() => $('graphFile').click();
-    $('graphFile').onchange=() => {
-      const file=$('graphFile').files?.[0]; if(!file)return;
+    function loadFile(file,metadataOnly=false) {
+      if(!file)return;
+      topologyOnly=metadataOnly;
       worker?.terminate();worker=null;loaded=false;source='';chosenPath=[];pathBusy=false;pathJob=0;clear();$('graphMapping').textContent='';
       if(typeof Worker==='undefined'){message('Local graph loading requires browser Web Worker support.');return;}
       try {
@@ -386,7 +391,8 @@ const V2Graph = (() => {
         message('Reading '+file.name+' locally…');
         worker.postMessage({type:'load',file,identities:points.map(p => ({id:p.id,length:p.length,coverage:p.coverage,sequence_sha256:p.sequence_sha256}))});
       } catch(error){message('Could not start the local graph reader: '+error.message);}
-    };
+    }
+    $('graphFile').onchange=() => loadFile($('graphFile').files?.[0]);
     $('graphComponent').onchange=()=>{if(currentResult){chosenPath=[];render(currentResult,$('graphComponent').value);}};
     $('graphLimit').onchange=request; $('graphFit').onclick=fit;
     $('graphPathUndo').onclick=()=>{chosenPath.pop();pathSummary();};
