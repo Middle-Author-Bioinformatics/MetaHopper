@@ -66,7 +66,7 @@ class ReportRefreshTests(unittest.TestCase):
              patch('helper_script.metahopper_package.create_package', side_effect=AssertionError('No package')):
             self.assertEqual(report.main(), 0)
         self.assertEqual(self.snapshot(), before)
-        self.assertIn('MetaHopper · Bins and BinaRena', target.read_text())
+        self.assertIn('MetaHopper · PhyloFlash, Bin Summary and BinaRena', target.read_text())
 
     def test_final_bins_never_fall_back_to_preliminary_sequences(self):
         (self.root / 'final/assembly/consolidated_contigs.fasta').unlink()

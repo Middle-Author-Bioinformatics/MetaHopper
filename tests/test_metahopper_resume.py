@@ -110,7 +110,7 @@ class PipelineTests(unittest.TestCase):
         self.config = write(self.root / 'config.json', json.dumps({'diamond_db': str(database), 'taxdump': str(taxdump)}))
         self.tokens = ['-1', str(self.raw), '--assembly', str(self.assembly), '-o', str(self.out), '-c', str(self.config),
                        '--prefilter', 'none', '--skip-phyloflash', '--inspect', 'off', '--ranks', 'phylum,genus',
-                       '--min-bin-length', '1000', '--checkm']
+                       '--min-bin-length', '1000', '--checkm', '--binning', 'spraynpray']
         self.counts = Counter(); self.fail_tool = None; self.fail_label = None
         self.real_validate = pipeline.validate
         self.patches = [patch.object(pipeline, 'validate'), patch.object(pipeline, 'Taxonomy', return_value=object()),

@@ -168,6 +168,30 @@ def sequence_key(seq):
     return (len(seq), hashlib.sha256(seq.encode('ascii')).hexdigest())
 
 
+def graph_source_id(path, root):
+    path, root = Path(path).resolve(), Path(root).resolve()
+    if path.is_relative_to(root):
+        return path.relative_to(root).as_posix()
+    return 'external/' + hashlib.sha256(str(path).encode()).hexdigest()[:12] + '/' + path.name
+
+
+def saved_graph_sources(root):
+    """Only graph locations recorded by the saved pipeline, never arbitrary TSV paths."""
+    root = Path(root).resolve()
+    initial = root / 'initial' if (root / 'v2_run.json').is_file() else root
+    sources = [initial]
+    if (root / 'v2_run.json').is_file():
+        state = json.loads((root / 'v2_run.json').read_text())
+        if state.get('source_run'): sources.append(Path(state['source_run']).resolve())
+    result = {}
+    for source in sources:
+        for folder in ('megahit', 'assembly', 'reassembly'):
+            for path in (source / folder).rglob('*.gfa*'):
+                if path.is_file() and (path.name.endswith('.gfa') or path.name.endswith('.gfa.gz')):
+                    result[graph_source_id(path, initial)] = path.resolve()
+    return result
+
+
 def path_steps(text):
     # GFA1.2 semicolons mark jumps; a path still identifies these segments.
     parts = re.split(r'(?<=[+-])[,;]', text)
@@ -391,10 +415,7 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
         path = Path(path).resolve()
         if path in loaded:
             return loaded[path]
-        try:
-            graph_id = path.relative_to(root).as_posix()
-        except ValueError:
-            graph_id = 'external/' + hashlib.sha256(str(path).encode()).hexdigest()[:12] + '/' + path.name
+        graph_id = graph_source_id(path, root)
         try:
             data = load_gfa(path, graph_id, max_nodes, sequence_queries=sequence_queries)
         except (ValueError, OSError) as e:
@@ -431,6 +452,11 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
                                  if kind == 'original' for r in rows}
             original_sequences = {final_to_original[c]: s for c, s in fasta(root / 'final/assembly/consolidated_contigs.fasta')
                                   if c in final_to_original}
+    # Older reports renamed contigs without keeping the original MEGAHIT ID.
+    # Recover those mappings by exact sequence, including reverse complements.
+    missing_originals = {row['final_contig'] for (kind, _, _), rows in by_source.items()
+                         if kind == 'original' for row in rows if row.get('source_record') not in original_sequences}
+    fallback_sequences = {cid: seq for cid, seq in fasta(reference) if cid in missing_originals} if reference else {}
 
     def matching(data, name, seq=None, alias=None):
         graph, nodes, paths, seq_index = data
@@ -480,7 +506,7 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
                 cid, original = row['final_contig'], row.get('source_record', '')
                 matches = []
                 for data in datas:
-                    steps, method = matching(data, original, original_sequences.get(original))
+                    steps, method = matching(data, original, original_sequences.get(original, fallback_sequences.get(cid)))
                     if steps:
                         matches.append(dict(graph=data[0]['id'], steps=steps, method=method))
                 if len(matches) == 1:
