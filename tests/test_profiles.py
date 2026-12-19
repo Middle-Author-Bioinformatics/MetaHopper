@@ -161,6 +161,7 @@ class PhyloFlashRetentionTests(unittest.TestCase):
         self.reads = self.root / 'reads.fq'; self.reads.write_text('@r\nACGT\n+\nIIII\n')
         self.args = argparse.Namespace(skip_phyloflash=False, read1=str(self.reads), read2=None, threads=2)
         self.calls = 0
+        self.commands = []
         self.native = '<!doctype html><svg><text>phyloFlash native</text></svg><a href="sample.mapratio.csv">CSV</a>'
 
     def runner(self, include_html=True):
@@ -168,8 +169,12 @@ class PhyloFlashRetentionTests(unittest.TestCase):
         class Runner:
             def run(self, tool, args, label, cwd):
                 test.calls += 1
+                test.commands.append(args)
                 (cwd / 'sample.phyloFlash.NTUfull_abundance.csv').write_text('Bacteria;Test,4\n')
                 (cwd / 'sample.mapratio.csv').write_text('mapped,4\n')
+                (cwd / 'sample.all.final.fasta').write_text('>SSU\nACGT\n')
+                (cwd / 'sample.SSU.collection.fasta.tree').write_text('(SSU,reference);\n')
+                (cwd / 'sample.poscov.svg').write_text('<svg/>')
                 if include_html: (cwd / 'sample.phyloFlash.html').write_text(test.native)
         return Runner()
 
@@ -177,14 +182,39 @@ class PhyloFlashRetentionTests(unittest.TestCase):
         pipeline.stage_phyloflash(runner, self.args, {'phyloflash_db': '/synthetic/db'}, self.root,
                                   Checkpoints(self.root, log=lambda _: None))
 
-    def test_native_html_and_csv_are_saved_before_work_is_removed_and_reused(self):
+    def test_full_survey_outputs_are_saved_before_work_is_removed_and_reused(self):
         self.stage(self.runner())
+        command = self.commands[0]
+        for flag in ('-emirge', '-poscov', '-treemap', '-html', '-log'):
+            self.assertIn(flag, command)
+        for flag in ('-skip_spades', '-noemirge', '-zip', '-everything'):
+            self.assertNotIn(flag, command)
+        self.assertEqual(command[command.index('-taxlevel') + 1], '8')
         self.assertEqual((self.root / 'phyloflash/sample.phyloFlash.html').read_text(), self.native)
         self.assertEqual((self.root / 'phyloflash/sample.mapratio.csv').read_text(), 'mapped,4\n')
+        self.assertEqual((self.root / 'phyloflash/sample.all.final.fasta').read_text(), '>SSU\nACGT\n')
+        self.assertEqual((self.root / 'phyloflash/sample.SSU.collection.fasta.tree').read_text(), '(SSU,reference);\n')
+        self.assertEqual((self.root / 'phyloflash/sample.poscov.svg').read_text(), '<svg/>')
         self.assertFalse((self.root / 'work/phyloflash').exists())
         self.stage(self.runner()); self.assertEqual(self.calls, 1)
         (self.root / 'phyloflash/sample.phyloFlash.html').unlink()
         self.stage(self.runner()); self.assertEqual(self.calls, 2)
+
+    def test_old_mapping_only_checkpoint_does_not_skip_full_survey(self):
+        self.stage(self.runner())
+        # A previous release recorded this step without the new analysis options.
+        ck = Checkpoints(self.root, log=lambda _: None)
+        ck.get('phyloflash', inputs=[self.args.read1, self.args.read2])
+        ck.done('phyloflash', [self.root / 'phyloflash/phyloflash_all.tsv',
+                              self.root / 'phyloflash/sample.phyloFlash.html'])
+        self.stage(self.runner()); self.assertEqual(self.calls, 2)
+
+    def test_missing_sequences_trigger_regeneration_and_stale_outputs_are_removed(self):
+        self.stage(self.runner())
+        (self.root / 'phyloflash/sample.all.final.fasta').unlink()
+        stale = self.root / 'phyloflash/old.final.fasta'; stale.write_text('>old\nAAAA\n')
+        self.stage(self.runner()); self.assertEqual(self.calls, 2)
+        self.assertFalse(stale.exists())
 
     def test_missing_native_html_is_an_error_and_keeps_diagnostic_work(self):
         with self.assertRaisesRegex(RuntimeError, 'no HTML report'):

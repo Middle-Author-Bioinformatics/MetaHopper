@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MetaHopper 1.227: taxonomy partitions, assembly-graph review and optional functional annotation.
+"""MetaHopper: taxonomy partitions, assembly-graph review and optional functional annotation.
 
 Workflow
   1  phyloFlash SSU survey                     (context only)
@@ -33,9 +33,11 @@ from helper_script._internal.metahopper_state import Checkpoints, fingerprint, s
 from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc, load_legacy_kraken_reads  # noqa: E402
 from helper_script._internal import metahopper_nr_subset as nr_subset, metahopper_scg as scg  # noqa: E402
 
-VERSION = '1.228'
+VERSION = '1.229'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
+# The analyses enabled by -everything, keeping individual results instead of a tar archive.
+PHYLOFLASH_ARGS = ['-emirge', '-poscov', '-treemap', '-html', '-log', '-taxlevel', '8']
 BINNING_METHODS = ('spraynpray', 'metabat2', 'comebin', 'taxvamb')
 DEFAULT_BINNING = ('metabat2', 'spraynpray')
 
@@ -588,15 +590,16 @@ def stage_phyloflash(runner, args, config, out, ck):
         ck.skip('phyloflash', 'No reads supplied or --skip-phyloflash'); note('1    phyloFlash skipped'); return
     completed = out / 'phyloflash' / 'phyloflash_all.tsv'
     report = out / 'phyloflash' / 'sample.phyloFlash.html'
-    if ck.get('phyloflash', inputs=[args.read1, args.read2], required=[completed, report]): return
-    note('1    phyloFlash SSU survey')
+    if ck.get('phyloflash', inputs=[args.read1, args.read2], options=PHYLOFLASH_ARGS,
+              required=[completed, report]): return
+    note('1    phyloFlash SSU survey: SPAdes, EMIRGE, positional coverage and interactive HTML')
     directory = out / 'work' / 'phyloflash'
     if directory.exists(): shutil.rmtree(directory)
     directory.mkdir(parents=True)
     with opn(args.read1) as f:
         f.readline(); length = len(f.readline().strip())
     cmd = ['-lib', 'sample', '-read1', args.read1, '-dbhome', config['phyloflash_db'], '-CPUs', args.threads,
-           '-readlength', min(max(length, 50), 500), '-skip_spades', '-noemirge']
+           '-readlength', min(max(length, 50), 500), *PHYLOFLASH_ARGS]
     if args.read2: cmd += ['-read2', args.read2]
     runner.run('phyloFlash.pl', cmd, 'phyloflash', cwd=directory)
     source = directory / 'sample.phyloFlash.NTUfull_abundance.csv'
@@ -605,15 +608,18 @@ def stage_phyloflash(runner, args, config, out, ck):
     html_report = directory / 'sample.phyloFlash.html'
     if not html_report.is_file() or not html_report.stat().st_size:
         raise RuntimeError('phyloFlash produced no HTML report; see logs/phyloflash.log')
-    (out / 'phyloflash').mkdir(exist_ok=True)
-    for path in directory.glob('*.csv'):
-        shutil.copy2(path, out / 'phyloflash' / path.name)
-    shutil.copy2(html_report, report)
-    shutil.copy(source, out / 'phyloflash' / 'NTUfull_abundance.csv')
+    destination = out / 'phyloflash'
+    if destination.exists(): shutil.rmtree(destination)
+    destination.mkdir()
+    # phyloFlash has already removed its temporary mapping/assembly files. Preserve
+    # its surviving reports, sequences, alignments, trees and statistics together.
+    for path in directory.iterdir():
+        if path.is_file(): shutil.copy2(path, destination / path.name)
+    shutil.copy(source, destination / 'NTUfull_abundance.csv')
     tsv(out / 'phyloflash' / 'phyloflash_all.tsv', abundance,
         ['lineage', 'ssu_count', 'retained', 'reason', 'rank_retained', 'fraction_all_ssu', 'fraction_retained_ssu'])
     shutil.rmtree(directory)
-    ck.done('phyloflash', [completed, report])
+    ck.done('phyloflash', sorted(destination.iterdir()))
 
 
 def stage_qc(runner, args, out, ck):
@@ -1723,7 +1729,7 @@ def argument_parser(*, supervised=False, version=VERSION):
                    help='Initial MEGAHIT k-mer sizes: odd integers 15..255, increasing with steps <=28; omitted uses MEGAHIT defaults')
     p.add_argument('--kraken2-db', dest='kraken2_profile_db', metavar='ABSOLUTE_DB_PATH',
                    help='Enable Kraken2 profiling with an existing preformatted database at this full path; also write an interactive taxonomic HTML report')
-    p.add_argument('--scg-hmm', metavar='FILE', help='Single-copy-gene HMM file; defaults to config scg_hmm or bundled SCG.hmm')
+    p.add_argument('--scg-hmm', metavar='FILE', help='Single-copy-gene HMM file; defaults to config scg_hmm or the bundled 104 bacterial marker HMMs')
     p.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
     p.set_defaults(host_cache_dir=None, host_keep_orphans=False, binning_schema=2,
                    rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
@@ -1762,7 +1768,7 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--binarena-force', action='store_true', help='Allow ordination above the contig limit')
     g.add_argument('--binarena-seed', type=int, default=42, help='Ordination random seed')
     g.add_argument('--binarena-include-excluded', action='store_true', help='Also ordinate excluded contigs; all remain listed in the feature table')
-    g.add_argument('--skip-phyloflash', action='store_true', help='Skip the initial phyloFlash SSU survey')
+    g.add_argument('--skip-phyloflash', action='store_true', help='Skip the phyloFlash SSU survey (SPAdes, EMIRGE, positional coverage and interactive HTML)')
     g = p.add_argument_group('taxon-seeded SPAdes assembly (shared)')
     g.add_argument('--skip-reassembly', action='store_true', help='Skip automatic taxon-seeded SPAdes assembly')
     g.add_argument('--reassemble-rank', default='genus', help='Taxonomic rank for targeted reassembly')
