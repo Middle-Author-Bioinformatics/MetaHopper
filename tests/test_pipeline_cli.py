@@ -67,7 +67,7 @@ class PipelineCLITests(unittest.TestCase):
         self.assertEqual(second['--binning'].default, list(pipeline.DEFAULT_BINNING))
         self.assertIn('comebin and taxvamb are opt-in', second['--binning'].help)
         self.assertTrue(first['--checkm'].default)
-        self.assertFalse(second['--checkm'].default)
+        self.assertTrue(second['--checkm'].default)
 
     def test_explicit_binning_choices_lists_and_metabat_alias_in_both_workflows(self):
         cases = [(['none'], []), (['all'], list(pipeline.BINNING_METHODS)),
@@ -154,9 +154,15 @@ class PipelineCLITests(unittest.TestCase):
                 parser.parse_args(['--qc-min', '75'])
             self.assertEqual(stopped.exception.code, 2)
 
+    def test_retired_per_bin_refinement_and_expansion_flags_are_rejected(self):
+        for parser in (pipeline.argument_parser(), supervised.parser()):
+            for flag in ('--target-coverage','--min-retained','--max-length-inflation','--bounded-kmer-walk'):
+                with self.subTest(flag=flag), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                    parser.parse_args([flag,'1'])
+
     def test_unsupervised_stage_flags_cannot_be_silently_accepted_by_supervised(self):
         flags = {'--ranks': ['genus'], '--annotate': ['bakta'], '--pathways': ['pathwaygenie'],
-                 '--skip-report': [], '--force-overwrite': [], '--bounded-kmer-walk': ['Alpha'],
+                 '--skip-report': [], '--force-overwrite': [],
                  '--inspect': ['all'], '--report-max-points': ['50']}
         with patch.object(supervised, 'run', side_effect=AssertionError('Must reject before running')):
             for flag, values in flags.items():

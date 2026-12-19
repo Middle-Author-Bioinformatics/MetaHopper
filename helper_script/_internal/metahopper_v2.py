@@ -16,7 +16,7 @@ from helper_script._internal import metahopper_v2_quality as quality
 from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import, preliminary_reference
 from helper_script._internal.metahopper_v2_comebin import recover_no_seeds, read_skip
 
-VERSION = '2.0.0-dev13'
+VERSION = '2.0.0-dev14'
 RANKS = ('genus',)
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 
@@ -103,7 +103,7 @@ def candidate_registry(root):
             unclassified = path.stem == 'Unclassified' or path.stem.startswith('unclassified_')
             evaluate = (not rank) or (rank == 'genus' and not unclassified and domains <= {'Bacteria', 'Archaea'})
             reason = '' if evaluate else ('Taxonomic quality assessment is genus-only' if rank != 'genus' else
-                                        'Unclassified or domain-only catch-all bin' if unclassified else 'Outside prokaryotic quality scope')
+                                         'Unclassified or domain-only catch-all bin' if unclassified else 'Outside prokaryotic quality scope')
             bins.append(dict(id=f'{set_id}__{n:05d}', set=set_id, rank=rank, label=path.stem,
                              fasta=str(path.resolve()), members=members, evaluate=evaluate, quality_note=reason,
                              domains=sorted(domains), input_sha256=b.sha(path)))
@@ -252,9 +252,11 @@ def run(args, supplied):
                 initial_args.rescue_eukarya = True
                 initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
                 initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'
-                initial_args.binning = ['spraynpray'] if tax_ranks else []
+                # The first SprayNPray pass supplies seeds even when final output
+                # is restricted to composition/coverage binners.
+                initial_args.binning = ['spraynpray'] if methods else []
                 initial_args.requested_binning = list(initial_args.binning)
-                print('Supervised mode: coding-density rescue enabled; taxon-seeded SPAdes assembly before candidate binning; manual expansion remains separate.', flush=True)
+                print('Supervised mode: coding-density rescue enabled; one pooled SPAdes second assembly followed by fresh candidate binning; manual expansion remains separate.', flush=True)
                 legacy.main(initial_args)
             if profile_db:
                 from helper_script._internal.metahopper_profiles import run_kraken
@@ -307,6 +309,7 @@ def run(args, supplied):
             registry = candidate_registry(root)
             metrics = {}
             if args.checkm and registry['bins']:
+                print('Assessing candidate bins with CheckM and QUAST.', flush=True)
                 metrics = quality.assess(registry['bins'], root / 'quality', config, threads, memory, identities)
             else:
                 print('Candidate binning complete; skipping optional CheckM/QUAST and writing report.' if methods else

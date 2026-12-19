@@ -236,10 +236,10 @@ class PipelineTests(unittest.TestCase):
         with patch.object(pipeline.tb,'classify_hits',side_effect=votes),patch.object(pipeline,'stream_mapping',side_effect=mapping):
             self.execute()
         seeds=captured[0]
-        self.assertEqual(seeds['c2'],'unclassified_Bacteria')
-        self.assertEqual(seeds['c3'],'unclassified_Viruses')
+        self.assertEqual(seeds['c2'],pipeline.POOLED_SEEDS)
+        self.assertEqual(seeds['c3'],pipeline.POOLED_SEEDS)
         self.assertNotIn('c4',seeds)
-        self.assertEqual(self.counts['spades.py'],3)
+        self.assertEqual(self.counts['spades.py'],1)
 
     def test_unmatched_spades_proteins_do_not_inherit_the_seed_taxonomy_or_drop_contigs(self):
         original_run=self.run_tool
@@ -282,9 +282,9 @@ class PipelineTests(unittest.TestCase):
             self.assertIn('final/quast.tsv', archive.namelist())
             self.assertIn('final/quast/genus__Sodalis/report.tsv', archive.namelist())
 
-    def test_missing_candidate_quast_report_is_repaired_without_reassembly(self):
+    def test_missing_final_bin_quast_report_is_repaired_without_reassembly(self):
         self.execute(); first = self.counts.copy()
-        report = self.out / 'reassembly/genus/Sodalis/quast_candidate/report.tsv'
+        report = self.out / 'final/quast/genus__Sodalis/report.tsv'
         report.unlink()
         self.execute(resume=True)
         self.assertEqual(self.counts['spades.py'], first['spades.py'])
@@ -292,33 +292,22 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.counts['quast'], first['quast'] + 2)
         self.assertTrue(report.is_file())
 
-    def test_legacy_candidate_is_scored_with_quast_without_reassembly(self):
-        self.execute(); first = self.counts.copy()
-        result = self.out / 'reassembly/genus/Sodalis/result.json'
-        row = json.loads(result.read_text())
-        for field in ('quality_basis', 'quast_command', 'quast_before', 'quast_after', 'quast_status'):
-            row.pop(field, None)
-        result.write_text(json.dumps(row))
-        proof_path = next(self.out.rglob('reassembly__genus__Sodalis.json'))
-        proof = json.loads(proof_path.read_text())
-        proof['output_stats'] = [fingerprint(path) for path in proof['files']]
-        proof_path.write_text(json.dumps(proof))
-        self.execute(resume=True)
-        self.assertEqual(self.counts['spades.py'], first['spades.py'])
-        self.assertEqual(self.counts['mapping'], first['mapping'])
-        self.assertEqual(self.counts['quast'], first['quast'] + 2)
-        self.assertEqual(json.loads(result.read_text())['quality_basis'], 'quast')
-
-    def test_failed_candidate_quast_keeps_original_and_retries_quality_only(self):
-        self.fail_tool = 'quast'
-        self.execute()
-        result = self.out / 'reassembly/genus/Sodalis/result.json'
-        self.assertEqual(json.loads(result.read_text())['outcome'], 'rejected_quast_failed')
-        first = self.counts.copy()
-        self.execute(resume=True)
-        self.assertEqual(self.counts['spades.py'], first['spades.py'])
-        self.assertEqual(self.counts['mapping'], first['mapping'])
-        self.assertEqual(json.loads(result.read_text())['outcome'], 'accepted')
+    def test_second_assembly_is_used_even_when_it_is_shorter_and_less_contiguous(self):
+        original = self.run_tool
+        def run(tool, arguments, label, **kwargs):
+            original(tool, arguments, label, **kwargs)
+            if tool == 'spades.py':
+                destination = Path(arguments[arguments.index('-o') + 1])
+                write(destination / 'contigs.fasta', '>short\n' + 'A' * 1000 + '\n')
+                (destination / 'assembly_graph_with_scaffolds.gfa').unlink()
+        with patch.object(pipeline.Runner, 'run', side_effect=run): self.execute()
+        records = pipeline.load_sequences(self.out / 'final/assembly/consolidated_contigs.fasta')
+        self.assertEqual(list(records.values()), ['A' * 1000])
+        self.assertTrue((self.out / 'bins/genus/Sodalis.fasta').is_file())
+        row = json.loads((self.out / 'reassembly/genus/pooled/result.json').read_text())
+        self.assertEqual(row['outcome'], 'used_second_assembly')
+        self.assertFalse(row['downsampled'])
+        self.assertEqual(row['expansion_rounds'], 0)
 
     def test_binning_addition_reuses_core_and_failed_method_can_resume(self):
         self.execute(); first = self.counts.copy()
@@ -480,16 +469,20 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.counts['diamond_nr'], first['diamond_nr'] + 1)
 
     def test_failed_candidate_keeps_pools_and_retries_instead_of_becoming_permanent_fallback(self):
-        self.fail_tool = 'spades.py'; self.execute(); first = self.counts.copy()
+        self.fail_tool = 'spades.py'
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit): self.execute()
+        first = self.counts.copy()
         self.assertTrue(list((self.out / 'work/read_pools').glob('*.fq.gz')))
         self.execute()
         self.assertEqual(self.counts['mapping'], first['mapping'])
         self.assertEqual(self.counts['spades.py'], first['spades.py'] + 1)
-        result = json.loads((self.out / 'reassembly/genus/Sodalis/result.json').read_text())
-        self.assertEqual(result['outcome'], 'accepted')
+        result = json.loads((self.out / 'reassembly/genus/pooled/result.json').read_text())
+        self.assertEqual(result['outcome'], 'used_second_assembly')
 
     def test_unfinished_bin_with_missing_pool_regenerates_mapping(self):
-        self.fail_tool = 'spades.py'; self.execute(); first = self.counts.copy()
+        self.fail_tool = 'spades.py'
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit): self.execute()
+        first = self.counts.copy()
         for path in (self.out / 'work/read_pools').glob('*.fq.gz'): path.unlink()
         self.execute()
         self.assertEqual(self.counts['mapping'], first['mapping'] + 1)

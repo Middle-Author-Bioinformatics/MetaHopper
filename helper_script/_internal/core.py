@@ -435,11 +435,17 @@ def _qualstring(qual):
     return pysam.qualities_to_qualitystring(qual)
 
 
-def route_group(records, paired, contig_bins, pools):
+def route_group(records, paired, contig_bins, pools, mapped_orphans=False):
     primary = [r for r in records if not r.is_secondary and not r.is_supplementary]
     good = [r for r in primary if not r.is_unmapped and r.mapping_quality >= 10]
     if paired:
         if len(primary) != 2: raise RuntimeError('Expected two primary records per QNAME; check paired FASTQ synchronization and duplicate IDs.')
+        if mapped_orphans:
+            selected = [(r, contig_bins.get(r.reference_name)) for r in good if contig_bins.get(r.reference_name)]
+            if len(selected) == 1:
+                record, bid = selected[0]
+                pools.write(bid, 'SE', record)
+                return 'accepted_mapped_orphan'
         if len(good) != 2: return 'unmapped_or_ambiguous'
         left = next((r for r in good if r.is_read1), None)
         right = next((r for r in good if r.is_read2), None)
@@ -457,7 +463,7 @@ def route_group(records, paired, contig_bins, pools):
 
 
 def stream_mapping(runner, reference, reads, threads, logname, strict=False, contig_bins=None, pools=None,
-                   breadth=False, keep_index=False):
+                   breadth=False, keep_index=False, mapped_orphans=False):
     """BWA emits each template's records together; stream without a disk SAM/BAM.
 
     Returns ({contig: mean depth}, routing counts) or, with breadth=True,
@@ -499,7 +505,7 @@ def stream_mapping(runner, reference, reads, threads, logname, strict=False, con
                                     if breadth:
                                         a = offset[r.reference_name] + r.reference_start; b = offset[r.reference_name] + r.reference_end
                                         covered[a:b] = ones[:b-a]
-                            if pools: counts[route_group(records, len(lane) == 2, contig_bins, pools)] += 1
+                            if pools: counts[route_group(records, len(lane) == 2, contig_bins, pools, mapped_orphans)] += 1
                     code = proc.wait()
                     if code: raise RuntimeError(f'BWA failed ({code}); see {log}')
                 except BaseException:

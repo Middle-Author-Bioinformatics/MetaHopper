@@ -47,6 +47,20 @@ def number(value, label):
     return value
 
 
+def assess_external_candidates(root, methods, config, threads=16, memory=64, identities=None):
+    """Use the same assessment for native candidate sets in an unsupervised run."""
+    root = Path(root); requested = []
+    for folder in sorted((root / 'binning').glob('*')):
+        method = 'metabat2' if folder.name.startswith('metabat2_') else folder.name
+        proof = folder / 'result.json'
+        if method not in methods or not proof.is_file(): continue
+        if json.loads(proof.read_text()).get('status') != 'completed': continue
+        requested += [dict(id=f'{folder.name}__{n:05d}', fasta=str(path))
+                      for n, path in enumerate(sorted((folder / 'bins').glob('*.fasta')), 1)]
+    if not requested: return {}
+    return assess(requested, root / 'binning/quality', config, threads, memory, identities)
+
+
 def quast_metrics(runner, fasta, output, threads=16, label='quast'):
     """Measure the exact submitted FASTA with QUAST, including every contig."""
     fasta, output = Path(fasta), Path(output)

@@ -137,6 +137,22 @@ class ReportRefreshTests(unittest.TestCase):
         self.assertEqual(data['sets'], ['metabat2'])
         self.assertEqual(data['bins'][0]['members'], ['final_a'])
 
+    def test_external_quality_matches_the_exact_bin_fasta(self):
+        shutil.rmtree(self.root / 'final/bins')
+        path = self.write('binning/metabat2/bins/Bin1.fasta', '>final_a\nACGTACGT\n')
+        self.write('binning/metabat2/result.json', json.dumps(dict(status='completed')))
+        sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+        values = {'metabat2__00001': dict(input_sha256=sha(path), status='completed',
+                                         completeness_percent=96, contamination_percent=1)}
+        scores = self.write('binning/quality/quality.json', json.dumps(values))
+        self.write('binning/quality/quality_manifest.json', json.dumps(dict(status='completed', files={'quality.json': sha(scores)})))
+        data = saved_report_data(report.RunLayout(self.root))
+        self.assertEqual(data['bins'][0]['quality']['completeness_percent'], 96)
+        self.assertEqual(data['bins'][0]['quality']['status'], 'completed')
+        path.write_text('>final_b\nGGCC\n')
+        with self.assertRaisesRegex(ValueError, 'Stale candidate quality'):
+            saved_report_data(report.RunLayout(self.root))
+
     def test_generic_helper_routes_supervised_runs_before_legacy_discovery(self):
         self.write('v2_run.json', '{}')
         target = self.root.parent / 'supervised.html'
