@@ -111,7 +111,7 @@ class PipelineTests(unittest.TestCase):
         self.config = write(self.root / 'config.json', json.dumps({'diamond_db': str(database), 'taxdump': str(taxdump)}))
         self.tokens = ['-1', str(self.raw), '--assembly', str(self.assembly), '-o', str(self.out), '-c', str(self.config),
                        '--prefilter', 'none', '--skip-phyloflash', '--inspect', 'off', '--ranks', 'phylum,genus',
-                       '--min-bin-length', '1000', '--checkm', '--binning', 'spraynpray', '--scg-hmm', str(self.hmm)]
+                       '--min-bin-length', '1000', '--checkm', '--binning', 'spraynpray', '--scg-hmm', str(self.hmm), '--add-spades']
         self.counts = Counter(); self.fail_tool = None; self.fail_label = None
         self.real_validate = pipeline.validate
         self.patches = [patch.object(pipeline, 'validate'), patch.object(pipeline, 'Taxonomy', return_value=object()),
@@ -218,6 +218,60 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(state['steps']['final']['status'], 'reused')
         self.assertEqual(state['steps']['checkm']['status'], 'reused')
         self.assertIn('95.00', (self.out / 'metahopper_report.html').read_text())
+
+    def test_default_skips_second_assembly_and_read_pools_but_keeps_bins_and_quality(self):
+        self.tokens.remove('--add-spades')
+        self.execute()
+        self.assertEqual(self.counts['spades.py'], 0)
+        self.assertEqual(self.counts['diamond_reduced'], 0)
+        self.assertFalse(list((self.out / 'work/read_pools').glob('*.fq.gz')))
+        self.assertFalse((self.out / 'reassembly').exists())
+        self.assertTrue((self.out / 'final/bins/genus/Sodalis.fasta').is_file())
+        self.assertTrue((self.out / 'final/checkm.tsv').is_file())
+        self.assertTrue((self.out / 'metahopper_report.html').is_file())
+        saved = json.loads((self.out / 'run.json').read_text())
+        self.assertFalse(saved['arguments']['add_spades'])
+        records = pipeline.load_sequences(self.out / 'final/assembly/consolidated_contigs.fasta')
+        self.assertCountEqual(records.values(), pipeline.load_sequences(self.assembly).values())
+        first = self.counts.copy()
+        self.execute(resume=True)
+        self.assertEqual(self.counts, first)
+
+    def test_resume_preserves_old_enabled_spades_setting_without_repeating_work(self):
+        self.execute(); first = self.counts.copy()
+        path = self.out / 'run.json'
+        saved = json.loads(path.read_text())
+        saved['arguments'].pop('add_spades')
+        saved['arguments']['skip_reassembly'] = False
+        path.write_text(json.dumps(saved))
+        self.execute(resume=True)
+        self.assertEqual(self.counts, first)
+        self.assertTrue(json.loads(path.read_text())['arguments']['add_spades'])
+
+    def test_resume_preserves_old_skipped_spades_setting(self):
+        self.tokens.remove('--add-spades')
+        self.execute(); first = self.counts.copy()
+        path = self.out / 'run.json'
+        saved = json.loads(path.read_text())
+        saved['arguments'].pop('add_spades')
+        saved['arguments']['skip_reassembly'] = True
+        path.write_text(json.dumps(saved))
+        self.execute(resume=True)
+        self.assertEqual(self.counts, first)
+        self.assertFalse(json.loads(path.read_text())['arguments']['add_spades'])
+
+    def test_default_preflight_does_not_require_spades(self):
+        self.tokens.remove('--add-spades')
+        args = pipeline.parse_args(self.tokens)
+        config = json.loads(self.config.read_text())
+        config['tools'] = {name: ['available-core-tool'] for name in ('fastp', 'bwa', 'prodigal', 'diamond', 'checkm', 'quast', 'hmmsearch')}
+        with patch.object(pipeline.shutil, 'which', side_effect=lambda name: '/available' if name == 'available-core-tool' else None), \
+             patch('helper_script.metahopper_binning.probe', return_value=['synthetic tool']) as probe:
+            self.real_validate(args, config)
+            self.assertNotIn('spades.py', [call.args[1] for call in probe.call_args_list])
+            args.add_spades = True
+            with self.assertRaisesRegex(ValueError, 'Missing executable for spades.py'):
+                self.real_validate(args, config)
 
     def test_domain_only_bacterial_and_viral_bins_recruit_but_fully_unknown_does_not(self):
         self.assembly.write_text(''.join(f'>{cid}\n'+base*1000+'\n' for cid,base in [('c1','A'),('c2','C'),('c3','G'),('c4','T')]))

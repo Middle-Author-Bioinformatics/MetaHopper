@@ -95,14 +95,17 @@ class PipelineCLITests(unittest.TestCase):
                 with self.subTest(value=value), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                     parser.parse_args(['--megahit-kmers', value])
 
-    def test_spades_and_scg_settings_are_shared_and_reassembly_is_on_by_default(self):
+    def test_spades_is_opt_in_and_scg_settings_are_shared(self):
         for parser in (pipeline.argument_parser(), supervised.parser()):
             args=parser.parse_args([])
-            self.assertFalse(args.skip_reassembly)
+            self.assertFalse(args.add_spades)
             self.assertEqual(args.reassemble_categories,'all')
             self.assertEqual(args.max_bin_mbp,0)
+            self.assertTrue(parser.parse_args(['--add-spades']).add_spades)
             args=parser.parse_args(['--skip-reassembly','--scg-hmm','/reference/SCG.hmm'])
-            self.assertTrue(args.skip_reassembly);self.assertEqual(args.scg_hmm,'/reference/SCG.hmm')
+            self.assertFalse(args.add_spades);self.assertEqual(args.scg_hmm,'/reference/SCG.hmm')
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                parser.parse_args(['--add-spades','--skip-reassembly'])
 
     def test_omitting_custom_kmers_preserves_old_assembly_checkpoint_context(self):
         args = pipeline.argument_parser().parse_args([])

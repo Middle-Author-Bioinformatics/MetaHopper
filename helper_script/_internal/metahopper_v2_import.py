@@ -135,7 +135,7 @@ def import_initial(source, initial, ranks):
         feature_fields = list(features[0]) + ['taxon_'+rank for rank in ranks if 'taxon_'+rank not in features[0]]
         imported_features = [dict(by_id[cid], **{'taxon_'+rank:tb.fallback_label(votes[cid],rank) for rank in ranks}) for cid in ids]
         b.table(base / 'binarena/binarena_input.tsv', imported_features, feature_fields)
-        arguments = dict(source_record['arguments'], skip_reassembly=True, checkm=False, annotate=None, pathways=None,
+        arguments = dict(source_record['arguments'], add_spades=False, checkm=False, annotate=None, pathways=None,
                          ranks=list(ranks), binning=['spraynpray'] if ranks else [], binning_schema=2)
         b.atomic_json(initial / 'run.json', dict(schema='metahopper-v2-imported-initial-1', status='completed',
                       arguments=arguments, source_run=str(source), original_version=source_record.get('version')))

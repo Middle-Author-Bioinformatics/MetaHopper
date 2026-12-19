@@ -32,7 +32,7 @@ from helper_script._internal.metahopper_state import Checkpoints, fingerprint, s
 from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc, load_legacy_kraken_reads  # noqa: E402
 from helper_script._internal import metahopper_nr_subset as nr_subset, metahopper_scg as scg  # noqa: E402
 
-VERSION = '1.230'
+VERSION = '1.231'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 # The analyses enabled by -everything, keeping individual results instead of a tar archive.
@@ -151,6 +151,12 @@ class Runner:
                                    status='completed', return_code=code, command=cmd)) + '\n')
 
 
+def spades_requested(args):
+    """Keep the assembly choice saved by runs predating --add-spades."""
+    if hasattr(args, 'add_spades'): return args.add_spades
+    return not getattr(args, 'skip_reassembly', False)
+
+
 def checkpoint_context(args, config):
     """Settings that change each result; resources such as threads do not invalidate successes."""
     def options(*names):
@@ -161,7 +167,8 @@ def checkpoint_context(args, config):
     vote = options('bitscore_range', 'max_hits_per_orf', 'min_support', 'support_denominator')
     vote['taxdump'] = fingerprint(config.get('taxdump'))
     partitions = dict(vote, **options('exclude_kingdoms', 'ranks', 'min_bin_length', 'min_bin_contigs',
-                                     'reassemble_rank', 'reassemble_categories', 'max_bin_mbp', 'skip_reassembly'))
+                                     'reassemble_rank', 'reassemble_categories', 'max_bin_mbp'))
+    partitions['skip_reassembly'] = not spades_requested(args)
     partitions['ranks'] = taxonomic_bin_ranks(args)
     ordination = options('binarena_kmers', 'binarena_methods', 'binarena_min_length',
                          'binarena_max_contigs', 'binarena_force', 'binarena_seed', 'binarena_include_excluded')
@@ -529,7 +536,7 @@ def validate(args, config):
     if not args.ranks: raise ValueError('--ranks must contain at least one taxonomic rank')
     if bad: raise ValueError(f'--ranks must be drawn from {",".join(tb.ORDER[2:])}; got {bad}')
     tax_ranks = taxonomic_bin_ranks(args)
-    if args.read1 and tax_ranks and not args.skip_reassembly and args.reassemble_rank not in tax_ranks:
+    if args.read1 and tax_ranks and spades_requested(args) and args.reassemble_rank not in tax_ranks:
         raise ValueError('--reassemble-rank must be one of --ranks')
     required = ['prodigal', 'diamond', 'hmmsearch']
     if args.read1: required += ['fastp', 'bwa']
@@ -540,9 +547,9 @@ def validate(args, config):
             raise ValueError('phyloflash_db missing from config (or use --skip-phyloflash)')
     if args.prefilter == 'tiara': required.append('tiara')
     if not args.assembly: required.append('megahit')
-    if args.read1 and args.binning and not args.skip_reassembly: required.append('spades.py')
+    if args.read1 and args.binning and spades_requested(args): required.append('spades.py')
     if args.checkm and tax_ranks: required.append('checkm')
-    if tax_ranks and (args.checkm or (args.read1 and not args.skip_reassembly)):
+    if tax_ranks and (args.checkm or (args.read1 and spades_requested(args))):
         from helper_script._internal.metahopper_v2_quality import quast_tools
         from helper_script.metahopper_binning import probe
         config['tools'] = quast_tools(config)
@@ -557,7 +564,7 @@ def validate(args, config):
     if args.checkm and external_binning_methods(args):
         from helper_script._internal.metahopper_v2_quality import preflight
         config['tools'], args._candidate_quality_identity = preflight(config)
-    if args.read1 and args.binning and not args.skip_reassembly:
+    if args.read1 and args.binning and spades_requested(args):
         probe(config.get('tools', {}), 'spades.py', ['--help'], ['--only-assembler', '--memory', '--meta'])
     if args.read1 and tax_ranks and args.inspect != 'off' and not (HERE / 'helper_script/metahopper_inspect.py').is_file():
         raise ValueError('helper_script/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
@@ -1002,14 +1009,14 @@ def run_pipeline(args, config, out):
         hits_n = {c: calls[c]['orfs_with_hits'] for c in calls}
         R = args.reassemble_rank
         part = partitions.get(R, next(iter(partitions.values()), {}))
-        if not part and args.binning and reads and not args.skip_reassembly:
+        if not part and args.binning and reads and spades_requested(args):
             part = tb.partition(binnable, R, lengths, args.min_bin_length, args.min_bin_contigs)
 
         # Domain-only bins have taxonomy too; exclude only fully unresolved bins.
         groups = defaultdict(list)
         for c, l in part.items(): groups[tb.sanitize(l)].append(c)
         eligible = {}
-        if reads and args.binning and not args.skip_reassembly:
+        if reads and args.binning and spades_requested(args):
             cats = {x.strip() for x in args.reassemble_categories.split(',')}
             for name, members in groups.items():
                 if name == tb.UNCLASSIFIED: continue
@@ -1062,7 +1069,8 @@ def run_pipeline(args, config, out):
                 for name, values in pc.get('suffix_counts', {}).items(): pool.suffix_counts[name].update(values)
             routing = pc.get('routing', {})
         else:
-            note(f'7    Stringent BWA mapping of QC reads: coverage and one pooled set of classified seed reads ({len(seed_members):,} seed contigs)')
+            note(f'7    Stringent BWA mapping of QC reads: coverage' +
+                 (f' and one pooled set of classified seed reads ({len(seed_members):,} seed contigs)' if pool else ''))
             if pool:
                 for path in pool.directory.glob('*.fq.gz'): path.unlink()
             seed_reads = load_qc(out) if pool and getattr(args, 'host', None) else reads
@@ -1103,10 +1111,12 @@ def run_pipeline(args, config, out):
 
         # 9: one pooled second assembly, followed by new taxonomy and binning.
         accepted = {}
-        if reads and args.binning and not args.skip_reassembly:
+        if reads and args.binning and spades_requested(args):
             accepted = stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly)
         else:
-            note('9    Reassembly skipped'); ck.skip('reassembly', 'No reads/taxonomic bins selected or --skip-reassembly')
+            reason = ('--add-spades was not enabled' if not spades_requested(args) else 'No reads or binning methods selected')
+            note('9    Additional SPAdes assembly skipped: ' + reason)
+            ck.skip('reassembly', reason)
 
         # 10: consolidated final assembly.
         summaries = stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
@@ -1625,7 +1635,7 @@ def argument_parser(*, supervised=False, version=VERSION):
     """One public option definition for both workflows; no hidden pass-through flags."""
     mode = 'supervised' if supervised else 'unsupervised'
     purpose = ('Generate candidate bins and stop for manual review.' if supervised else
-               'Assemble classified-seed reads once, then run fresh binning and optional downstream analysis.')
+               'Run binning and downstream analysis; optionally add a pooled SPAdes second assembly with --add-spades.')
     p = argparse.ArgumentParser(
         description=f'MetaHopper {mode}: {purpose}', add_help=False, allow_abbrev=False,
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
@@ -1686,7 +1696,11 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--binarena-include-excluded', action='store_true', help='Also ordinate excluded contigs; all remain listed in the feature table')
     g.add_argument('--skip-phyloflash', action='store_true', help='Skip the phyloFlash SSU survey (SPAdes, EMIRGE, positional coverage and interactive HTML)')
     g = p.add_argument_group('pooled SPAdes second assembly (shared)')
-    g.add_argument('--skip-reassembly', action='store_true', help='Skip the pooled SPAdes second assembly and bin the initial assembly')
+    spades = g.add_mutually_exclusive_group()
+    spades.add_argument('--add-spades', action='store_true',
+                        help='Add one pooled SPAdes assembly of QC reads mapped to classified SprayNPray contigs, then bin that assembly; off by default')
+    spades.add_argument('--skip-reassembly', dest='add_spades', action='store_false', default=False,
+                        help='Bin the initial assembly; the default when --add-spades is omitted')
     g.add_argument('--reassemble-rank', default='genus', help='SprayNPray rank used to collect classified seed contigs into one read pool')
     g.add_argument('--reassemble-categories', default='all', help='Comma-separated seed domains, or all classified bins; fully Unclassified bins are excluded')
     g.add_argument('--max-bin-mbp', type=float, default=0, help='Exclude individual seed bins above this size in Mbp; 0 means no size limit')
@@ -1695,7 +1709,7 @@ def argument_parser(*, supervised=False, version=VERSION):
         g = p.add_argument_group('supervised workflow only')
         g.add_argument('--refresh-report', metavar='RUN_DIR', help='Refresh a completed supervised report without running analyses')
         g.add_argument('--seed', type=int, default=42, help='Candidate binner random seed')
-        p.epilog = ('Supervised mode pools QC reads mapped to classified SprayNPray contigs, runs SPAdes once, then bins the second assembly for manual review. '
+        p.epilog = ('Supervised mode bins the initial assembly for manual review. With --add-spades, pool QC reads mapped to classified SprayNPray contigs, run SPAdes once, then bin the second assembly. '
                     'Use --resume RUN to continue, or --resume RUN -o NEW_DIR to reuse saved results in a new curation run. '
                     'Use helper_script/metahopper_expand.py after exporting curated bins.')
     else:
@@ -1758,6 +1772,8 @@ def parse_args(argv=None):
             if args.out and Path(args.out).expanduser().resolve() != Path(args.resume).expanduser().resolve():
                 raise ValueError('Unsupervised --resume continues the same directory; use the supervised command with -o NEW_DIR to reuse an analysis')
             saved = json.loads((Path(args.resume) / 'run.json').read_text())['arguments']
+            saved['add_spades'] = spades_requested(argparse.Namespace(**saved))
+            saved.pop('skip_reassembly', None)
             saved['binning'] = saved_binning(saved)
             saved['binning_schema'] = 2
             prev = dict(vars(p.parse_args([])), **saved)
