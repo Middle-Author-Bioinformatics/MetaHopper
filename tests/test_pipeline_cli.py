@@ -19,6 +19,7 @@ REMOVED = {
     '--no-host': [], '--host-cache-dir': ['/tmp/cache'], '--host-keep-orphans': [],
     '--no-kraken2': [], '--kraken2-confidence': ['0.2'], '--binning-device': ['cuda'],
     '--rescue-coding-density': ['0.5'], '--no-rescue-eukarya': [], '--prefilter-audit': ['1'],
+    '--mode': ['bold'],
 }
 
 
@@ -93,6 +94,15 @@ class PipelineCLITests(unittest.TestCase):
             for value in ('14', '16', '257', '21,21', '41,21', '21,51', '21,no', '21,', ''):
                 with self.subTest(value=value), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                     parser.parse_args(['--megahit-kmers', value])
+
+    def test_spades_and_scg_settings_are_shared_and_reassembly_is_on_by_default(self):
+        for parser in (pipeline.argument_parser(), supervised.parser()):
+            args=parser.parse_args([])
+            self.assertFalse(args.skip_reassembly)
+            self.assertEqual(args.reassemble_categories,'all')
+            self.assertEqual(args.max_bin_mbp,0)
+            args=parser.parse_args(['--skip-reassembly','--scg-hmm','/reference/SCG.hmm'])
+            self.assertTrue(args.skip_reassembly);self.assertEqual(args.scg_hmm,'/reference/SCG.hmm')
 
     def test_omitting_custom_kmers_preserves_old_assembly_checkpoint_context(self):
         args = pipeline.argument_parser().parse_args([])

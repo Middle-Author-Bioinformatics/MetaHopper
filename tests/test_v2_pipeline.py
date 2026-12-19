@@ -86,7 +86,7 @@ class V2Tests(unittest.TestCase):
         self.identities={'checkm_root':str(self.root),'synthetic':True}
 
     def fake_initial(self,args):
-        self.assertTrue(args.skip_reassembly);self.assertFalse(args.checkm);self.assertIsNone(args.annotate);self.assertIsNone(args.pathways)
+        self.assertFalse(args.skip_reassembly);self.assertFalse(args.checkm);self.assertIsNone(args.annotate);self.assertIsNone(args.pathways)
         self.assertEqual(args.ranks,list(v2.RANKS));self.assertTrue(args.skip_report)
         self.assertIn(args.binning, ([], ['spraynpray']))
         if not Path(args.out).exists():shutil.copytree(self.fixture,args.out)

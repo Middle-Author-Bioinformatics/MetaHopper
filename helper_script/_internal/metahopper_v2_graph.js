@@ -227,6 +227,9 @@ const V2Graph = (() => {
     let worker = null, loaded = false, snapshot = [], requestId = 0, currentResult = null, svg = null, group = null, drag = null;
     let transform = {x:0,y:0,k:1}, bounds = null, source = '',chosenPath=[];
     let displayedNodes=new Map();
+    const sources=savedGraph?.graphs||(savedGraph?.gfa?[savedGraph]:[]);
+    const sourceMembers=new Map(sources.map(g=>[g,new Set(g.mapped_contigs||[])]));
+    let activeSource=null;
     const message = text => { $('graphStatus').textContent = text; };
     const element = (tag, attrs = {}, text) => {
       const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -234,6 +237,10 @@ const V2Graph = (() => {
       if (text !== undefined) node.textContent = text;
       return node;
     };
+    $('graphSourceLabel').hidden=sources.length<2;
+    for(let i=0;i<sources.length;i++){const option=document.createElement('option');option.value=String(i);option.textContent=sources[i].name;$('graphSource').append(option);}
+    function chooseSource(index){activeSource=sources[index];$('graphSource').value=String(index);if(activeSource)loadFile(new File([activeSource.gfa],activeSource.name));}
+    $('graphSource').onchange=()=>chooseSource(Number($('graphSource').value));
     function apply() { group?.setAttribute('transform','translate(' + transform.x + ' ' + transform.y + ') scale(' + transform.k + ')'); }
     function fit() {
       if (!bounds || !svg) return;
@@ -350,8 +357,10 @@ const V2Graph = (() => {
       snapshot=getSelection().map(p => ({id:p.id,length:p.length,coverage:p.coverage}));
       if (!snapshot.length) return;
       dialog.showModal();
-      if(loaded)request();
-      else if(savedGraph?.gfa)loadFile(new File([savedGraph.gfa],savedGraph.name));
+      const score=graph=>snapshot.filter(p=>sourceMembers.get(graph).has(p.id)).length;
+      const best=sources.reduce((a,g,i)=>score(g)>score(sources[a])?i:a,0);
+      if(sources.length&&sources[best]!==activeSource)chooseSource(best);
+      else if(loaded)request();
       else message('No saved graph is available in this report. Refresh the completed report on the server to include its assembly graph.');
     };
     function loadFile(file) {
@@ -381,7 +390,7 @@ const V2Graph = (() => {
     $('graphPathTsv').onclick=()=>{
       if(!chosenPath.length||!loaded)return;
       const steps=chosenPath.map(step=>({...step,length:displayedNodes.get(step.id)?.length,sha256:''}));
-      const metadata={schema:'metahopper-graph-path-1',...identity,source_graph:savedGraph.name,source_sha256:savedGraph.source_sha256};
+      const metadata={schema:'metahopper-graph-path-1',...identity,source_graph:activeSource.name,source_sha256:activeSource.source_sha256};
       save('metahopper_graph_path.tsv',new Blob([V2Graph.core.pathText(steps,metadata)],{type:'text/tab-separated-values;charset=utf-8'}));
       pathSummary('Exported '+steps.length+' ordered segments. Generate FASTA on the server with metahopper_export.py -i RUN --path metahopper_graph_path.tsv -o path.fasta.');
     };

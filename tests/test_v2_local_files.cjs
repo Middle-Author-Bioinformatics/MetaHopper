@@ -3,7 +3,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=path.join(__dirname,'../helper_script/_internal'),html=fs.readFileSync(path.join(root,'metahopper_v2_report.py'),'utf8');
 const hash=s=>createHash('sha256').update(s).digest('hex'),seqs={a:'ACGTT',bridge:'TTACC',b:'CCGGG'};
 const data={phase:'candidate',catalogue_sha256:'catalogue',candidate_signature:'signature',sets:['taxonomy_genus'],points:Object.entries(seqs).map(([id,s],i)=>({id,length:s.length,sequence_sha256:hash(s),coverage:[10,4,1000][i],GC:40+i*10,coding_density:.5+i*.1})),bins:[{id:'alpha',set:'taxonomy_genus',label:'Alpha',members:['a','b'],quality:{}},{id:'beta',set:'taxonomy_genus',label:'Beta',members:['bridge'],quality:{}}]};
-data.assembly_graph={name:'megahit/assembly.gfa',source_sha256:hash('native saved GFA'),gfa:'S\traw_a\t*\tLN:i:5\nS\tbridge\t*\tLN:i:5\nS\traw_b\t*\tLN:i:5\nL\traw_a\t+\tbridge\t+\t2M\nL\tbridge\t+\traw_b\t+\t2M\nP\ta\traw_a+\t*\nP\tb\traw_b+\t*\n'};
+const primaryGraph={name:'megahit/assembly.gfa',source_sha256:hash('native saved GFA'),mapped_contigs:['a','b'],gfa:'S\traw_a\t*\tLN:i:5\nS\tbridge\t*\tLN:i:5\nS\traw_b\t*\tLN:i:5\nL\traw_a\t+\tbridge\t+\t2M\nL\tbridge\t+\traw_b\t+\t2M\nP\ta\traw_a+\t*\nP\tb\traw_b+\t*\n'};
+const alternateGraph={name:'reassembly/genus/Beta/assembly.gfa',source_sha256:hash('SPAdes Beta graph'),mapped_contigs:['bridge'],gfa:'S\t1\t*\tLN:i:5\nP\tbridge\t1+\t*\n'};
+data.assembly_graph={graphs:[primaryGraph,alternateGraph]};
+data.scg={total_markers:3};for(const p of data.points)p.scg=p.id==='a'?{M1:2}:p.id==='b'?{M2:1}:{M3:1};
 data.reports={phyloflash:'<!doctype html><svg><text>Native phyloFlash report</text></svg>',kraken2:'<!doctype html><h1>Kraken2 profile</h1>'};
 const elements=new Map(),blobs=new Map(),downloads=[],errors=[];let serial=0,arcs=[];
 class Element {
@@ -49,6 +52,7 @@ function graphClick(id,move=0){const svg=el('graphStage').children[0],node=svg.q
  click('binsTab');assert(!el('binsPanel').hidden);assert(!el('binControls').hidden);
  assert(!elements.has('graphFile'));assert(!elements.has('graphPathFasta'));
  el('rows').children[0].children[0].children[0].click();assert.equal(el('selected').textContent,'2 selected');
+ assert.equal(el('selectionScg').textContent,'66.7% complete · 33.3% redundant');
  // The backend topology must open offline without a file upload, including renamed report IDs.
  click('showGraph');
  await until(()=>el('graphStage').children.length>0);
@@ -61,12 +65,17 @@ function graphClick(id,move=0){const svg=el('graphStage').children[0],node=svg.q
  click('graphPathTsv');await until(()=>downloads.some(d=>d.name==='metahopper_graph_path.tsv'));
  const tsv=await downloads.at(-1).blob.text();assert(tsv.includes('2\tbridge\t+\t2M\t5\t\n'));
  const metadata=JSON.parse(tsv.split('\n')[1].slice('# metadata\t'.length));
- assert.equal(metadata.source_graph,data.assembly_graph.name);assert.equal(metadata.source_sha256,data.assembly_graph.source_sha256);
+ assert.equal(metadata.source_graph,primaryGraph.name);assert.equal(metadata.source_sha256,primaryGraph.source_sha256);
  assert.equal(metadata.catalogue_sha256,data.catalogue_sha256);assert.equal(metadata.candidate_signature,data.candidate_signature);
  click('graphPathUndo');assert.equal(el('graphPathStatus').textContent,'raw_a+ → bridge+');click('graphPathClear');assert.equal(el('graphPathTsv').disabled,true);
  click('closeGraph');el('label').value='Saved';click('assign');assert.equal(el('exportFasta').disabled,true);
  el('assemblyFile').files=[new File(['>a\nACGTA\n>b\nCCGGG\n'],'wrong.fa')];await el('assemblyFile').onchange();assert(el('assemblyStatus').textContent.includes('sequence differs'));assert.equal(el('exportFasta').disabled,true);
  el('assemblyFile').files=[new File([Object.entries(seqs).map(([id,s])=>'>'+id+'\n'+s+'\n').join('')],'assembly.fa')];await el('assemblyFile').onchange();assert(el('assemblyStatus').textContent.includes('3 / 3'));assert.equal(el('exportFasta').disabled,false);
  await click('exportFasta');assert.equal(downloads.at(-1).name,'metahopper_saved_bins.zip');assert.equal(downloads.at(-1).blob.type,'application/zip');assert(el('status').textContent.includes('Exported 1 bins'));
+ el('rows').children[1].children[0].children[0].click();assert.equal(el('selectionScg').textContent,'33.3% complete · 0.0% redundant');
+ click('showGraph');await until(()=>el('graphStatus').textContent.includes('1/1 contigs mapped'));
+ assert.equal(el('graphSource').value,'1');graphClick('1');click('graphPathTsv');
+ const alternate=await downloads.at(-1).blob.text(),alternateMetadata=JSON.parse(alternate.split('\n')[1].slice('# metadata\t'.length));
+ assert.equal(alternateMetadata.source_graph,alternateGraph.name);assert.equal(alternateMetadata.source_sha256,alternateGraph.source_sha256);
  assert.equal(errors.length,0);console.log('V2 local UI: native survey tabs, embedded graph aliases, path click/drag/reverse/server TSV and verified local bin ZIP passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

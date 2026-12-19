@@ -17,6 +17,7 @@ import gzip
 import hashlib
 import json
 import re
+import shutil
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -24,6 +25,43 @@ from pathlib import Path
 SCHEMA = 'metahopper-graphs-1'
 COMPLEMENT = str.maketrans('ACGTRYSWKMBDHVN', 'TGCAYRSWMKVHDBN')
 MEGAHIT_GRAPH_SCHEMA = 2
+
+
+def copy_spades_graph(graph, contig_paths, destination, names):
+    """Record SPAdes contig walks explicitly; GFA paths may describe scaffolds."""
+    destination = Path(destination); names = list(names)
+    aliases = {name: name for name in names}
+    shutil.copy2(graph, destination)
+    contig_paths = Path(contig_paths)
+    if not contig_paths.is_file(): return aliases
+    paths, current, parts = {}, None, []
+    def finish():
+        if current in aliases:
+            value = ''.join(parts); path_steps(value)
+            paths[current] = value
+    for line in contig_paths.read_text().splitlines():
+        line = line.strip()
+        if not line: continue
+        if re.fullmatch(r'[0-9+,;\-]+', line):
+            parts.append(line)
+        else:
+            finish(); current, parts = line, []
+    finish()
+    segments = set()
+    with destination.open() as handle:
+        for line in handle:
+            if line.startswith('S\t'): segments.add(line.split('\t', 2)[1])
+    with destination.open('a') as handle:
+        handle.write('\n')
+        for index, name in enumerate(names, 1):
+            if name not in paths: continue
+            walk = path_steps(paths[name])
+            if any(segment not in segments for segment, _ in walk):
+                raise ValueError('SPAdes contig path refers to a missing graph segment: ' + name)
+            alias = f'MH_CONTIG_PATH_{index}'
+            aliases[name] = alias
+            handle.write(f'P\t{alias}\t{paths[name]}\t*\n')
+    return aliases
 
 
 def opn(path):
