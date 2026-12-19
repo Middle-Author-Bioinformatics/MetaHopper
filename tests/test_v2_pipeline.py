@@ -89,7 +89,7 @@ class V2Tests(unittest.TestCase):
         probe.start();self.addCleanup(probe.stop)
 
     def fake_initial(self,args):
-        self.assertFalse(args.skip_reassembly);self.assertFalse(args.checkm);self.assertIsNone(args.annotate);self.assertIsNone(args.pathways)
+        self.assertFalse(args.checkm);self.assertIsNone(args.annotate);self.assertIsNone(args.pathways)
         self.assertEqual(args.ranks,list(v2.RANKS));self.assertTrue(args.skip_report)
         self.assertIn(args.binning, ([], ['spraynpray']))
         if not Path(args.out).exists():shutil.copytree(self.fixture,args.out)
@@ -125,6 +125,20 @@ class V2Tests(unittest.TestCase):
         self.assertFalse((self.output / 'quality').exists())
         self.assertEqual(len(report_data(self.output, registry, {})['points']), 2)
         self.assertIn('id="canvas"', (self.output / 'metahopper_report.html').read_text())
+
+    def test_optional_spades_setting_reaches_initial_analysis_and_survives_resume(self):
+        for enabled in (False, True):
+            self.output = self.root / ('with_spades' if enabled else 'without_spades')
+            argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),
+                    '-c', str(self.config), '--binning', 'spraynpray']
+            if enabled: argv.append('--add-spades')
+            with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
+                v2.cli(argv)
+            self.assertEqual(initial.call_args.args[0].add_spades, enabled)
+            self.assertEqual(json.loads((self.output / 'initial/run.json').read_text())['arguments']['add_spades'], enabled)
+            with patch.object(legacy, 'main', side_effect=AssertionError('Reuse initial analysis')):
+                v2.cli(['--resume', str(self.output)])
+            self.assertEqual(json.loads((self.output / 'initial/run.json').read_text())['arguments']['add_spades'], enabled)
 
     def test_comma_list_runs_only_metabat_and_genus_taxonomic_partitions(self):
         registry = self.prepare_v2(['metabat,spraynpray'])
