@@ -84,6 +84,9 @@ class V2Tests(unittest.TestCase):
         self.tools.update({name:[sys.executable,str(qtool),name] for name in ('checkm','quast','unicycler','prodigal')})
         self.qtool=qtool;self.config=self.root/'config.json';b.atomic_json(self.config,dict(tools=self.tools))
         self.identities={'checkm_root':str(self.root),'synthetic':True}
+        self.quality_preflight = quality.preflight
+        probe = patch.object(quality, 'preflight', return_value=(self.tools, self.identities))
+        probe.start();self.addCleanup(probe.stop)
 
     def fake_initial(self,args):
         self.assertFalse(args.skip_reassembly);self.assertFalse(args.checkm);self.assertIsNone(args.annotate);self.assertIsNone(args.pathways)
@@ -140,7 +143,7 @@ class V2Tests(unittest.TestCase):
             return real(tools, method)
         with patch.object(legacy, 'main', side_effect=self.fake_initial), \
              patch.object(b, 'check_method', side_effect=check), \
-             patch.object(quality, 'preflight', side_effect=AssertionError('No optional binner/quality dependency')):
+             patch.object(quality, 'preflight', return_value=(self.tools,self.identities)):
             v2.cli(argv)
         state = json.loads((self.output / 'v2_run.json').read_text())
         self.assertEqual(state['binning'], ['metabat2', 'spraynpray'])
@@ -191,17 +194,17 @@ class V2Tests(unittest.TestCase):
                   and (p.suffix in ('.bam', '.bai') or 'metabat2_' in str(p) or p.name == 'mapping.json')]
         before = {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths}
         with patch.object(legacy, 'main', side_effect=AssertionError('Reuse initial analysis')), \
-             patch.object(quality, 'preflight', side_effect=AssertionError('Dropped optional dependency')), \
+             patch.object(quality, 'preflight', return_value=(self.tools,self.identities)), \
              patch.object(b, 'run_command', side_effect=AssertionError('Reuse completed mapping and MetaBAT')):
             v2.cli(['--resume', str(self.output), '--binning', 'metabat,spraynpray'])
         self.assertEqual(before, {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths})
         self.assertEqual(set(json.loads((self.output / 'candidate_bins.json').read_text())['sets']),
                          {'taxonomy_genus', 'metabat2_sensitive', 'metabat2_standard', 'metabat2_specific'})
 
-    def test_metabat_alone_creates_no_taxonomic_bins(self):
+    def test_metabat_final_sets_keep_the_internal_spraynpray_seed_pass(self):
         registry = self.prepare_v2(['metabat'])
         self.assertEqual(set(registry['sets']), {'metabat2_sensitive', 'metabat2_standard', 'metabat2_specific'})
-        self.assertFalse((self.output / 'initial/final/bins').exists())
+        self.assertTrue((self.output / 'initial/final/bins').exists(), 'The internal SprayNPray pass supplies seeds')
 
     def test_spraynpray_alone_needs_no_external_binning_workspace(self):
         registry = self.prepare_v2(['spraynpray'])
@@ -272,7 +275,7 @@ class V2Tests(unittest.TestCase):
                         '--binning', requested]
                 with patch.object(legacy, 'main', side_effect=self.fake_initial), \
                      patch.object(b, 'check_method', side_effect=AssertionError('No read-binner preflight')), \
-                     patch.object(quality, 'preflight', side_effect=AssertionError('COMEbin must be skipped')):
+                     patch.object(quality, 'preflight', return_value=(self.tools,self.identities)):
                     v2.cli(argv)
                     v2.cli(['--resume', str(self.output), '-1', '/missing/R1', '-2', '/missing/R2'])
                 registry = json.loads((self.output / 'candidate_bins.json').read_text())
@@ -316,7 +319,7 @@ class V2Tests(unittest.TestCase):
         b.atomic_json(self.fixture / 'run.json', record)
         shutil.rmtree(self.fixture / 'qc')
         with patch.object(b, 'check_method', side_effect=AssertionError('No read-binner preflight')), \
-             patch.object(quality, 'preflight', side_effect=AssertionError('No read-binner quality preflight')):
+             patch.object(quality, 'preflight', return_value=(self.tools,self.identities)):
             registry = self.imported_v2(['all'])
             self.assertEqual(registry['sets'], ['taxonomy_genus'])
             self.assertFalse((self.output / 'binning').exists())
@@ -592,7 +595,7 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(json.loads((out/'chosen_bins.json').read_text())[0]['mode'],'normal')
         self.assertTrue((out/'metahopper_final_bins.zip').exists())
 
-    def test_explicit_all_backends_with_opt_in_quality_and_standalone_report(self):
+    def test_explicit_all_backends_with_default_quality_and_standalone_report(self):
         before=b.sha(Path(legacy.__file__))
         registry=self.prepare_v2(checkm=True)
         sets={r['set'] for r in registry['bins']}
@@ -882,6 +885,25 @@ elif name=='comebin':
         with zipfile.ZipFile(out/'metahopper_final_bins.zip') as archive:self.assertIn('final/annotation/curated/summary.tsv',archive.namelist())
         self.assertEqual(json.loads((out/'expansion_run.json').read_text())['status'],'completed')
 
+    def test_supervised_quality_runs_by_default_without_a_checkm_flag(self):
+        registry = self.prepare_v2(['spraynpray'])
+        state = json.loads((self.output / 'v2_run.json').read_text())
+        self.assertTrue(state['candidate_quality'])
+        metrics = json.loads((self.output / 'quality/quality.json').read_text())
+        self.assertEqual(set(metrics), {row['id'] for row in registry['bins'] if row['evaluate']})
+        self.assertTrue(all(row['status'] == 'completed' for row in metrics.values()))
+
+    def test_unsupervised_external_sets_use_the_same_quality_assessment(self):
+        registry = self.prepare_v2(['metabat'])
+        metrics = quality.assess_external_candidates(self.output, ['metabat2'], dict(tools=self.tools),
+                                                     threads=2, identities=self.identities)
+        self.assertEqual(set(metrics), {row['id'] for row in registry['bins']})
+        self.assertTrue(all(row['status'] == 'completed' for row in metrics.values()))
+        first = {p: p.stat().st_mtime_ns for p in (self.output / 'binning/quality').rglob('report.tsv')}
+        quality.assess_external_candidates(self.output, ['metabat2'], dict(tools=self.tools),
+                                          threads=2, identities=self.identities)
+        self.assertEqual(first, {p: p.stat().st_mtime_ns for p in first})
+
     def test_quality_preflight_reads_effective_checkm_registration(self):
         package=self.root/'checkm';package.mkdir();(package/'__init__.py').write_text('')
         database=self.root/'registered_db';(database/'hmms').mkdir(parents=True);(database/'hmms/checkm.hmm').write_text('marker data')
@@ -892,12 +914,12 @@ elif name=='comebin':
         tools=dict(self.tools,checkm=[sys.executable,str(launcher),'checkm'])
         with patch.dict(os.environ,{},clear=False):
             os.environ.pop('CHECKM_DATA_PATH',None)
-            _,identities=quality.preflight(dict(tools=tools))
+            _,identities=self.quality_preflight(dict(tools=tools))
         self.assertEqual(identities['checkm_root'],str(database))
         (database/'hmms/checkm.hmm').unlink()
         with patch.dict(os.environ,{},clear=False):
             os.environ.pop('CHECKM_DATA_PATH',None)
-            with self.assertRaisesRegex(ValueError,'marker database'):quality.preflight(dict(tools=tools))
+            with self.assertRaisesRegex(ValueError,'marker database'):self.quality_preflight(dict(tools=tools))
 
     def test_taxonomic_catch_all_is_not_scored_as_a_genus(self):
         registry=self.prepare_v2(['spraynpray']);folder=self.output/'initial/final/bins/genus'

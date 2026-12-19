@@ -57,6 +57,15 @@ def saved_report_data(layout):
         raise ValueError('Assembly FASTA is empty')
 
     summaries = {(row['rank'], row['bin']): row for row in collect_bins(layout, compute_missing=False)}
+    scored = {}
+    quality_folder = layout.root / 'binning/quality'
+    proof = quality_folder / 'quality_manifest.json'
+    if proof.is_file():
+        manifest = json.loads(proof.read_text())
+        if manifest.get('status') == 'completed':
+            if b.sha(quality_folder / 'quality.json') != manifest['files'].get('quality.json'):
+                raise ValueError('Saved candidate quality results changed')
+            scored = json.loads((quality_folder / 'quality.json').read_text())
     bins, sets, occupied = [], [], set()
     folders = [('taxonomy_' + rank, rank, layout.bins_dir / rank) for rank in layout.ranks()]
     for folder in sorted((layout.root / 'binning').glob('*')):
@@ -86,7 +95,15 @@ def saved_report_data(layout):
                 if summary.get(key) is not None:
                     quality[key] = summary[key]
                     note = 'Saved CheckM summary; quality assessment was not rerun.'
-            bins.append(dict(id=f'{set_id}__{index:05d}', set=set_id, rank=rank, label=path.stem,
+            identifier = f'{set_id}__{index:05d}'
+            if identifier in scored:
+                if scored[identifier].get('input_sha256') != b.sha(path):
+                    raise ValueError('Stale candidate quality score: ' + identifier)
+                quality.update(scored[identifier]);note = 'CheckM and QUAST for this exact bin FASTA.'
+            elif all(isinstance(quality.get(key), (int, float)) and math.isfinite(quality[key])
+                     for key in ('completeness_percent', 'contamination_percent')):
+                quality['status'] = 'completed'
+            bins.append(dict(id=identifier, set=set_id, rank=rank, label=path.stem,
                              members=members, input_sha256=b.sha(path), quality=quality, quality_note=note))
     catalogue_sha = b.sha(catalogue)
     signature = digest(dict(schema='metahopper-saved-bins-1', stage=layout.stage,

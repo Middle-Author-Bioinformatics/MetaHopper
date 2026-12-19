@@ -131,7 +131,7 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
  assert.equal((await exported(app)).assignments.contig_b,'Beta');
  el('q').value='beta';el('q').oninput();assert(el('shown').textContent.startsWith('0 of 2'));click('resetFilters');assert(el('shown').textContent.startsWith('2 of 2'));
  click('binsTab');el('rows').children[1].children[0].children[0].click();assert.equal(el('plotPanel').hidden,false);assert.equal(el('selected').textContent,'1 selected');assert.equal(el('plotTitle').textContent,'Contig explorer · 1 selected');assert(el('status').textContent.includes('from Beta'));
- click('backToBins');el('rows').children[0].children[8].children[0].click();assert.equal(el('binDetails').hidden,false);assert.equal(el('binContigs').children[0].children[0].textContent,'contig_a');
+ click('backToBins');el('rows').children[0].children.at(-1).children[0].click();assert.equal(el('binDetails').hidden,false);assert.equal(el('binContigs').children[0].children[0].textContent,'contig_a');
  click('plotTab');click('clear');click('fit');
  el('x').value='bin_completeness';el('color').value='taxonomy_genus';let prior=arcs.length;el('color').onchange();assert.equal(arcs.length-prior,2);
  el('color').value='curated';prior=arcs.length;el('color').onchange();assert.equal(arcs.length,prior,'edited curation must not borrow candidate quality scores');

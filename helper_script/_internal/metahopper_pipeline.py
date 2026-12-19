@@ -9,14 +9,13 @@ Workflow
   4  Prodigal ORFs + Tiara domain prefilter (eukarya/organelle contigs are not searched)
   5  DIAMOND vs NR on the first/spaced N ORFs per contig
   6  7.4 bitscore-weighted per-rank vote; Metazoa/Viridiplantae exclusion; fallback names
-  7  one stringent BWA pass: coverage/breadth for every contig + competitive read pools
+  7  stringent BWA mapping: coverage/breadth + one classified-seed read pool
   8  rank partitions (phylum..species) -> bins/<rank>/*.fasta, summaries, BinaRena table
-  9  guarded taxon-seeded SPAdes assembly at one rank, with the 7.4 retention gate
- 10  consolidated final assembly, reduced-NR taxonomy, SCGs, final bins/BinaRena, optional CheckM
+  9  one pooled SPAdes second assembly (metaSPAdes for paired-end inputs)
+ 10  second-assembly taxonomy against matched NR, SCGs, fresh bins/BinaRena, CheckM/QUAST
  11  optional inspection and a three-tab interactive HTML report
 
-Composition is exported to BinaRena for manual curation, without automatic composition
-splitting. Bounded end-k-mer read recruitment is experimental and explicitly opt-in.
+Composition is exported to BinaRena for manual curation. Manual bin expansion is separate.
 """
 from __future__ import annotations
 import argparse, contextlib, csv, gzip, json, os, shutil, signal, subprocess, sys, time, zlib
@@ -27,19 +26,20 @@ for key in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS', 'O
     os.environ.setdefault(key, '1')
 HERE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HERE))
-from helper_script._internal.core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mapping, downsample_pool, opn  # noqa: E402
+from helper_script._internal.core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mapping, opn  # noqa: E402
 from helper_script._internal import taxbin as tb  # noqa: E402
 from helper_script._internal.metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
 from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc, load_legacy_kraken_reads  # noqa: E402
 from helper_script._internal import metahopper_nr_subset as nr_subset, metahopper_scg as scg  # noqa: E402
 
-VERSION = '1.229'
+VERSION = '1.230'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 # The analyses enabled by -everything, keeping individual results instead of a tar archive.
 PHYLOFLASH_ARGS = ['-emirge', '-poscov', '-treemap', '-html', '-log', '-taxlevel', '8']
 BINNING_METHODS = ('spraynpray', 'metabat2', 'comebin', 'taxvamb')
 DEFAULT_BINNING = ('metabat2', 'spraynpray')
+POOLED_SEEDS = 'pooled'
 
 
 def megahit_kmers(value):
@@ -179,14 +179,13 @@ def checkpoint_context(args, config):
                                     database=fingerprint(config.get('diamond_db')), imported_hits=fingerprint(getattr(args, 'diamond_hits', None)),
                                     arguments=config.get('diamond_args', DEFAULT_DIAMOND_ARGS), tool=tool('diamond')),
         'preliminary_votes': vote,
-        'mapping': dict(partitions, **options('bounded_kmer_walk', 'walk_rounds', 'walk_timeout'), tool=tool('bwa'), read_stream_schema=2),
+        'mapping': dict(partitions, tool=tool('bwa'), read_stream_schema=3, strategy='pooled-spades-v1'),
         'preliminary_bins': dict(partitions, **ordination),
         'preliminary_plot': dict(partitions, **ordination),
-        'reassembly': dict(partitions, **options('min_contig_len', 'target_coverage',
-                                               'min_retained', 'max_length_inflation', 'bounded_kmer_walk', 'walk_rounds', 'walk_timeout'),
-                            assembler='spades', spades=tool('spades.py'), minimap2=tool('minimap2'),
+        'reassembly': dict(partitions, **options('min_contig_len'),
+                            assembler='pooled-spades-v1', spades=tool('spades.py'),
                             raw_reads=[fingerprint(args.read1), fingerprint(args.read2)]),
-        'final': dict(partitions, **ordination, bwa=tool('bwa'), prodigal=tool('prodigal')),
+        'final': dict(partitions, **ordination, bwa=tool('bwa'), prodigal=tool('prodigal'), strategy='pooled-spades-v1'),
         'checkm': {'tool': tool('checkm'), 'ranks': args.ranks, 'enabled': args.checkm},
         'quast': {'tool': tool('quast'), 'ranks': taxonomic_bin_ranks(args), 'enabled': args.checkm, 'min_contig': 0},
         'inspection': dict(options('inspect', 'reassemble_rank'),
@@ -541,7 +540,7 @@ def validate(args, config):
             raise ValueError('phyloflash_db missing from config (or use --skip-phyloflash)')
     if args.prefilter == 'tiara': required.append('tiara')
     if not args.assembly: required.append('megahit')
-    if args.read1 and tax_ranks and not args.skip_reassembly: required += ['spades.py', 'minimap2']
+    if args.read1 and args.binning and not args.skip_reassembly: required.append('spades.py')
     if args.checkm and tax_ranks: required.append('checkm')
     if tax_ranks and (args.checkm or (args.read1 and not args.skip_reassembly)):
         from helper_script._internal.metahopper_v2_quality import quast_tools
@@ -555,8 +554,11 @@ def validate(args, config):
         if not shutil.which(command[0]): raise ValueError(f'Missing executable for {name}: {command[0]}')
     from helper_script.metahopper_binning import probe
     probe(config.get('tools', {}), 'hmmsearch', ['-h'], ['--domtblout', '--cut_ga'])
-    if args.read1 and tax_ranks and not args.skip_reassembly:
-        probe(config.get('tools', {}), 'spades.py', ['--help'], ['--only-assembler', '--memory'])
+    if args.checkm and external_binning_methods(args):
+        from helper_script._internal.metahopper_v2_quality import preflight
+        config['tools'], args._candidate_quality_identity = preflight(config)
+    if args.read1 and args.binning and not args.skip_reassembly:
+        probe(config.get('tools', {}), 'spades.py', ['--help'], ['--only-assembler', '--memory', '--meta'])
     if args.read1 and tax_ranks and args.inspect != 'off' and not (HERE / 'helper_script/metahopper_inspect.py').is_file():
         raise ValueError('helper_script/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
     if not (HERE / 'helper_script/metahopper_report.py').is_file() and not args.skip_report:
@@ -1000,12 +1002,14 @@ def run_pipeline(args, config, out):
         hits_n = {c: calls[c]['orfs_with_hits'] for c in calls}
         R = args.reassemble_rank
         part = partitions.get(R, next(iter(partitions.values()), {}))
+        if not part and args.binning and reads and not args.skip_reassembly:
+            part = tb.partition(binnable, R, lengths, args.min_bin_length, args.min_bin_contigs)
 
         # Domain-only bins have taxonomy too; exclude only fully unresolved bins.
         groups = defaultdict(list)
         for c, l in part.items(): groups[tb.sanitize(l)].append(c)
         eligible = {}
-        if reads and tax_ranks and not args.skip_reassembly:
+        if reads and args.binning and not args.skip_reassembly:
             cats = {x.strip() for x in args.reassemble_categories.split(',')}
             for name, members in groups.items():
                 if name == tb.UNCLASSIFIED: continue
@@ -1014,7 +1018,13 @@ def run_pipeline(args, config, out):
                                       skip=(f'domain {dom} not in --reassemble-categories' if 'all' not in cats and dom not in cats else
                                             f'{bp / 1e6:.1f} Mbp exceeds --max-bin-mbp {args.max_bin_mbp:g}'
                                             if args.max_bin_mbp and bp > args.max_bin_mbp * 1e6 else None))
-        contig_bins = {c: n for n, e in eligible.items() if not e['skip'] for c in e['members']}
+        seed_bins = {name: e for name, e in eligible.items() if not e['skip']}
+        seed_members = [cid for e in seed_bins.values() for cid in e['members']]
+        eligible = {POOLED_SEEDS: dict(members=seed_members, bp=sum(lengths[c] for c in seed_members),
+                                      seed_bins=list(seed_bins), skip=None)} if seed_members else {}
+        # One pool: mates may map to different classified taxa. A sole mapped mate
+        # is retained as a single read; its unmapped/unselected mate is never added.
+        contig_bins = {cid: POOLED_SEEDS for cid in seed_members}
 
         # 7: one stringent mapping pass for coverage, breadth and competitive pools.
         covfile = out / 'work' / 'coverage.tsv'; poolfile = out / 'work' / 'pool_counts.json'
@@ -1052,26 +1062,19 @@ def run_pipeline(args, config, out):
                 for name, values in pc.get('suffix_counts', {}).items(): pool.suffix_counts[name].update(values)
             routing = pc.get('routing', {})
         else:
-            note(f'7    Stringent BWA mapping of all QC reads: coverage + read pools for {len(set(contig_bins.values()))} bins')
+            note(f'7    Stringent BWA mapping of QC reads: coverage and one pooled set of classified seed reads ({len(seed_members):,} seed contigs)')
             if pool:
                 for path in pool.directory.glob('*.fq.gz'): path.unlink()
-                for path in (out / 'reassembly' / R).glob('*/downsampled.json'): path.unlink()
             seed_reads = load_qc(out) if pool and getattr(args, 'host', None) else reads
             separate_seeds = pool and seed_reads != reads
             cov, routing, breadth = stream_mapping(runner, assembly, reads, args.threads, 'mapping', strict=True,
                                                    contig_bins=None if separate_seeds else contig_bins,
-                                                   pools=None if separate_seeds else pool, breadth=True)
+                                                   pools=None if separate_seeds else pool, breadth=True,
+                                                   mapped_orphans=bool(pool and not separate_seeds))
             if separate_seeds:
                 note('     Recruiting SPAdes seed reads from the original QC streams')
                 _, routing, _ = stream_mapping(runner, assembly, seed_reads, args.threads, 'qc_seed_mapping', strict=True,
-                                               contig_bins=contig_bins, pools=pool, breadth=True)
-            if getattr(args, 'bounded_kmer_walk', None):
-                if not pool: raise ValueError('Bounded walk requires competitive seed read pools')
-                from helper_script._internal.metahopper_recruit import bounded_walk
-                note('     Experimental bounded end-k-mer recruitment for explicitly selected bins')
-                bounded_walk(reads, pool, eligible, seqs, args.bounded_kmer_walk,
-                             out / 'reassembly' / R / 'bounded_walk.json',
-                             rounds=args.walk_rounds, timeout=args.walk_timeout)
+                                               contig_bins=contig_bins, pools=pool, breadth=True, mapped_orphans=True)
             write_if_changed(covfile, 'contig\tmean_depth\tcovered_fraction\n' + ''.join(
                 f'{c}\t{cov.get(c, 0.0)}\t{breadth.get(c, 0.0)}\n' for c in ids))
             write_if_changed(poolfile, json.dumps(dict(counts=dict(pool.counts) if pool else {},
@@ -1098,9 +1101,9 @@ def run_pipeline(args, config, out):
                            part, cov, breadth, coding, orfs, pre, excluded, columns, args.ranks)
             ck.done(plot_stage, preliminary_outputs)
 
-        # 9: guarded taxon-seeded SPAdes assembly at one rank.
+        # 9: one pooled second assembly, followed by new taxonomy and binning.
         accepted = {}
-        if reads and tax_ranks and not args.skip_reassembly:
+        if reads and args.binning and not args.skip_reassembly:
             accepted = stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly)
         else:
             note('9    Reassembly skipped'); ck.skip('reassembly', 'No reads/taxonomic bins selected or --skip-reassembly')
@@ -1207,60 +1210,25 @@ def bin_outputs(base, ranks):
 
 def reassembly_cache_args(out, rank, name, entry, seqs, assembly):
     directory = out / 'reassembly' / rank / name
-    result = directory / 'result.json'
-    required = [result]
+    required = [directory / 'result.json']
+    legacy = None
     try:
-        row = json.loads(result.read_text())
+        row = json.loads(required[0].read_text())
         required = reassembly_result_files(directory, row)
+        if row.get('strategy') == 'pooled-spades-v1': legacy = directory / 'result.json'
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     return dict(inputs=[assembly, out / 'work/coverage.tsv', out / 'work/pool_counts.json'],
-                options=dict(sequence_sha256=sequence_digest((c, seqs[c]) for c in entry['members']), skip=entry['skip']),
-                required=required, legacy_path=result)
+                options=dict(strategy='pooled-spades-v1', sequence_sha256=sequence_digest((c, seqs[c]) for c in entry['members'])),
+                required=required, legacy_path=legacy)
 
 
 def reassembly_result_files(directory, row):
     files = [directory / 'result.json']
-    if row.get('outcome') != 'skipped' and not row.get('outcome', '').startswith('failed'):
-        files += [directory / 'assembly.fasta', directory / 'original_to_candidate.paf']
-        files += [directory / name for name in ('assembly.gfa', 'contig_graph_aliases.tsv') if (directory / name).is_file()]
+    if row.get('outcome') == 'used_second_assembly':
+        files += [directory / 'assembly.fasta', directory / 'seed_contigs.fasta', directory / 'contig_graph_aliases.tsv']
+        files += [directory / name for name in ('assembly.gfa', 'spades.log', 'warnings.log') if (directory / name).is_file()]
     return files
-
-
-def reassembly_quality_matches(runner, directory, row):
-    from helper_script.metahopper_binning import sha
-    if row.get('quality_basis') != 'quast' or row.get('quast_command') != runner.command('quast', []): return False
-    for side, folder in (('before', 'quast_original'), ('after', 'quast_candidate')):
-        try:
-            if sha(directory / folder / 'report.tsv') != row.get('quast_' + side, {}).get('report_sha256'): return False
-        except OSError: return False
-    return True
-
-
-def assess_reassembly(runner, args, directory, originals, row):
-    """A failed QUAST check keeps the original bin and can retry without reassembly."""
-    from helper_script._internal.metahopper_v2_quality import quast_metrics
-    original = directory / 'original.fasta'
-    write_fasta(original, originals)
-    try:
-        before = quast_metrics(runner, original, directory / 'quast_original', args.threads,
-                               directory.name + '_quast_original')
-        after = quast_metrics(runner, directory / 'assembly.fasta', directory / 'quast_candidate', args.threads,
-                              directory.name + '_quast_candidate')
-        retained = paf_retention(directory / 'original_to_candidate.paf', {cid: len(seq) for cid, seq in originals})
-        ratio = after['total_length_bp'] / max(1, before['total_length_bp'])
-        row.update(quality_basis='quast', quast_command=runner.command('quast', []),
-                   quast_before=before, quast_after=after, quast_status='completed',
-                   contigs_before=before['num_contigs'], total_length_before_bp=before['total_length_bp'], N50_before=before['N50'],
-                   contigs_after=after['num_contigs'], total_length_after_bp=after['total_length_bp'], N50_after=after['N50'],
-                   original_sequence_retained=retained, recovered_fraction=ratio,
-                   outcome=candidate_decision(before, after, retained, args.min_retained, args.max_length_inflation),
-                   reason=f'QUAST comparison; retained {retained:.1%}; length ratio {ratio:.2f}')
-    except (RuntimeError, ValueError, OSError) as exc:
-        row.update(outcome='rejected_quast_failed', quality_basis=None, quast_status='failed', reason='QUAST failed: ' + str(exc))
-    finally:
-        original.unlink(missing_ok=True)
-    for side in ('before', 'after'): row[f'total_length_{side}'] = row[f'total_length_{side}_bp']
 
 
 def cached_reassembly(ck, out, rank, name, entry, seqs, assembly):
@@ -1274,134 +1242,74 @@ def pool_suffix_counts(pool, name, paired):
 
 
 def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly):
-    note(f'9    Taxon-seeded SPAdes assembly at {R} rank (one bin at a time)')
-    rroot = out / 'reassembly' / R; rroot.mkdir(parents=True, exist_ok=True)
-    started = time.time(); quality_seconds = 0; rows = {}; accepted = {}
-    order = sorted(eligible, key=lambda n: eligible[n]['bp'])
-    lengths = {c: len(s) for c, s in seqs.items()}
-    gcn = {c: s.count('G') + s.count('C') for c, s in seqs.items()}
-    for i, name in enumerate(order, 1):
-        e = eligible[name]; wdir = rroot / name; done = wdir / 'result.json'
-        stage = f'reassembly__{R}__{name}'
-        if ck.get(stage, **reassembly_cache_args(out, R, name, e, seqs, assembly)):
-            row = json.loads(done.read_text()); rows[name] = row
-            if row['outcome'] != 'skipped' and not reassembly_quality_matches(runner, wdir, row):
-                quality_started = time.time()
-                assess_reassembly(runner, args, wdir, [(c, seqs[c]) for c in e['members']], row)
-                quality_seconds += time.time() - quality_started
-                atomic_json(done, row)
-                ck.done(stage, reassembly_result_files(wdir, row))
-                if row.get('quast_status') == 'failed': warnings.append(name + ': ' + row['reason'])
-            if row['outcome'] == 'accepted': accepted[name] = wdir / 'assembly.fasta'
-            continue
-        wdir.mkdir(exist_ok=True)
-        for filename in ('assembly.fasta', 'assembly.gfa', 'contig_graph_aliases.tsv', 'original_to_candidate.paf'):
-            (wdir / filename).unlink(missing_ok=True)
-        # A stale downsampling marker cannot describe freshly recreated read pools.
-        if getattr(args, 'force_overwrite', False): (wdir / 'downsampled.json').unlink(missing_ok=True)
-        before = tb.bin_stats(e['members'], lengths, gcn)
-        row = dict(bin=name, outcome='', elapsed_seconds=0.0, contigs_before=before['num_contigs'],
-                   total_length_before_bp=before['total_length_bp'], N50_before=before['N50'],
-                   contigs_after='', total_length_after_bp='', N50_after='', original_sequence_retained='',
-                   recovered_fraction='', marker_check='not evaluated', extension_rounds=0,
-                   seed_templates=sum(v for s,v in pool_suffix_counts(pool, name, bool(args.read2)).items() if s != 'R2'), accepted_templates='',
-                   recruitment_seconds='', assembly_seconds='', polish_seconds='', polish_outcome='not_run', reason='')
-        audit = rroot / 'bounded_walk.json'
-        if getattr(args, 'bounded_kmer_walk', None) and audit.is_file():
-            walk = json.loads(audit.read_text()); entry = walk.get('bins', {}).get(name, {})
-            row['extension_rounds'] = entry.get('rounds', 0)
-            row['seed_templates'] = entry.get('seed_templates', row['seed_templates'])
-            row['walk_added_templates'] = entry.get('added_templates', 0)
-            row['walk_added_bases'] = entry.get('added_bases', 0)
-            row['walk_stop_reason'] = entry.get('stop_reason', 'not_requested')
-            row['recruitment_seconds'] = walk.get('elapsed_seconds', 0)
-        note(f'  {i}/{len(order)} {name}: {before["total_length_bp"] / 1e6:.2f} Mbp, {before["num_contigs"]:,} contigs')
-        t = time.time(); udir = out / 'work' / f'spades_{name}'
-        try:
-            if e['skip']: raise ValueError('skipped: ' + e['skip'])
-            if not pool or not pool.counts.get(name): raise ValueError('skipped: no unambiguous recruited reads')
-            suffix_counts = pool_suffix_counts(pool, name, bool(args.read2))
-            depth = pool.bases.get(name, 0) / max(1, before['total_length_bp'])
-            templates = sum(v for s,v in suffix_counts.items() if s != 'R2')
-            marker = wdir / 'downsampled.json'
-            if marker.is_file():
-                sampled = json.loads(marker.read_text()); templates = sampled['templates']
-                suffix_counts = sampled.get('suffix_counts', suffix_counts)
-            elif args.target_coverage and depth > args.target_coverage:
-                fraction = args.target_coverage / depth
-                if suffix_counts.get('R1'):
-                    kept = downsample_pool(pool.directory, name, ['R1', 'R2'], fraction)
-                    suffix_counts.update(R1=kept, R2=kept)
-                if suffix_counts.get('SE'):
-                    suffix_counts['SE'] = downsample_pool(pool.directory, name, ['SE'], fraction)
-                templates = sum(v for s,v in suffix_counts.items() if s != 'R2')
-                marker.write_text(json.dumps(dict(templates=templates, depth=depth, suffix_counts=suffix_counts)))
-                note(f'     recruited depth ~{depth:,.0f}x -> downsampled to ~{args.target_coverage:g}x ({templates:,} templates)')
-            row['accepted_templates'] = templates
-            ureads = (['-1', pool.directory / f'{name}.R1.fq.gz', '-2', pool.directory / f'{name}.R2.fq.gz']
-                      if suffix_counts.get('R1') else [])
-            if suffix_counts.get('SE'): ureads += ['-s', pool.directory / f'{name}.SE.fq.gz']
-            if not ureads: raise ValueError('skipped: no reads remain after coverage downsampling')
-            if udir.exists(): shutil.rmtree(udir)
-            runner.run('spades.py', ureads + ['-o', udir, '-t', args.threads, '-m', args.memory, '--only-assembler'], f'{name}_spades',
-                       timeout=args.reassembly_timeout_h * 3600 or None)
-            row['assembly_seconds'] = round(time.time() - t, 1)
-            original_candidates = [x for x in fasta(udir / 'contigs.fasta') if len(x[1]) >= args.min_contig_len]
-            cand = [(f'{name}_reassembled_{k:05d}', s.upper()) for k, (n_, s) in enumerate(original_candidates, 1)]
-            if not cand: raise ValueError(f'no reassembled contigs >= {args.min_contig_len} bp')
-            write_fasta(wdir / 'assembly.fasta', cand)
-            graph = next((p for p in (udir / 'assembly_graph_with_scaffolds.gfa', udir / 'assembly_graph_after_simplification.gfa',
-                                     udir / 'assembly_graph.gfa') if p.is_file()), None)
-            names = [header.split()[0] for header, _ in original_candidates]
-            aliases = dict(zip(names, names))
-            if graph:
-                from helper_script.metahopper_graph import copy_spades_graph
-                aliases = copy_spades_graph(graph, udir / 'contigs.paths', wdir / 'assembly.gfa', names)
-            tsv(wdir / 'contig_graph_aliases.tsv',
-                [dict(contig=c[0], gfa_record=aliases[name]) for c, name in zip(cand, names)],
-                ['contig', 'gfa_record'])
-            write_fasta(wdir / 'original.fasta', ((c, seqs[c]) for c in e['members']))
-            runner.run('minimap2', ['-x', 'asm5', '-c', '--secondary=no', '-t', args.threads,
-                                    wdir / 'assembly.fasta', wdir / 'original.fasta'], f'{name}_retention',
-                       stdout=wdir / 'original_to_candidate.paf')
-            retained = paf_retention(wdir / 'original_to_candidate.paf', {c: lengths[c] for c in e['members']})
-            clen = {c: len(s) for c, s in cand}; cgc = {c: s.count('G') + s.count('C') for c, s in cand}
-            after = tb.bin_stats(list(clen), clen, cgc)
-            row.update(contigs_after=after['num_contigs'], total_length_after_bp=after['total_length_bp'],
-                       N50_after=after['N50'], original_sequence_retained=round(retained, 4),
-                       recovered_fraction=round(after['total_length_bp'] / max(1, before['total_length_bp']), 4))
-            quality_started = time.time()
-            assess_reassembly(runner, args, wdir, [(c, seqs[c]) for c in e['members']], row)
-            quality_seconds += time.time() - quality_started
-            if row.get('quast_status') == 'failed': warnings.append(name + ': ' + row['reason'])
-            if row['outcome'] == 'accepted': accepted[name] = wdir / 'assembly.fasta'
-            note(f'     {row["outcome"]}: {row["reason"]}; contigs {before["num_contigs"]}->{after["num_contigs"]}, '
-                 f'N50 {before["N50"]:,}->{after["N50"]:,}')
-        except (RuntimeError, ValueError, FileNotFoundError) as ex:
-            msg = str(ex)
-            row['outcome'] = 'skipped' if msg.startswith('skipped') else 'failed_fallback_original'
-            row['reason'] = msg
-            if not msg.startswith('skipped'): warnings.append(f'{name}: {msg}')
-            note(f'     {msg}' if row['outcome'] == 'skipped' else f'     {row["outcome"]}: {msg}')
-        finally:
-            if udir.exists(): shutil.rmtree(udir)
-        row['elapsed_seconds'] = round(time.time() - t, 1)
-        for side in ('before', 'after'):   # 7.4 historical aliases
-            row[f'total_length_{side}'] = row[f'total_length_{side}_bp']
-        atomic_json(done, row); rows[name] = row
-        if row['outcome'].startswith('failed'):
-            ck.fail(stage, row['reason'])
-        else:
-            ck.done(stage, reassembly_result_files(wdir, row))
-        if pool and not row['outcome'].startswith('failed'):
-            for p in pool.directory.glob(f'{name}.*.fq.gz'): p.unlink()
-    fields = list(dict.fromkeys(k for r in rows.values() for k in r))
-    with open(out / 'bins' / R / 'reassembly_summary.tsv', 'w', newline='') as fh:
-        w = csv.DictWriter(fh, fields, delimiter='\t', lineterminator='\n'); w.writeheader(); w.writerows(rows.values())
-    (rroot / 'rank_timing.json').write_text(json.dumps(dict(
-        elapsed_seconds=time.time() - started, candidate_quality_seconds=quality_seconds,
-        note='Rank time covers SPAdes, retention checks and QUAST; the shared mapping pass is excluded.'), indent=2))
-    return accepted
+    """Assemble the recruited pool once. A successful second assembly is used in full."""
+    if not eligible:
+        note('9    Second assembly skipped: no classified seed contigs')
+        ck.skip('reassembly', 'No classified seed contigs'); return {}
+    if set(eligible) != {POOLED_SEEDS}:
+        raise ValueError('The automatic second assembly requires one pooled set of reads')
+    entry = eligible[POOLED_SEEDS]
+    root = out / 'reassembly' / R; root.mkdir(parents=True, exist_ok=True)
+    directory = root / POOLED_SEEDS; directory.mkdir(exist_ok=True)
+    stage = f'reassembly__{R}__{POOLED_SEEDS}'
+    cache = reassembly_cache_args(out, R, POOLED_SEEDS, entry, seqs, assembly)
+    if ck.get(stage, **cache):
+        row = json.loads((directory / 'result.json').read_text())
+        return {POOLED_SEEDS: directory / 'assembly.fasta'} if row['outcome'] == 'used_second_assembly' else {}
+    counts = pool_suffix_counts(pool, POOLED_SEEDS, bool(args.read2))
+    templates = counts.get('R1', 0) + counts.get('SE', 0)
+    if not templates:
+        note('9    Second assembly skipped: no QC reads passed seed mapping')
+        atomic_json(directory / 'result.json', dict(outcome='skipped', reason='No QC reads passed seed mapping'))
+        ck.done(stage, [directory / 'result.json']); return {}
+    paired = bool(counts.get('R1'))
+    if paired and counts.get('R1') != counts.get('R2'):
+        raise ValueError('Pooled second-assembly mates are not synchronized')
+    inputs = (['-1', pool.directory / f'{POOLED_SEEDS}.R1.fq.gz',
+               '-2', pool.directory / f'{POOLED_SEEDS}.R2.fq.gz'] if paired else [])
+    if counts.get('SE'): inputs += ['-s', pool.directory / f'{POOLED_SEEDS}.SE.fq.gz']
+    mode = ['--meta'] if paired else []
+    note(f'9    One pooled {"metaSPAdes" if paired else "SPAdes"} second assembly: {templates:,} mapped templates; no downsampling or iterative recruitment')
+    temporary = out / 'work/spades_pooled'
+    row = dict(strategy='pooled-spades-v1', outcome='running', seed_bins=entry.get('seed_bins', []),
+               seed_contigs=len(entry['members']), seed_templates=templates, read_counts=counts,
+               expansion_rounds=0, downsampled=False, assembly_mode='meta' if paired else 'standard')
+    atomic_json(directory / 'result.json', row)
+    started = time.time()
+    try:
+        for name in ('assembly.fasta', 'assembly.gfa', 'contig_graph_aliases.tsv', 'spades.log', 'warnings.log'):
+            (directory / name).unlink(missing_ok=True)
+        write_fasta(directory / 'seed_contigs.fasta', ((cid, seqs[cid]) for cid in entry['members']))
+        if temporary.exists(): shutil.rmtree(temporary)
+        runner.run('spades.py', inputs + ['-o', temporary, '-t', args.threads, '-m', args.memory, '--only-assembler', *mode],
+                   'pooled_spades', timeout=args.reassembly_timeout_h * 3600 or None)
+        original = [(header.split()[0], seq.upper()) for header, seq in fasta(temporary / 'contigs.fasta') if len(seq) >= args.min_contig_len]
+        if not original: raise ValueError(f'Pooled SPAdes produced no contigs >= {args.min_contig_len} bp')
+        records = [(f'pooled_spades_{n:07d}', sequence) for n, (_, sequence) in enumerate(original, 1)]
+        write_fasta(directory / 'assembly.fasta', records)
+        graph = next((p for p in (temporary / 'assembly_graph_with_scaffolds.gfa', temporary / 'assembly_graph_after_simplification.gfa',
+                                 temporary / 'assembly_graph.gfa') if p.is_file()), None)
+        names = [name for name, _ in original]; aliases = dict(zip(names, names))
+        if graph:
+            from helper_script.metahopper_graph import copy_spades_graph
+            aliases = copy_spades_graph(graph, temporary / 'contigs.paths', directory / 'assembly.gfa', names)
+        tsv(directory / 'contig_graph_aliases.tsv',
+            [dict(contig=record[0], gfa_record=aliases[name]) for record, name in zip(records, names)], ['contig', 'gfa_record'])
+        for name in ('spades.log', 'warnings.log'):
+            if (temporary / name).is_file(): shutil.copy2(temporary / name, directory / name)
+        row.update(outcome='used_second_assembly', contigs=len(records), total_length_bp=sum(len(seq) for _, seq in records),
+                   elapsed_seconds=round(time.time() - started, 1))
+        atomic_json(directory / 'result.json', row)
+        ck.done(stage, reassembly_result_files(directory, row))
+        note(f'     Second assembly: {len(records):,} contigs, {row["total_length_bp"] / 1e6:.2f} Mbp; all will be classified and binned anew')
+        shutil.rmtree(temporary)
+        for path in pool.directory.glob(f'{POOLED_SEEDS}.*.fq.gz'): path.unlink()
+        return {POOLED_SEEDS: directory / 'assembly.fasta'}
+    except BaseException as exc:
+        row.update(outcome='failed', reason=str(exc), elapsed_seconds=round(time.time() - started, 1), diagnostics=str(temporary))
+        atomic_json(directory / 'result.json', row); ck.fail(stage, str(exc))
+        # Preserve the native SPAdes log/configuration and read pool for diagnosis.
+        raise
 
 
 def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
@@ -1421,7 +1329,8 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
             return read_summaries(fdir, tax_ranks)
         except (OSError, ValueError, KeyError):
             ck.start('final', 'Regenerating incomplete bin summaries')
-    note('10   Consolidated final assembly and final bins' if tax_ranks else
+    note('10   Second SPAdes assembly: fresh classification and final bins' if POOLED_SEEDS in accepted else
+         '10   Retained initial assembly and final bins' if tax_ranks else
          '10   Retained contig assembly (no automatic bins)')
     # Assessment of an old final bin set must not be shown for regenerated bins.
     (fdir / 'checkm.tsv').unlink(missing_ok=True)
@@ -1430,19 +1339,20 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
     (ck.dir / 'quast.json').unlink(missing_ok=True)
     fdir = out / 'final'; adir = fdir / 'assembly'; adir.mkdir(parents=True, exist_ok=True)
     records, prov, final_calls = [], [], {}
-    if not tax_ranks:
+    if not tax_ranks and not accepted:
         # No automatic bins: preserve retained contigs and their original identifiers.
         source = out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')
         records = [(cid, seqs[cid]) for cid in binnable]
         prov = [[cid, '', '', 'original', str(source), cid] for cid in binnable]
         final_calls = dict(binnable)
-    for name in sorted(groups):
+    final_groups = {POOLED_SEEDS: []} if POOLED_SEEDS in accepted else groups if tax_ranks else {}
+    for name in sorted(final_groups):
         safe = tb.sanitize(name)
         if name in accepted:
             src = list((n_.split()[0], s.upper()) for n_, s in fasta(accepted[name])); typ = 'reassembled'
             src_path = accepted[name]
         else:
-            src = [(c, seqs[c]) for c in groups[name]]; typ = 'original'; src_path = out / 'bins' / R / f'{safe}.fasta'
+            src = [(c, seqs[c]) for c in final_groups[name]]; typ = 'original'; src_path = out / 'bins' / R / f'{safe}.fasta'
         for k, (sid, s) in enumerate(src, 1):
             fid = f'MH_{typ}_{safe}_{k:07d}'
             records.append((fid, s)); prov.append([fid, R, name, typ, str(src_path), sid])
@@ -1457,7 +1367,7 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
     src_of = {p[0]: p[5] for p in prov if p[3] == 'original'}
     # Coverage: reuse preliminary values unless reassembled sequence exists (then remap).
     if accepted:
-        note('     remapping QC reads to the consolidated assembly (reassembled bins present)')
+        note('     remapping QC reads to the second assembly for fresh coverage estimates')
         fcov, _, fbreadth = stream_mapping(runner, adir / 'consolidated_contigs.fasta', reads, args.threads,
                                            'final_mapping', strict=True, breadth=True)
         reas = [(c, fseqs[c]) for c in fids if c not in src_of]
@@ -1692,6 +1602,11 @@ def stage_binning(args, config, out, ck, manifest, started):
     try:
         record = run_pipeline_methods(out, config, external_binning_methods(args), args.threads, args.binning_device,
                                       force=getattr(args, 'force_overwrite', False))
+        if getattr(args, 'checkm', False):
+            from helper_script._internal.metahopper_v2_quality import assess_external_candidates
+            note('Assessing candidate bins with CheckM and QUAST')
+            assess_external_candidates(out, external_binning_methods(args), config, args.threads, args.memory,
+                                       getattr(args, '_candidate_quality_identity', None))
         ck.done('binning', [record])
         manifest['binning']['status'] = 'completed'
     except BaseException as exc:
@@ -1710,7 +1625,7 @@ def argument_parser(*, supervised=False, version=VERSION):
     """One public option definition for both workflows; no hidden pass-through flags."""
     mode = 'supervised' if supervised else 'unsupervised'
     purpose = ('Generate candidate bins and stop for manual review.' if supervised else
-               'Run selected binning methods, targeted reassembly and optional downstream analysis.')
+               'Assemble classified-seed reads once, then run fresh binning and optional downstream analysis.')
     p = argparse.ArgumentParser(
         description=f'MetaHopper {mode}: {purpose}', add_help=False, allow_abbrev=False,
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
@@ -1757,9 +1672,10 @@ def argument_parser(*, supervised=False, version=VERSION):
                    help='none skips all binning; all runs spraynpray, metabat2, comebin and taxvamb. '
                         'spraynpray makes genus-level taxonomic partitions; metabat is an alias for metabat2. '
                         'Accepts comma-separated or space-separated methods. Without reads, metabat2/comebin/taxvamb are skipped with a warning. '
-                        'Both workflows default to metabat2 and spraynpray; comebin and taxvamb are opt-in')
-    g.add_argument('--checkm', action='store_true', default=not supervised,
-                   help='CheckM and QUAST quality assessment; automatic on unsupervised final bins, optional on supervised candidates')
+                        'Both workflows default to metabat2 and spraynpray; comebin and taxvamb are opt-in. '
+                        'The initial SprayNPray seed pass is internal; this list selects the final bin sets')
+    g.add_argument('--checkm', action='store_true', default=True,
+                   help='CheckM and QUAST quality assessment; enabled by default for final bins in both workflows')
     g = p.add_argument_group('BinaRena and SSU profiling (shared)')
     g.add_argument('--binarena-kmers', type=lambda s: [int(x) for x in s.split(',')], default=[4, 5, 6], help='Composition k-mer sizes')
     g.add_argument('--binarena-methods', type=lambda s: [x.strip() for x in s.split(',')], default=['pca'], help='Ordination methods')
@@ -1769,29 +1685,23 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--binarena-seed', type=int, default=42, help='Ordination random seed')
     g.add_argument('--binarena-include-excluded', action='store_true', help='Also ordinate excluded contigs; all remain listed in the feature table')
     g.add_argument('--skip-phyloflash', action='store_true', help='Skip the phyloFlash SSU survey (SPAdes, EMIRGE, positional coverage and interactive HTML)')
-    g = p.add_argument_group('taxon-seeded SPAdes assembly (shared)')
-    g.add_argument('--skip-reassembly', action='store_true', help='Skip automatic taxon-seeded SPAdes assembly')
-    g.add_argument('--reassemble-rank', default='genus', help='Taxonomic rank for targeted reassembly')
-    g.add_argument('--reassemble-categories', default='all', help='Comma-separated domains eligible for SPAdes, or all classified bins')
-    g.add_argument('--max-bin-mbp', type=float, default=0, help='Maximum eligible bin size in Mbp; 0 means no size limit')
-    g.add_argument('--target-coverage', type=float, default=200, help='Target reassembly coverage')
-    g.add_argument('--reassembly-timeout-h', type=float, default=4, help='Per-bin reassembly timeout in hours')
-    g.add_argument('--min-retained', type=float, default=.95, help='Minimum retained sequence fraction')
-    g.add_argument('--max-length-inflation', type=float, default=1.25, help='Maximum reassembly length inflation')
+    g = p.add_argument_group('pooled SPAdes second assembly (shared)')
+    g.add_argument('--skip-reassembly', action='store_true', help='Skip the pooled SPAdes second assembly and bin the initial assembly')
+    g.add_argument('--reassemble-rank', default='genus', help='SprayNPray rank used to collect classified seed contigs into one read pool')
+    g.add_argument('--reassemble-categories', default='all', help='Comma-separated seed domains, or all classified bins; fully Unclassified bins are excluded')
+    g.add_argument('--max-bin-mbp', type=float, default=0, help='Exclude individual seed bins above this size in Mbp; 0 means no size limit')
+    g.add_argument('--reassembly-timeout-h', type=float, default=0, help='Timeout for the pooled SPAdes assembly in hours; 0 disables it')
     if supervised:
         g = p.add_argument_group('supervised workflow only')
         g.add_argument('--refresh-report', metavar='RUN_DIR', help='Refresh a completed supervised report without running analyses')
         g.add_argument('--seed', type=int, default=42, help='Candidate binner random seed')
-        p.epilog = ('Supervised mode runs taxon-seeded SPAdes assembly, then stops at candidate bins for manual review; SprayNPray uses genus rank. '
+        p.epilog = ('Supervised mode pools QC reads mapped to classified SprayNPray contigs, runs SPAdes once, then bins the second assembly for manual review. '
                     'Use --resume RUN to continue, or --resume RUN -o NEW_DIR to reuse saved results in a new curation run. '
                     'Use helper_script/metahopper_expand.py after exporting curated bins.')
     else:
         g = p.add_argument_group('unsupervised workflow only: reassembly')
         g.add_argument('--ranks', type=lambda s: [x.strip() for x in s.split(',') if x.strip()], default=['genus'], help='Override the SprayNPray taxonomic bin ranks (comma-separated; default genus)')
         g.add_argument('--force-overwrite', action='store_true', help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')
-        g.add_argument('--bounded-kmer-walk', action='append', default=[], metavar='BIN', help='Experimental bounded end-k-mer recruitment for a named bin')
-        g.add_argument('--walk-rounds', type=int, choices=[1, 2], default=1, help='Bounded walk rounds')
-        g.add_argument('--walk-timeout', type=float, default=120, help='Bounded walk timeout in seconds, up to 1800')
         g = p.add_argument_group('unsupervised workflow only: inspection and report')
         g.add_argument('--inspect', choices=['endosymbionts', 'all', 'off'], default='endosymbionts', help='Coverage/junction inspection; trees require references')
         g.add_argument('--references', type=Path, help='Reference-genome folder for inspection trees')
@@ -1835,12 +1745,8 @@ def validate_options(args):
     if args.read2 and not args.read1:
         raise ValueError('-2 requires -1; supply --assembly alone for an assembly-only run')
     args.binning = binning_methods(args.binning)
-    if args.bounded_kmer_walk and args.skip_reassembly:
-        raise ValueError('--bounded-kmer-walk requires reassembly')
-    if args.bounded_kmer_walk and not 0 < args.walk_timeout <= 1800:
-        raise ValueError('--walk-timeout must be within (0, 1800] seconds')
-    if args.bounded_kmer_walk and (not .95 <= args.min_retained <= 1 or not 1 <= args.max_length_inflation <= 1.25):
-        raise ValueError('Bounded walking requires --min-retained >=0.95 and --max-length-inflation <=1.25')
+    if getattr(args, 'bounded_kmer_walk', None):
+        raise ValueError('Automatic second assembly does not perform iterative recruitment; use the manual expansion helper')
 
 
 def parse_args(argv=None):

@@ -81,7 +81,13 @@ const V2 = (() => {
     const extra=[...copies.values()].reduce((sum,n)=>sum+Math.max(0,n-1),0);
     return {unique:copies.size,extra,completeness:100*copies.size/total,redundancy:100*extra/total};
   }
-  return {validateSelection,selection,groups,inPolygon,exportText,nameMatches,pointRadius,scale,inverseScale,formatTick,scgEstimate};
+  function binStats(points){
+    const lengths=points.map(p=>p.length).sort((a,b)=>b-a),length=lengths.reduce((n,x)=>n+x,0);
+    let sum=0,N50=0;for(const n of lengths){sum+=n;if(sum>=length/2){N50=n;break;}}
+    const GC_percent=length&&points.every(p=>Number.isFinite(p.GC))?points.reduce((n,p)=>n+p.GC*p.length,0)/length:null;
+    return {length,contigs:points.length,N50,GC_percent};
+  }
+  return {validateSelection,selection,groups,inPolygon,exportText,nameMatches,pointRadius,scale,inverseScale,formatTick,scgEstimate,binStats};
 })();
 if(typeof module!=='undefined')module.exports=V2;
 
@@ -94,15 +100,15 @@ if(typeof document!=='undefined')(() => {
   let zoomActive=false,initialized=false,detailBin=null,sortKey='length',sortDirection=-1,binFilters=new Map();
   let maximized=false,nativeFullscreen=false,previousOverflow='',completeBinCount=0,completeContigCount=0;
   const points=data.points,byId=new Map(points.map(p=>[p.id,p])),binsById=new Map(data.bins.map(b=>[b.id,b]));
-  const sets=data.sets||[...new Set(data.bins.map(b=>b.set))],qualityFields={bin_completeness:'completeness_percent',bin_contamination:'contamination_percent',bin_N50:'N50',bin_contigs:'num_contigs'};
+  const sets=data.sets||[...new Set(data.bins.map(b=>b.set))],qualityFields={bin_completeness:'completeness_percent',bin_contamination:'contamination_percent',bin_scg_completeness:'scg_completeness_percent',bin_scg_redundancy:'scg_redundancy_percent',bin_N50:'N50',bin_contigs:'contigs'};
   const qualityBySet=new Map(),binValues=new Map();
-  for(const b of data.bins){if(!qualityBySet.has(b.set))qualityBySet.set(b.set,new Map());for(const cid of b.members)qualityBySet.get(b.set).set(cid,b.quality||{});binValues.set(b.id,{...b.quality,label:b.label,contigs:b.members.length,length:b.members.reduce((n,c)=>n+byId.get(c).length,0)});}
+  for(const b of data.bins){const members=b.members.map(cid=>byId.get(cid)),scg=V2.scgEstimate(members,data.scg?.total_markers),v={...V2.binStats(members),...b.quality,label:b.label,scg_completeness_percent:scg?.completeness,scg_redundancy_percent:scg?.redundancy};if(!qualityBySet.has(b.set))qualityBySet.set(b.set,new Map());for(const cid of b.members)qualityBySet.get(b.set).set(cid,v);binValues.set(b.id,v);}
   const friendly=s=>!s?'Unbinned contigs':s.startsWith('taxonomy_')?'SprayNPray · '+s.slice(9):s.startsWith('metabat2_')?'MetaBAT2 · '+s.slice(9):({metabat2:'MetaBAT2',comebin:'COMEbin',taxvamb:'TaxVAMB',curated:'Curated bins'}[s]||s);
   const options=(node,items)=>node.replaceChildren(...items.map(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;return o;}));
   options($('set'),sets.length?sets.map(s=>[s,friendly(s)]):[['','Unbinned contigs']]);options($('color'),[...sets.map(s=>[s,friendly(s)]),['curated','Curated bins']]);
   if(sets.includes('taxonomy_genus')){$('set').value='taxonomy_genus';$('color').value='taxonomy_genus';}
   const numeric=[...new Set(points.flatMap(p=>Object.keys(p).filter(k=>typeof p[k]==='number'&&Number.isFinite(p[k]))))].filter(k=>!['retained','gc_outlier','coverage_outlier','joint_outlier','n_cds'].includes(k)).concat(Object.keys(qualityFields));
-  const fieldLabel=k=>({length:'Length',GC:'GC %',coverage:'Coverage (×)',coding_density:'Coding density',scg_unique:'Unique SCG markers',scg_copies:'SCG copies',bin_completeness:'Bin completeness %',bin_contamination:'Bin contamination %',bin_N50:'Bin N50',bin_contigs:'Bin contig count'}[k]||k);
+  const fieldLabel=k=>({length:'Length',GC:'GC %',coverage:'Coverage (×)',coding_density:'Coding density',scg_unique:'Unique SCG markers',scg_copies:'SCG copies',bin_completeness:'CheckM completeness %',bin_contamination:'CheckM contamination %',bin_scg_completeness:'SCG completeness %',bin_scg_redundancy:'SCG redundancy %',bin_N50:'Bin N50',bin_contigs:'Bin contig count'}[k]||k);
   for(const id of ['x','y'])options($(id),numeric.map(s=>[s,fieldLabel(s)]));
   $('x').value=numeric.find(s=>/pca.*1|PC1$/i.test(s))||(numeric.includes('GC')?'GC':'length');
   $('y').value=numeric.find(s=>/pca.*2|PC2$/i.test(s))||(numeric.includes('coverage')?'coverage':numeric.includes('coding_density')?'coding_density':'length');
@@ -129,15 +135,15 @@ if(typeof document!=='undefined')(() => {
   function current(){return data.bins.filter(b=>b.set===$('set').value&&b.label.toLowerCase().includes($('search').value.toLowerCase())).sort((a,b)=>{let x=binValues.get(a.id)[sortKey],y=binValues.get(b.id)[sortKey];if(x==null)return y==null?0:1;if(y==null)return-1;return sortDirection*(typeof x==='string'?x.localeCompare(y):x-y);});}
   function cell(tr,value){const td=document.createElement('td');td.textContent=value;tr.append(td);return td;}
   function table(){
-    const bins=current(),values=bins.map(b=>binValues.get(b.id));$('summary').textContent=bins.length+' bins · Click a bin name to select its contigs in BinaRena.';
+    const bins=current(),values=bins.map(b=>binValues.get(b.id));$('summary').textContent=bins.length+' bins · Click a bin name to select its contigs in BinaRena.'+(data.scg?' SCG estimates use '+data.scg.total_markers+' bacterial HMMs; they do not measure viral or eukaryotic completeness.':'');
     $('binStats').replaceChildren(...[['Bins',bins.length],['Contigs',values.reduce((n,b)=>n+b.contigs,0)],['Total length (Mbp)',values.reduce((n,b)=>n+b.length,0)/1e6],['Assessed bins',bins.filter(b=>b.quality?.status==='completed').length]].map(([label,value])=>{const node=document.createElement('div');node.className='stat';const key=document.createElement('span'),number=document.createElement('strong');key.textContent=label;number.textContent=fmt(value);node.append(key,number);return node;}));
     $('rows').replaceChildren(...bins.map(b=>{const tr=document.createElement('tr'),q=b.quality||{},v=binValues.get(b.id),name=cell(tr,'');const button=document.createElement('button');button.className='bin-link';button.textContent=b.label;button.onclick=()=>focusBin(b);name.append(button);
-      for(const value of [b.members.length,fmt(v.length),fmt(q.N50),fmt(q.GC_percent),fmt(q.completeness_percent),fmt(q.contamination_percent)])cell(tr,value);
+      for(const value of [b.members.length,fmt(v.length),fmt(v.N50),fmt(v.GC_percent),fmt(q.completeness_percent),fmt(q.contamination_percent),fmt(v.scg_completeness_percent),fmt(v.scg_redundancy_percent)])cell(tr,value);
       const scope=cell(tr,q.status==='completed'?'Assessed':'—');scope.title=b.quality_note||'QUAST and CheckM';
       const action=cell(tr,''),details=document.createElement('button');details.className='details-button';details.textContent='Details';details.onclick=()=>openDetails(b);action.append(details);return tr;}));
   }
   function showContigs(){if(!detailBin)return;const query=$('binContigSearch').value.toLowerCase(),members=detailBin.members.filter(c=>c.toLowerCase().includes(query));$('binContigCount').textContent='Showing '+Math.min(members.length,500)+' of '+members.length+' matching contigs.';$('binContigs').replaceChildren(...members.slice(0,500).map(cid=>{const p=byId.get(cid),tr=document.createElement('tr');for(const v of [cid,fmt(p.length),fmt(p.GC),fmt(p.coverage),fmt(p.coding_density)])cell(tr,v);return tr;}));}
-  function openDetails(b){detailBin=b;$('binDetails').hidden=false;$('binDetailTitle').textContent=b.label;$('binContigSearch').value='';const q=b.quality||{};$('binDetailSummary').textContent=friendly(b.set)+' · '+b.members.length+' contigs · '+fmt(binValues.get(b.id).length)+' bp · '+(q.status==='completed'?'Completeness '+fmt(q.completeness_percent)+'%; contamination '+fmt(q.contamination_percent)+'%.':b.quality_note||'Quality assessment unavailable.');showContigs();$('binDetails').scrollIntoView?.({block:'nearest'});}
+  function openDetails(b){detailBin=b;$('binDetails').hidden=false;$('binDetailTitle').textContent=b.label;$('binContigSearch').value='';const q=b.quality||{},v=binValues.get(b.id);$('binDetailSummary').textContent=friendly(b.set)+' · '+b.members.length+' contigs · '+fmt(v.length)+' bp · '+(q.status==='completed'?'CheckM completeness '+fmt(q.completeness_percent)+'%; contamination '+fmt(q.contamination_percent)+'%.':b.quality_note||'CheckM assessment unavailable.')+(Number.isFinite(v.scg_completeness_percent)?' SCG completeness '+fmt(v.scg_completeness_percent)+'%; redundancy '+fmt(v.scg_redundancy_percent)+'% ('+data.scg.total_markers+' bacterial HMMs).':'');showContigs();$('binDetails').scrollIntoView?.({block:'nearest'});}
   function selectTab(name){
     if(maximized&&name!=='plot')exitMaximized();
     for(const key of ['phyloflash','bins','plot','kraken2']){$(key+'Panel').hidden=key!==name;$(key+'Tab').classList[key===name?'add':'remove']('active');}
@@ -194,7 +200,7 @@ if(typeof document!=='undefined')(() => {
   $('color').onchange=()=>{updateBinFilters();filterChanged();};$('binFilter').onchange=filterChanged;$('minLength').oninput=filterChanged;for(const id of ['q','exclude'])$(id).oninput=filterChanged;
   $('hideSaved').onchange=()=>{const visible=new Set(visiblePoints().map(p=>p.id));selected=new Set([...selected].filter(cid=>visible.has(cid)));draw();};
   $('resetFilters').onclick=()=>{$('q').value='';$('exclude').value='';$('minLength').value='0';$('binFilter').value='';$('search').value='';$('plotTitle').textContent='Contig explorer';table();fit();};
-  for(const key of ['label','contigs','length','N50','GC_percent','completeness_percent','contamination_percent'])$('sort_'+key).onclick=()=>{sortDirection=sortKey===key?-sortDirection:key==='label'?1:-1;sortKey=key;table();};
+  for(const key of ['label','contigs','length','N50','GC_percent','completeness_percent','contamination_percent','scg_completeness_percent','scg_redundancy_percent'])$('sort_'+key).onclick=()=>{sortDirection=sortKey===key?-sortDirection:key==='label'?1:-1;sortKey=key;table();};
   $('binContigSearch').oninput=showContigs;$('closeBinDetails').onclick=()=>{$('binDetails').hidden=true;};$('showBinPlot').onclick=()=>{if(detailBin)focusBin(detailBin);};
   $('exportSaved').onclick=()=>{try{download('metahopper_saved_bins.tsv',new Blob([V2.exportText(data,savedAssignments(),baseline)],{type:'text/tab-separated-values;charset=utf-8'}));status(data.phase==='saved'?'Exported saved bins. Use the matching assembly with metahopper_export.py to recover FASTAs.':data.phase==='expanded'?'Exported saved bins for this expanded catalogue. Final FASTAs are in the backend ZIP.':'Exported '+savedContigs.size+' contigs from your saved bins for backend expansion.');}catch(e){status(e.message);}};
   $('export').onclick=()=>{try{ensureCuration();summary();download('metahopper_curated_bins.tsv',new Blob([V2.exportText(data,assignments,baseline)],{type:'text/tab-separated-values;charset=utf-8'}));status(data.phase==='expanded'?'Exported the complete expanded bin set. Final FASTAs are in the backend ZIP.':'Exported the complete bin set, including untouched candidate bins.');}catch(e){status(e.message);}};
