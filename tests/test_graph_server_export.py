@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 from helper_script import metahopper_export as export
-from helper_script.metahopper_graph import build_catalog
+from helper_script.metahopper_graph import build_catalog, copy_spades_graph, load_gfa
 from helper_script._internal.metahopper_v2_report import saved_assembly_graph
 
 REPO = Path(__file__).resolve().parents[1]
@@ -103,6 +103,42 @@ process.stdout.write(core.pathText(steps,data.metadata));
         catalogue = build_catalog(self.initial, contig_ids={'MH_Alpha_1'}, compact=False)
         self.assertNotIn('MH_Alpha_1', catalogue['contigs'])
         self.assertIn('MH_Alpha_1', catalogue['unmapped'])
+
+    def test_spades_graphs_keep_numeric_ids_separate_and_export_from_saved_sources(self):
+        graphs=[]
+        for label,seq in [('Alpha','AATTGGCC'),('Beta','CCGGAATT')]:
+            folder=self.initial/'reassembly/genus'/label;folder.mkdir(parents=True)
+            (folder/'assembly.fasta').write_text('>native\n'+seq+'\n')
+            gfa=folder/'assembly.gfa';gfa.write_text('S\t1\t'+seq+'\n')
+            (folder/'contig_graph_aliases.tsv').write_text('contig\tgfa_record\nnative\t1\n')
+            graphs.append((label,seq,gfa))
+        self.assembly.write_text(''.join('>MH_'+label+'\n'+seq+'\n' for label,seq,_ in graphs))
+        (self.initial/'final/assembly/contig_provenance.tsv').write_text(
+            'final_contig\tsource_record\tsource_type\tsource_rank\tsource_bin\n'+
+            ''.join(f'MH_{label}\tnative\treassembled\tgenus\t{label}\n' for label,_,_ in graphs))
+        embedded=saved_assembly_graph(self.run,{'MH_Alpha','MH_Beta'})
+        self.assertEqual(len(embedded['graphs']),2)
+        for item,(label,seq,gfa) in zip(embedded['graphs'],graphs):
+            self.assertEqual(item['mapped_contigs'],['MH_'+label])
+            self.assertIn('P\tMH_'+label+'\t1+',item['gfa'])
+            metadata=dict(schema='metahopper-graph-path-1',catalogue_sha256=export.sha(self.assembly),
+                          source_graph=item['name'],source_sha256=item['source_sha256'])
+            self.path.write_text('# metahopper-graph-path\t1\n# metadata\t'+json.dumps(metadata)+
+                '\nstep\tsegment\torientation\toverlap_from_previous\tlength_bp\tsequence_sha256\n1\t1\t+\t\t8\t\n')
+            out=self.folder/(label+'.fasta')
+            export.cli(['-i',str(self.run),'--path',str(self.path),'-o',str(out)])
+            self.assertEqual(out.read_text(),'>selected_graph_path\n'+seq+'\n')
+
+    def test_spades_contig_paths_are_authoritative_when_scaffold_names_differ(self):
+        source=self.folder/'spades.gfa'
+        source.write_text('H\tVN:Z:1.2\nS\t1\tACGTT\nS\t2\tGTTAA\nL\t1\t+\t2\t+\t3M\nP\tNODE_1_scaffold\t2+\t*\n')
+        paths=self.folder/'contigs.paths';paths.write_text('NODE_1_contig\n1+,2+\nNODE_2_short\n2+\n')
+        saved=self.folder/'saved.gfa'
+        aliases=copy_spades_graph(source,paths,saved,['NODE_1_contig'])
+        self.assertEqual(aliases,{'NODE_1_contig':'MH_CONTIG_PATH_1'})
+        _,_,walks,_=load_gfa(saved,'saved')
+        self.assertEqual(walks[aliases['NODE_1_contig']],[['1','+'],['2','+']])
+        self.assertEqual(sum(l.startswith('L\t') for l in saved.read_text().splitlines()),1)
 
 
 if __name__ == '__main__':

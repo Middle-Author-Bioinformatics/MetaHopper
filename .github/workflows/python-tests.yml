@@ -32,3 +32,4 @@ jobs:
           node tests/test_v2_sequences.cjs
           node tests/test_v2_local_files.cjs
           node tests/test_profiles.cjs
+          node tests/test_scg.cjs

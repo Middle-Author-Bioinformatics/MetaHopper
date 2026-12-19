@@ -9,6 +9,7 @@ from helper_script import metahopper_binning as b
 from helper_script._internal.metahopper_state import digest
 from helper_script._internal.metahopper_v2_report import render_report, saved_assembly_graph
 from helper_script._internal.metahopper_profiles import survey_reports
+from helper_script._internal.metahopper_scg import report_markers
 
 
 def saved_report_data(layout):
@@ -94,7 +95,7 @@ def saved_report_data(layout):
     return dict(schema='metahopper-v2-report-1', phase='saved', stage=layout.stage,
                 catalogue_sha256=catalogue_sha, candidate_signature=signature,
                 points=points, bins=bins, sets=sets, backend_status=[],
-                reports=survey_reports(layout.root),
+                reports=survey_reports(layout.root), scg=report_markers(layout.root, points),
                 assembly_graph=saved_assembly_graph(layout.root, identities, stage=layout.stage))
 
 

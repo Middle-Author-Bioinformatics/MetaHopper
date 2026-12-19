@@ -16,7 +16,7 @@ from helper_script._internal import metahopper_v2_quality as quality
 from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import, preliminary_reference
 from helper_script._internal.metahopper_v2_comebin import recover_no_seeds, read_skip
 
-VERSION = '2.0.0-dev11'
+VERSION = '2.0.0-dev12'
 RANKS = ('genus',)
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 
@@ -246,14 +246,15 @@ def run(args, supplied):
                 print('Reuse completed initial analysis and retained reads.', flush=True)
             else:
                 initial_args.threads = threads; initial_args.memory = memory; initial_args.ranks = list(tax_ranks or RANKS)
-                initial_args.reassemble_rank = 'genus'; initial_args.bounded_kmer_walk = False
+                if initial_args.reassemble_rank not in initial_args.ranks: initial_args.ranks.append(initial_args.reassemble_rank)
+                initial_args.bounded_kmer_walk = False
                 initial_args.supervised_no_expansion = True
                 initial_args.rescue_eukarya = True
-                initial_args.skip_reassembly = True; initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
+                initial_args.checkm = False; initial_args.annotate = None; initial_args.pathways = None
                 initial_args.skip_report = True; initial_args.skip_portable = True; initial_args.inspect = 'off'
                 initial_args.binning = ['spraynpray'] if tax_ranks else []
                 initial_args.requested_binning = list(initial_args.binning)
-                print('Supervised mode: eukaryotic coding-density rescue enabled; automatic genome expansion disabled.', flush=True)
+                print('Supervised mode: coding-density rescue enabled; taxon-seeded SPAdes assembly before candidate binning; manual expansion remains separate.', flush=True)
                 legacy.main(initial_args)
             if profile_db:
                 from helper_script._internal.metahopper_profiles import run_kraken

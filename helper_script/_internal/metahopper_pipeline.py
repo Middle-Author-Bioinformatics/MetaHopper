@@ -11,8 +11,8 @@ Workflow
   6  7.4 bitscore-weighted per-rank vote; Metazoa/Viridiplantae exclusion; fallback names
   7  one stringent BWA pass: coverage/breadth for every contig + competitive read pools
   8  rank partitions (phylum..species) -> bins/<rank>/*.fasta, summaries, BinaRena table
-  9  guarded per-bin Unicycler reassembly at one rank, with the 7.4 retention gate
- 10  consolidated final assembly, inherited taxonomy, final bins/BinaRena, optional CheckM
+  9  guarded taxon-seeded SPAdes assembly at one rank, with the 7.4 retention gate
+ 10  consolidated final assembly, reduced-NR taxonomy, SCGs, final bins/BinaRena, optional CheckM
  11  optional inspection and a three-tab interactive HTML report
 
 Composition is exported to BinaRena for manual curation, without automatic composition
@@ -31,8 +31,9 @@ from helper_script._internal.core import Taxonomy, fasta, tsv, phyloflash_abunda
 from helper_script._internal import taxbin as tb  # noqa: E402
 from helper_script._internal.metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
 from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc, load_legacy_kraken_reads  # noqa: E402
+from helper_script._internal import metahopper_nr_subset as nr_subset, metahopper_scg as scg  # noqa: E402
 
-VERSION = '1.227'
+VERSION = '1.228'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 BINNING_METHODS = ('spraynpray', 'metabat2', 'comebin', 'taxvamb')
@@ -179,9 +180,9 @@ def checkpoint_context(args, config):
         'mapping': dict(partitions, **options('bounded_kmer_walk', 'walk_rounds', 'walk_timeout'), tool=tool('bwa'), read_stream_schema=2),
         'preliminary_bins': dict(partitions, **ordination),
         'preliminary_plot': dict(partitions, **ordination),
-        'reassembly': dict(partitions, **options('min_contig_len', 'target_coverage', 'mode',
+        'reassembly': dict(partitions, **options('min_contig_len', 'target_coverage',
                                                'min_retained', 'max_length_inflation', 'bounded_kmer_walk', 'walk_rounds', 'walk_timeout'),
-                            unicycler=tool('unicycler'), minimap2=tool('minimap2'),
+                            assembler='spades', spades=tool('spades.py'), minimap2=tool('minimap2'),
                             raw_reads=[fingerprint(args.read1), fingerprint(args.read2)]),
         'final': dict(partitions, **ordination, bwa=tool('bwa'), prodigal=tool('prodigal')),
         'checkm': {'tool': tool('checkm'), 'ranks': args.ranks, 'enabled': args.checkm},
@@ -509,6 +510,7 @@ def candidate_decision(before, after, retained, min_retained=0.95, max_inflation
 # Validation
 # ---------------------------------------------------------------------------------------
 def validate(args, config):
+    scg.marker_catalogue(args.scg_hmm)
     if getattr(args, 'kraken2_profile_db', None):
         from helper_script._internal.metahopper_profiles import preflight_kraken
         args.kraken2_profile_db = str(preflight_kraken(config, args.kraken2_profile_db))
@@ -528,7 +530,7 @@ def validate(args, config):
     tax_ranks = taxonomic_bin_ranks(args)
     if args.read1 and tax_ranks and not args.skip_reassembly and args.reassemble_rank not in tax_ranks:
         raise ValueError('--reassemble-rank must be one of --ranks')
-    required = ['prodigal', 'diamond']
+    required = ['prodigal', 'diamond', 'hmmsearch']
     if args.read1: required += ['fastp', 'bwa']
     if args.read1 and getattr(args, 'host', None): required += ['bowtie2', 'bowtie2-build']
     if args.read1 and not args.skip_phyloflash:
@@ -537,7 +539,7 @@ def validate(args, config):
             raise ValueError('phyloflash_db missing from config (or use --skip-phyloflash)')
     if args.prefilter == 'tiara': required.append('tiara')
     if not args.assembly: required.append('megahit')
-    if args.read1 and tax_ranks and not args.skip_reassembly: required += ['unicycler', 'minimap2']
+    if args.read1 and tax_ranks and not args.skip_reassembly: required += ['spades.py', 'minimap2']
     if args.checkm and tax_ranks: required.append('checkm')
     if tax_ranks and (args.checkm or (args.read1 and not args.skip_reassembly)):
         from helper_script._internal.metahopper_v2_quality import quast_tools
@@ -549,6 +551,10 @@ def validate(args, config):
         if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
             raise ValueError(f'tools.{name} must be an executable/prefix array')
         if not shutil.which(command[0]): raise ValueError(f'Missing executable for {name}: {command[0]}')
+    from helper_script.metahopper_binning import probe
+    probe(config.get('tools', {}), 'hmmsearch', ['-h'], ['--domtblout', '--cut_ga'])
+    if args.read1 and tax_ranks and not args.skip_reassembly:
+        probe(config.get('tools', {}), 'spades.py', ['--help'], ['--only-assembler', '--memory'])
     if args.read1 and tax_ranks and args.inspect != 'off' and not (HERE / 'helper_script/metahopper_inspect.py').is_file():
         raise ValueError('helper_script/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
     if not (HERE / 'helper_script/metahopper_report.py').is_file() and not args.skip_report:
@@ -743,14 +749,21 @@ def stage_assembly(runner, args, out, reads, ck):
     return path
 
 
-def run_diamond(runner, args, config, query, hits, temp, label):
+def run_diamond(runner, args, config, query, hits, temp, label, *, reduced=False):
     temp.mkdir(parents=True, exist_ok=True)
     tmp_hits = hits.with_suffix('.partial')
     extra = config.get('diamond_args', DEFAULT_DIAMOND_ARGS)
-    runner.run('diamond', ['blastp', '--db', config['diamond_db'], '--query', query, '--out', tmp_hits,
+    fields = ['qseqid', 'sseqid', 'pident', 'length', 'evalue', 'bitscore']
+    if not reduced: fields += ['staxids', 'full_sseq']
+    database = nr_subset.reference_paths(hits.parents[2])[2] if reduced else config['diamond_db']
+    runner.run('diamond', ['blastp', '--db', database, '--query', query, '--out', tmp_hits,
                            '--threads', args.threads, *extra, '--tmpdir', temp,
-                           '--outfmt', '6', 'qseqid', 'sseqid', 'pident', 'length', 'evalue', 'bitscore', 'staxids'], label)
-    tmp_hits.replace(hits)
+                           '--outfmt', '6', *fields], label)
+    if reduced:
+        nr_subset.restore_taxonomy(tmp_hits, hits, nr_subset.reference_paths(hits.parents[2])[1])
+    else:
+        nr_subset.split_primary(tmp_hits, hits, hits.parent.parent)
+    tmp_hits.unlink(missing_ok=True)
     shutil.rmtree(temp, ignore_errors=True)
 
 
@@ -809,6 +822,19 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
         else: hits.write_text('')
         query.unlink(missing_ok=True)
         ck.done(f'{label}_diamond', [hits], proteins_total=total, proteins_sent=sent)
+    if label == 'preliminary':
+        faa_ref, metadata_ref, database_ref = nr_subset.reference_paths(out)
+        required = [faa_ref, metadata_ref] + ([database_ref] if database_ref.is_file() else [])
+        if not ck.get('matched_nr', inputs=[hits, config['diamond_db']], required=required):
+            query = cdir / 'diamond_query.faa'
+            cap = None if args.max_orfs_per_contig == 'all' else int(args.max_orfs_per_contig)
+            write_query(faa, query, selected, orfs, cap, args.orf_selection)
+            try:
+                reference_outputs = nr_subset.prepare_reference(runner, args, config, out, hits, query,
+                                                               config.get('diamond_args', DEFAULT_DIAMOND_ARGS), note)
+                ck.done('matched_nr', reference_outputs)
+            finally:
+                query.unlink(missing_ok=True)
     vote_cache = cdir / 'votes.json.gz'
     if ck.get(f'{label}_votes', inputs=[hits], required=[vote_cache]):
         with gzip.open(vote_cache, 'rt') as handle:
@@ -837,16 +863,17 @@ def main(args):
     if args.assembly and getattr(args, 'megahit_kmers', None):
         note('Supplied assembly: --megahit-kmers is ignored because MEGAHIT is not run.')
     if getattr(args, 'supervised_no_expansion', False):
-        args.skip_reassembly = True
         args.bounded_kmer_walk = False
     args.requested_binning = getattr(args, 'requested_binning', args.binning)
     args.binning, args.skipped_binning = available_binning(args.requested_binning, bool(args.read1))
     config_path = Path(args.config).resolve(); config = json.loads(config_path.read_text())
     for key in ('diamond_db', 'taxdump', 'phyloflash_db', 'bakta_db', 'annotation_metadata',
-                'pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config'):
+                'pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config', 'scg_hmm'):
         if config.get(key):
             p = Path(os.path.expandvars(config[key])).expanduser()
             config[key] = str((config_path.parent / p).resolve())
+    scg.configure_tools(config)
+    args.scg_hmm = str(Path(args.scg_hmm or config.get('scg_hmm') or scg.DEFAULT_HMM).expanduser().resolve())
     for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'diamond_hits', 'references', 'host', 'host_cache_dir'):
         if getattr(args, key, None): setattr(args, key, str(Path(getattr(args, key)).resolve()))
     validate(args, config)
@@ -958,13 +985,17 @@ def run_pipeline(args, config, out):
                         ((c, seqs[c]) for c in ids if c in prefilter_excluded))
 
         binnable = {c: (calls[c]['calls'] if c in calls else tb.empty_calls()) for c in ids if c not in excluded}
+        ck.start('preliminary_scg', 'Bacterial single-copy-gene profiles on retained contigs')
+        scg.profile(runner, args.scg_hmm, assembly, out / 'classification/orfs.faa', out / 'scg', args.threads,
+                    contigs=set(binnable), force=getattr(args, 'force_overwrite', False), log=note)
+        ck.done('preliminary_scg', [out / 'scg' / name for name in ('contig_scgs.json', 'contig_scgs.tsv', 'hits.domtblout')])
         partitions = {r: tb.partition(binnable, r, lengths, args.min_bin_length, args.min_bin_contigs) for r in tax_ranks}
         labels = {r: {c: tb.fallback_label(v, r) for c, v in binnable.items()} for r in args.ranks}
         hits_n = {c: calls[c]['orfs_with_hits'] for c in calls}
         R = args.reassemble_rank
         part = partitions.get(R, next(iter(partitions.values()), {}))
 
-        # Eligible bins for reassembly: named, prokaryotic majority, under the size cap.
+        # Domain-only bins have taxonomy too; exclude only fully unresolved bins.
         groups = defaultdict(list)
         for c, l in part.items(): groups[tb.sanitize(l)].append(c)
         eligible = {}
@@ -972,14 +1003,11 @@ def run_pipeline(args, config, out):
             cats = {x.strip() for x in args.reassemble_categories.split(',')}
             for name, members in groups.items():
                 if name == tb.UNCLASSIFIED: continue
-                if name.startswith('unclassified_'):   # domain-only catch-all: a mixture by construction
-                    eligible[name] = dict(members=members, bp=sum(lengths[c] for c in members), domain='mixed',
-                                          skip='domain-only catch-all bin (mixed lineages)'); continue
                 bp = sum(lengths[c] for c in members); dom = tb.majority_domain(members, binnable, lengths)
                 eligible[name] = dict(members=members, bp=bp, domain=dom,
-                                      skip=(f'domain {dom} not in --reassemble-categories' if dom not in cats else
+                                      skip=(f'domain {dom} not in --reassemble-categories' if 'all' not in cats and dom not in cats else
                                             f'{bp / 1e6:.1f} Mbp exceeds --max-bin-mbp {args.max_bin_mbp:g}'
-                                            if bp > args.max_bin_mbp * 1e6 else None))
+                                            if args.max_bin_mbp and bp > args.max_bin_mbp * 1e6 else None))
         contig_bins = {c: n for n, e in eligible.items() if not e['skip'] for c in e['members']}
 
         # 7: one stringent mapping pass for coverage, breadth and competitive pools.
@@ -1022,8 +1050,15 @@ def run_pipeline(args, config, out):
             if pool:
                 for path in pool.directory.glob('*.fq.gz'): path.unlink()
                 for path in (out / 'reassembly' / R).glob('*/downsampled.json'): path.unlink()
+            seed_reads = load_qc(out) if pool and getattr(args, 'host', None) else reads
+            separate_seeds = pool and seed_reads != reads
             cov, routing, breadth = stream_mapping(runner, assembly, reads, args.threads, 'mapping', strict=True,
-                                                   contig_bins=contig_bins, pools=pool, breadth=True)
+                                                   contig_bins=None if separate_seeds else contig_bins,
+                                                   pools=None if separate_seeds else pool, breadth=True)
+            if separate_seeds:
+                note('     Recruiting SPAdes seed reads from the original QC streams')
+                _, routing, _ = stream_mapping(runner, assembly, seed_reads, args.threads, 'qc_seed_mapping', strict=True,
+                                               contig_bins=contig_bins, pools=pool, breadth=True)
             if getattr(args, 'bounded_kmer_walk', None):
                 if not pool: raise ValueError('Bounded walk requires competitive seed read pools')
                 from helper_script._internal.metahopper_recruit import bounded_walk
@@ -1057,18 +1092,21 @@ def run_pipeline(args, config, out):
                            part, cov, breadth, coding, orfs, pre, excluded, columns, args.ranks)
             ck.done(plot_stage, preliminary_outputs)
 
-        # 9: guarded Unicycler reassembly at one rank.
+        # 9: guarded taxon-seeded SPAdes assembly at one rank.
         accepted = {}
         if reads and tax_ranks and not args.skip_reassembly:
-            if getattr(args, 'supervised_no_expansion', False):
-                raise RuntimeError('Automatic expansion is forbidden in supervised mode')
             accepted = stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly)
         else:
             note('9    Reassembly skipped'); ck.skip('reassembly', 'No reads/taxonomic bins selected or --skip-reassembly')
 
         # 10: consolidated final assembly.
         summaries = stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
-                                coding, orfs, pre, excluded, reads, warnings, ck, legacy_run)
+                                coding, orfs, pre, excluded, reads, warnings, ck, legacy_run, tax=tax)
+        ck.start('final_scg', 'Bacterial single-copy-gene profiles on final contigs')
+        scg.profile(runner, args.scg_hmm, out / 'final/assembly/consolidated_contigs.fasta',
+                    out / 'final/classification/orfs.faa', out / 'final/scg', args.threads,
+                    force=getattr(args, 'force_overwrite', False), log=note)
+        ck.done('final_scg', [out / 'final/scg' / name for name in ('contig_scgs.json', 'contig_scgs.tsv', 'hits.domtblout')])
         if args.checkm and tax_ranks:
             run_checkm(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck, legacy_run)
             run_quast(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck)
@@ -1230,7 +1268,7 @@ def pool_suffix_counts(pool, name, paired):
 
 
 def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly):
-    note(f'9    Unicycler reassembly at {R} rank (one bin at a time)')
+    note(f'9    Taxon-seeded SPAdes assembly at {R} rank (one bin at a time)')
     rroot = out / 'reassembly' / R; rroot.mkdir(parents=True, exist_ok=True)
     started = time.time(); quality_seconds = 0; rows = {}; accepted = {}
     order = sorted(eligible, key=lambda n: eligible[n]['bp'])
@@ -1272,7 +1310,7 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
             row['walk_stop_reason'] = entry.get('stop_reason', 'not_requested')
             row['recruitment_seconds'] = walk.get('elapsed_seconds', 0)
         note(f'  {i}/{len(order)} {name}: {before["total_length_bp"] / 1e6:.2f} Mbp, {before["num_contigs"]:,} contigs')
-        t = time.time(); udir = out / 'work' / f'unicycler_{name}'
+        t = time.time(); udir = out / 'work' / f'spades_{name}'
         try:
             if e['skip']: raise ValueError('skipped: ' + e['skip'])
             if not pool or not pool.counts.get(name): raise ValueError('skipped: no unambiguous recruited reads')
@@ -1299,18 +1337,23 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
             if suffix_counts.get('SE'): ureads += ['-s', pool.directory / f'{name}.SE.fq.gz']
             if not ureads: raise ValueError('skipped: no reads remain after coverage downsampling')
             if udir.exists(): shutil.rmtree(udir)
-            runner.run('unicycler', ureads + ['-o', udir, '-t', args.threads, '--mode', args.mode, '--keep', '0',
-                                              '--spades_options', f'-m {args.memory}'], f'{name}_unicycler',
+            runner.run('spades.py', ureads + ['-o', udir, '-t', args.threads, '-m', args.memory, '--only-assembler'], f'{name}_spades',
                        timeout=args.reassembly_timeout_h * 3600 or None)
             row['assembly_seconds'] = round(time.time() - t, 1)
-            original_candidates = [x for x in fasta(udir / 'assembly.fasta') if len(x[1]) >= args.min_contig_len]
+            original_candidates = [x for x in fasta(udir / 'contigs.fasta') if len(x[1]) >= args.min_contig_len]
             cand = [(f'{name}_reassembled_{k:05d}', s.upper()) for k, (n_, s) in enumerate(original_candidates, 1)]
             if not cand: raise ValueError(f'no reassembled contigs >= {args.min_contig_len} bp')
             write_fasta(wdir / 'assembly.fasta', cand)
+            graph = next((p for p in (udir / 'assembly_graph_with_scaffolds.gfa', udir / 'assembly_graph_after_simplification.gfa',
+                                     udir / 'assembly_graph.gfa') if p.is_file()), None)
+            names = [header.split()[0] for header, _ in original_candidates]
+            aliases = dict(zip(names, names))
+            if graph:
+                from helper_script.metahopper_graph import copy_spades_graph
+                aliases = copy_spades_graph(graph, udir / 'contigs.paths', wdir / 'assembly.gfa', names)
             tsv(wdir / 'contig_graph_aliases.tsv',
-                [dict(contig=c[0], gfa_record=original[0]) for c, original in zip(cand, original_candidates)],
+                [dict(contig=c[0], gfa_record=aliases[name]) for c, name in zip(cand, names)],
                 ['contig', 'gfa_record'])
-            if (udir / 'assembly.gfa').exists(): shutil.copy(udir / 'assembly.gfa', wdir / 'assembly.gfa')
             write_fasta(wdir / 'original.fasta', ((c, seqs[c]) for c in e['members']))
             runner.run('minimap2', ['-x', 'asm5', '-c', '--secondary=no', '-t', args.threads,
                                     wdir / 'assembly.fasta', wdir / 'original.fasta'], f'{name}_retention',
@@ -1351,20 +1394,21 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
         w = csv.DictWriter(fh, fields, delimiter='\t', lineterminator='\n'); w.writeheader(); w.writerows(rows.values())
     (rroot / 'rank_timing.json').write_text(json.dumps(dict(
         elapsed_seconds=time.time() - started, candidate_quality_seconds=quality_seconds,
-        note='Rank time covers Unicycler, retention checks and QUAST; the shared mapping pass is excluded.'), indent=2))
+        note='Rank time covers SPAdes, retention checks and QUAST; the shared mapping pass is excluded.'), indent=2))
     return accepted
 
 
 def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
-                coding, orfs, pre, excluded, reads, warnings, ck, legacy_run=None):
+                coding, orfs, pre, excluded, reads, warnings, ck, legacy_run=None, tax=None):
     fdir = out / 'final'
     tax_ranks = taxonomic_bin_ranks(args)
     outputs = [fdir / name for name in ('assembly/consolidated_contigs.fasta', 'assembly/contig_provenance.tsv',
-                                       'classification/contig_classification.tsv', 'binarena/binarena_input.tsv')]
+                                       'classification/contig_classification.tsv', 'classification/orfs.faa', 'binarena/binarena_input.tsv')]
     mutable = [fdir / 'bins' / rank / 'summary.tsv' for rank in tax_ranks]
     inputs = [out / 'diamond/hits.tsv', out / 'work/coverage.tsv', *reads,
               out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')]
     inputs += [accepted[name] for name in sorted(accepted)]
+    if accepted: inputs += list(nr_subset.reference_paths(out))
     if ck.get('final', inputs=inputs, options={'accepted': sorted(accepted)},
               required=outputs + bin_outputs(fdir, tax_ranks), legacy_path=legacy_run, mutable_files=mutable):
         try:
@@ -1386,7 +1430,6 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
         records = [(cid, seqs[cid]) for cid in binnable]
         prov = [[cid, '', '', 'original', str(source), cid] for cid in binnable]
         final_calls = dict(binnable)
-    consensus = {n: tb.bin_consensus(m, binnable) for n, m in groups.items() if n in accepted}
     for name in sorted(groups):
         safe = tb.sanitize(name)
         if name in accepted:
@@ -1398,7 +1441,7 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
             fid = f'MH_{typ}_{safe}_{k:07d}'
             records.append((fid, s)); prov.append([fid, R, name, typ, str(src_path), sid])
             if typ == 'original': final_calls[fid] = binnable[sid]
-            else: final_calls[fid] = consensus[name]
+            else: final_calls[fid] = tb.empty_calls()
     write_fasta(adir / 'consolidated_contigs.fasta', records)
     with open(adir / 'contig_provenance.tsv', 'w', newline='') as fh:
         w = csv.writer(fh, delimiter='\t', lineterminator='\n')
@@ -1412,18 +1455,41 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
         fcov, _, fbreadth = stream_mapping(runner, adir / 'consolidated_contigs.fasta', reads, args.threads,
                                            'final_mapping', strict=True, breadth=True)
         reas = [(c, fseqs[c]) for c in fids if c not in src_of]
-        rdir = out / 'work' / 'final_prodigal'; rdir.mkdir(parents=True, exist_ok=True)
+        rdir = fdir / 'classification'; rdir.mkdir(parents=True, exist_ok=True)
         write_fasta(rdir / 're.fasta', reas)
         runner.run('prodigal', ['-i', rdir / 're.fasta', '-a', rdir / 're.faa', '-o', rdir / 're.gff', '-f', 'gff',
                                 '-p', 'meta', '-q'], 'final_prodigal')
-        rcod, rorf = orf_table(rdir / 're.faa'); shutil.rmtree(rdir)
+        rcod, rorf = orf_table(rdir / 're.faa')
+        final_hits = fdir / 'diamond/hits.tsv'; final_hits.parent.mkdir(exist_ok=True)
+        _, metadata, database = nr_subset.reference_paths(out)
+        if database.is_file() and (rdir / 're.faa').stat().st_size:
+            note('     Classifying SPAdes proteins against matched NR only; unmatched proteins cast no taxonomy vote')
+            run_diamond(runner, args, config, rdir / 're.faa', final_hits, out / 'work/final_diamond_tmp', 'final_diamond', reduced=True)
+        else:
+            final_hits.write_text('')
+        rec_calls, rec_stats = tb.classify_hits(final_hits, tax if tax is not None else Taxonomy(config['taxdump']), tb.ORDER, args.bitscore_range,
+                                               args.max_hits_per_orf, args.min_support, args.support_denominator)
+        for cid, _ in reas: final_calls[cid] = rec_calls.get(cid, {}).get('calls', tb.empty_calls())
+        atomic_json(fdir / 'classification/vote_stats.json', rec_stats)
     else:
         fcov = {c: cov.get(src_of[c]) for c in fids}; fbreadth = {c: breadth.get(src_of[c]) for c in fids}
         rcod, rorf = Counter(), Counter()
+        rec_calls = {}
+    # Keep one protein catalogue with the final contig names for SCG profiling.
+    cdir = fdir / 'classification'; cdir.mkdir(exist_ok=True)
+    renamed = {source: final for final, source in src_of.items()}
+    with (cdir / 'orfs.faa').open('w') as handle:
+        for header, protein in fasta(out / 'classification/orfs.faa'):
+            oid = header.split()[0]; source = tb.contig_of(oid)
+            if source not in renamed: continue
+            header = renamed[source] + oid[len(source):] + header[len(oid):]
+            handle.write('>' + header + '\n' + protein + '\n')
+        if accepted:
+            for header, protein in fasta(cdir / 're.faa'): handle.write('>' + header + '\n' + protein + '\n')
     fcoding = Counter({c: (coding[src_of[c]] if c in src_of else rcod[c]) for c in fids})
     forfs = {c: (orfs.get(src_of[c], 0) if c in src_of else rorf.get(c, 0)) for c in fids}
     fpre = {c: pre[src_of[c]] for c in fids if c in src_of and src_of[c] in pre}
-    fcalls = {c: dict(calls=v, orfs_with_hits=(calls.get(src_of[c], {}).get('orfs_with_hits', 0) if c in src_of else 0))
+    fcalls = {c: dict(calls=v, orfs_with_hits=(calls.get(src_of[c], {}).get('orfs_with_hits', 0) if c in src_of else rec_calls.get(c, {}).get('orfs_with_hits', 0)))
               for c, v in final_calls.items()}
     write_classification(fdir / 'classification' / 'contig_classification.tsv', fids, fseqs, fcalls, fcov, fbreadth,
                          fcoding, forfs, {c: v['orfs_with_hits'] for c, v in fcalls.items()}, fpre, set(), set())
@@ -1657,6 +1723,7 @@ def argument_parser(*, supervised=False, version=VERSION):
                    help='Initial MEGAHIT k-mer sizes: odd integers 15..255, increasing with steps <=28; omitted uses MEGAHIT defaults')
     p.add_argument('--kraken2-db', dest='kraken2_profile_db', metavar='ABSOLUTE_DB_PATH',
                    help='Enable Kraken2 profiling with an existing preformatted database at this full path; also write an interactive taxonomic HTML report')
+    p.add_argument('--scg-hmm', metavar='FILE', help='Single-copy-gene HMM file; defaults to config scg_hmm or bundled SCG.hmm')
     p.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
     p.set_defaults(host_cache_dir=None, host_keep_orphans=False, binning_schema=2,
                    rescue_coding_density=.40, prefilter_audit=.02, binning_device='cpu')
@@ -1669,7 +1736,7 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--rescue-eukarya', action='store_true', default=True,
                    help='Rescue sampled contigs removed by Tiara/coding-density filtering when taxonomy supports Bacteria or Archaea')
     g = p.add_argument_group('DIAMOND and taxonomy vote (shared)')
-    g.add_argument('--max-orfs-per-contig', type=orf_limit, default=10, help="ORFs searched per contig, or 'all'")
+    g.add_argument('--max-orfs-per-contig', type=orf_limit, default=10, help="Initial NR-search ORFs per contig, or 'all'; controls the matched-NR reference breadth")
     g.add_argument('--orf-selection', choices=['spaced', 'first'], default='spaced', help='Select spaced ORFs or the first N when applying the ORF cap')
     g.add_argument('--bitscore-range', type=float, default=.9, help='Retained hit bitscore fraction')
     g.add_argument('--max-hits-per-orf', type=int, default=5, help='Maximum hits per ORF used in voting')
@@ -1696,29 +1763,29 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--binarena-seed', type=int, default=42, help='Ordination random seed')
     g.add_argument('--binarena-include-excluded', action='store_true', help='Also ordinate excluded contigs; all remain listed in the feature table')
     g.add_argument('--skip-phyloflash', action='store_true', help='Skip the initial phyloFlash SSU survey')
+    g = p.add_argument_group('taxon-seeded SPAdes assembly (shared)')
+    g.add_argument('--skip-reassembly', action='store_true', help='Skip automatic taxon-seeded SPAdes assembly')
+    g.add_argument('--reassemble-rank', default='genus', help='Taxonomic rank for targeted reassembly')
+    g.add_argument('--reassemble-categories', default='all', help='Comma-separated domains eligible for SPAdes, or all classified bins')
+    g.add_argument('--max-bin-mbp', type=float, default=0, help='Maximum eligible bin size in Mbp; 0 means no size limit')
+    g.add_argument('--target-coverage', type=float, default=200, help='Target reassembly coverage')
+    g.add_argument('--reassembly-timeout-h', type=float, default=4, help='Per-bin reassembly timeout in hours')
+    g.add_argument('--min-retained', type=float, default=.95, help='Minimum retained sequence fraction')
+    g.add_argument('--max-length-inflation', type=float, default=1.25, help='Maximum reassembly length inflation')
     if supervised:
         g = p.add_argument_group('supervised workflow only')
         g.add_argument('--refresh-report', metavar='RUN_DIR', help='Refresh a completed supervised report without running analyses')
         g.add_argument('--seed', type=int, default=42, help='Candidate binner random seed')
-        p.epilog = ('Supervised mode stops before expansion, inspection or annotation; SprayNPray uses genus rank. '
+        p.epilog = ('Supervised mode runs taxon-seeded SPAdes assembly, then stops at candidate bins for manual review; SprayNPray uses genus rank. '
                     'Use --resume RUN to continue, or --resume RUN -o NEW_DIR to reuse saved results in a new curation run. '
                     'Use helper_script/metahopper_expand.py after exporting curated bins.')
     else:
         g = p.add_argument_group('unsupervised workflow only: reassembly')
         g.add_argument('--ranks', type=lambda s: [x.strip() for x in s.split(',') if x.strip()], default=['genus'], help='Override the SprayNPray taxonomic bin ranks (comma-separated; default genus)')
         g.add_argument('--force-overwrite', action='store_true', help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')
-        g.add_argument('--skip-reassembly', action='store_true', help='Skip automatic targeted reassembly')
-        g.add_argument('--reassemble-rank', default='genus', help='Taxonomic rank for targeted reassembly')
-        g.add_argument('--reassemble-categories', default='Bacteria,Archaea', help='Domains eligible for reassembly')
-        g.add_argument('--max-bin-mbp', type=float, default=20, help='Maximum eligible bin size in Mbp')
-        g.add_argument('--target-coverage', type=float, default=200, help='Target reassembly coverage')
-        g.add_argument('--reassembly-timeout-h', type=float, default=4, help='Per-bin reassembly timeout in hours')
         g.add_argument('--bounded-kmer-walk', action='append', default=[], metavar='BIN', help='Experimental bounded end-k-mer recruitment for a named bin')
         g.add_argument('--walk-rounds', type=int, choices=[1, 2], default=1, help='Bounded walk rounds')
         g.add_argument('--walk-timeout', type=float, default=120, help='Bounded walk timeout in seconds, up to 1800')
-        g.add_argument('--mode', choices=['bold', 'normal', 'conservative'], default='bold', help='Unicycler mode')
-        g.add_argument('--min-retained', type=float, default=.95, help='Minimum retained sequence fraction')
-        g.add_argument('--max-length-inflation', type=float, default=1.25, help='Maximum reassembly length inflation')
         g = p.add_argument_group('unsupervised workflow only: inspection and report')
         g.add_argument('--inspect', choices=['endosymbionts', 'all', 'off'], default='endosymbionts', help='Coverage/junction inspection; trees require references')
         g.add_argument('--references', type=Path, help='Reference-genome folder for inspection trees')
