@@ -16,7 +16,7 @@ from helper_script._internal import metahopper_v2_quality as quality
 from helper_script._internal.metahopper_v2_import import import_initial, read_source, source_lock, verify_import, preliminary_reference
 from helper_script._internal.metahopper_v2_comebin import recover_no_seeds, read_skip
 
-VERSION = '2.0.0-dev15'
+VERSION = '2.0.0-dev16'
 RANKS = ('genus',)
 PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (90, 75, 100)}
 
@@ -146,6 +146,23 @@ def completed_initial(initial, ranks):
         return False
 
 
+def retryable_initial(root):
+    """Recognize an interrupted first analysis without removing any outputs."""
+    try:
+        record = json.loads((root / 'v2_run.json').read_text())
+        if record.get('schema') != 'metahopper-v2-1' or record.get('status') not in ('running', 'failed'):
+            return False
+        if record.get('source_run'): return False
+        if any((root / name).exists() for name in ('binning', 'quality', 'candidate_bins.json', 'metahopper_report.html')):
+            return False
+        initial = root / 'initial/run.json'
+        if initial.exists():
+            return json.loads(initial.read_text()).get('status') in ('running', 'failed')
+        return True
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
 def run(args, supplied):
     if args.refresh_report:
         if supplied - {'refresh_report'}:
@@ -156,6 +173,7 @@ def run(args, supplied):
     requested_source = Path(args.resume).expanduser().resolve() if args.resume else None
     destination = Path(args.out).expanduser().resolve() if args.out else None
     resuming = bool(requested_source and (destination is None or destination == requested_source))
+    retrying_initial = False
     if resuming:
         allowed = {'resume', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm', 'kraken2_profile_db'}
         if supplied - allowed:
@@ -167,12 +185,25 @@ def run(args, supplied):
         if saved.get('schema') != 'metahopper-v2-1': raise ValueError('Not a supervised candidate run')
         config_path = args.config or saved['config']
         source_run = Path(saved['source_run']) if saved.get('source_run') else None
-        initial_args = None if source_run else legacy.parse_args(['--resume', str(root / 'initial'), '-c', config_path])
+        initial_args = None
+        if not source_run:
+            if (root / 'initial/run.json').is_file():
+                initial_args = legacy.parse_args(['--resume', str(root / 'initial'), '-c', config_path])
+            elif saved.get('initial_arguments'):
+                initial_args = legacy.argument_parser().parse_args([])
+                vars(initial_args).update(saved['initial_arguments'])
+                initial_args.config = config_path
+                initial_args.out = str(root / 'initial')
+            else:
+                raise ValueError('Initial analysis never started and this older run has no saved inputs; rerun the original command with the same -o directory')
     else:
         if not args.out or not (args.read1 or args.assembly or requested_source):
             raise ValueError('-o plus either -1, --assembly, or --resume RUN are required')
         root = destination
-        if root.exists() and any(p.name != 'pipeline.lock' for p in root.iterdir()): raise ValueError('Use a new empty V2 output directory, or --resume an existing V2 run')
+        if root.exists() and any(p.name != 'pipeline.lock' for p in root.iterdir()):
+            retrying_initial = not requested_source and retryable_initial(root)
+            if not retrying_initial:
+                raise ValueError('Use a new empty V2 output directory, or --resume an existing V2 run')
         source_run = requested_source
         if source_run:
             allowed = {'resume', 'out', 'config', 'threads', 'memory', 'binning', 'seed', 'checkm', 'kraken2_profile_db'}
@@ -234,10 +265,19 @@ def run(args, supplied):
         if method != 'spraynpray': b.check_method(tools, method)
     root.mkdir(parents=True, exist_ok=True)
     with output_lock(root), source_lock(source_run):
+        if retrying_initial:
+            if not retryable_initial(root):
+                raise ValueError('The initial analysis has finished; use --resume ' + str(root))
+            print('Retry unfinished initial analysis; reuse valid completed steps and keep existing files.', flush=True)
         saved.update(version=VERSION, status='running', config=str(Path(config_path).resolve()), threads=threads, memory=memory,
                      binning=methods, requested_binning=requested_methods, skipped_binning=skipped_binning,
                      binning_schema=2, taxonomy_ranks=tax_ranks, device=device, seed=seed)
         if profile_db: saved['kraken2_profile_db'] = profile_db
+        if initial_args is not None:
+            saved['initial_arguments'] = dict(vars(initial_args))
+            for name in ('read1', 'read2', 'assembly', 'diamond_hits', 'scg_hmm', 'host', 'references', 'host_cache_dir'):
+                value = saved['initial_arguments'].get(name)
+                if value: saved['initial_arguments'][name] = str(Path(value).expanduser().resolve())
         b.atomic_json(root / 'v2_run.json', saved)
         try:
             if source_run:
