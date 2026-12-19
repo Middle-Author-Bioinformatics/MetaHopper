@@ -467,6 +467,101 @@ class V2Tests(unittest.TestCase):
             v2.cli(['--resume', str(self.output)])
         initial.assert_called_once()
 
+    def test_original_command_retries_failed_startup_without_removing_directory(self):
+        for old_record in (False, True):
+            self.output = self.root / ('old_startup' if old_record else 'new_startup')
+            argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),
+                    '-c', str(self.config), '--binning', 'none']
+            with patch.object(legacy, 'main', side_effect=RuntimeError('phyloFlash startup failed')), \
+                 self.assertRaisesRegex(SystemExit, 'phyloFlash startup failed'):
+                v2.cli(argv)
+            if old_record:
+                path = self.output / 'v2_run.json'
+                record = json.loads(path.read_text()); record.pop('initial_arguments')
+                b.atomic_json(path, record)
+            saved_file = self.output / 'keep_this.txt'; saved_file.write_text('existing data')
+            before = saved_file.stat().st_mtime_ns
+            with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial, redirect_stdout(StringIO()) as messages:
+                v2.cli(argv)
+            initial.assert_called_once()
+            self.assertIn('Retry unfinished initial analysis', messages.getvalue())
+            self.assertEqual(saved_file.read_text(), 'existing data')
+            self.assertEqual(saved_file.stat().st_mtime_ns, before)
+            self.assertTrue((self.output / 'metahopper_report.html').is_file())
+
+    def test_resume_before_initial_manifest_recovers_saved_startup_arguments(self):
+        argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),
+                '-c', str(self.config), '--binning', 'none', '--qc-min-length', '75', '--add-spades']
+        with patch.object(legacy, 'main', side_effect=RuntimeError('Missing executable')), \
+             self.assertRaisesRegex(SystemExit, 'Missing executable'):
+            v2.cli(argv)
+        self.assertFalse((self.output / 'initial/run.json').exists())
+        with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
+            v2.cli(['--resume', str(self.output)])
+        args = initial.call_args.args[0]
+        self.assertEqual(args.read1, str(self.fixture / 'qc/qc.R1.fq.gz'))
+        self.assertEqual(args.qc_min_length, 75)
+        self.assertTrue(args.add_spades)
+
+    def test_original_command_retries_partial_initial_and_keeps_checkpoints(self):
+        argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),
+                '-c', str(self.config), '--binning', 'none']
+        marker = self.output / 'initial/work/checkpoints/qc.json'
+        def partial(args):
+            shutil.copytree(self.fixture, args.out)
+            marker.parent.mkdir(parents=True); marker.write_text('completed QC proof')
+            b.atomic_json(Path(args.out) / 'run.json', dict(status='failed', arguments=vars(args)))
+            raise RuntimeError('Initial DIAMOND failed')
+        with patch.object(legacy, 'main', side_effect=partial), self.assertRaisesRegex(SystemExit, 'Initial DIAMOND failed'):
+            v2.cli(argv)
+        before = marker.read_bytes(), marker.stat().st_mtime_ns
+        with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
+            v2.cli(argv)
+        self.assertEqual(Path(initial.call_args.args[0].out), self.output / 'initial')
+        self.assertEqual((marker.read_bytes(), marker.stat().st_mtime_ns), before)
+
+    def test_startup_resume_works_from_a_different_working_directory(self):
+        previous = Path.cwd(); self.addCleanup(os.chdir, previous)
+        os.chdir(self.root)
+        argv = ['-1', 'source/qc/qc.R1.fq.gz', '-o', 'V2', '-c', 'config.json', '--binning', 'none']
+        with patch.object(legacy, 'main', side_effect=RuntimeError('startup failed')), self.assertRaises(SystemExit):
+            v2.cli(argv)
+        elsewhere = self.root / 'elsewhere'; elsewhere.mkdir(); os.chdir(elsewhere)
+        with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
+            v2.cli(['--resume', str(self.output)])
+        args = initial.call_args.args[0]
+        self.assertEqual(args.read1, str(self.fixture / 'qc/qc.R1.fq.gz'))
+        self.assertEqual(args.out, str(self.output / 'initial'))
+
+    def test_original_command_leaves_completed_or_unrecognized_outputs_untouched(self):
+        cases = ('unknown', 'corrupt', 'completed', 'initial_completed', 'downstream')
+        for case in cases:
+            output = self.root / case; output.mkdir()
+            (output / 'keep.txt').write_text('existing results')
+            record = dict(schema='metahopper-v2-1', status='failed')
+            if case == 'completed': record['status'] = 'completed'
+            if case != 'unknown': b.atomic_json(output / 'v2_run.json', record)
+            if case == 'corrupt': (output / 'v2_run.json').write_text('{incomplete')
+            if case == 'initial_completed':
+                (output / 'initial').mkdir(); b.atomic_json(output / 'initial/run.json', dict(status='completed'))
+            if case == 'downstream': (output / 'binning').mkdir()
+            before = {p: p.read_bytes() for p in output.rglob('*') if p.is_file()}
+            with self.subTest(case=case), patch.object(legacy, 'main', side_effect=AssertionError('No overwrite')), \
+                 self.assertRaisesRegex(SystemExit, 'new empty V2 output directory'):
+                v2.cli(['-1', 'reads.fq', '-o', str(output), '-c', str(self.config), '--binning', 'none'])
+            self.assertEqual({p: p.read_bytes() for p in output.rglob('*') if p.is_file()}, before)
+
+    def test_automatic_retry_still_respects_active_output_lock(self):
+        argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),
+                '-c', str(self.config), '--binning', 'none']
+        with patch.object(legacy, 'main', side_effect=RuntimeError('startup failed')), self.assertRaises(SystemExit):
+            v2.cli(argv)
+        before = (self.output / 'v2_run.json').read_bytes()
+        with v2.output_lock(self.output), patch.object(legacy, 'main', side_effect=AssertionError('Already running')), \
+             self.assertRaisesRegex(SystemExit, 'Another MetaHopper process'):
+            v2.cli(argv)
+        self.assertEqual((self.output / 'v2_run.json').read_bytes(), before)
+
     def test_missing_completed_output_or_retained_reads_are_repaired(self):
         self.prepare_v2(['spraynpray'])
         for relative in ('final/binarena/binarena_input.tsv', 'qc/qc.R1.fq.gz'):
