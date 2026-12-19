@@ -74,11 +74,14 @@ class SCGTests(unittest.TestCase):
         scg.configure_tools(config)
         self.assertEqual(config['tools']['spades.py'],['/shared/env/bin/spades.py'])
 
-    def test_bundled_database_has_145_distinct_models_with_cutoffs(self):
+    def test_bundled_database_has_104_distinct_bacterial_models_with_cutoffs(self):
         markers=scg.marker_catalogue(scg.DEFAULT_HMM)
-        self.assertEqual(len(markers),145)
-        self.assertEqual(len({r['accession'] for r in markers.values()}),145)
+        self.assertEqual(len(markers),104)
+        self.assertEqual(len({r['accession'] for r in markers.values()}),104)
         self.assertTrue(all(r['gathering_cutoff'] for r in markers.values()))
+        # Preserve the supplied Bacteria(1).hmm byte-for-byte when unpacked.
+        self.assertEqual(hashlib.sha256(gzip.decompress(scg.DEFAULT_HMM.read_bytes())).hexdigest(),
+                         '0f42b40fa57b0a2a72d1b9cc833702ddaf7eb5b67ea8f92fac7edf9422f6f956')
 
     def test_compressed_reference_becomes_standard_scg_hmm_and_reuses_unchanged_results(self):
         plain=self.hmm.read_bytes();packed=self.hmm.with_suffix('.hmm.gz')
