@@ -140,7 +140,7 @@
   QUAST and CheckM before manual curation.
 - Add a two-tab portable Bins/BinaRena report with full-set curation, lasso,
   zoom/pan, point scaling, undo, saved JSON and verified curated FASTA ZIP export.
-- Add `helper_script/metahopper_expand.py`: validate exported seeds, competitively
+- Add `helper_scripts/metahopper_expand.py`: validate exported seeds, competitively
   recruit reads, compare Unicycler modes and marker/retention guards, retain
   candidate provenance, then annotate chosen FASTAs with Bakta and PathwayGenie.
 - Document additional backend/QUAST setup and separate V2 output directories.
@@ -150,11 +150,11 @@
 
 # Unreleased
 
-- Consolidate standalone commands in helper_script/, required runtime modules/assets in helper_script/_internal/, and regression fixtures/tests in tests/. Update pipeline/wrapper calls, imports, CI and docs. Remove retired pipeline snapshots, the unused AI example configuration and the one-off report styling patch; preserve main MetaHopper.py invocation and saved outputs.
+- Consolidate standalone commands in helper_scripts/, required runtime modules/assets in helper_scripts/_internal/, and regression fixtures/tests in tests/. Update pipeline/wrapper calls, imports, CI and docs. Remove retired pipeline snapshots, the unused AI example configuration and the one-off report styling patch; preserve main MetaHopper.py invocation and saved outputs.
 
 - Complete binning installation instructions with CPU PyTorch, compatible CheckM/setuptools pins, reuse of the existing CheckM database inside COMEbin, configuration updates, dependency checks and explicit method selection.
 
-- Keep MetaHopper.py as the pipeline entry point; remove the dispatcher and AI scripts/options. Move standalone tools into helper_script/.
+- Keep MetaHopper.py as the pipeline entry point; remove the dispatcher and AI scripts/options. Move standalone tools into helper_scripts/.
 - Add deterministic multi-run summaries and standalone manifest batches, alongside comparative gene-content matrices. Simplify the Read the Docs guides.
 - Integrate optional MetaBAT2, COMEbin and TaxVAMB candidate bin versions into the main pipeline with verified reuse and portable FASTA/TSV outputs.
 - Simplify BinaRena colour choices and add marker sizing by length, GC, coverage or coding density with selectable transforms.

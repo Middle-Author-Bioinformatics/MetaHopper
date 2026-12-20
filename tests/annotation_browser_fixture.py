@@ -3,7 +3,7 @@ import sys as _sys
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 
 """Synthetic feature records for the browser regression; never used in reports."""
-from helper_script._internal.metahopper_annotation_view import FIELDS, render_browser
+from helper_scripts._internal.metahopper_annotation_view import FIELDS, render_browser
 
 rows = [['MH_1','dnaA','Chromosomal replication initiator','cds','contig_1','1','100','+','COG:0593'],
         ['MH_2','','<img src=x onerror=alert(1)>','cds','contig_2','1','100','-','']]

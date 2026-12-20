@@ -6,11 +6,11 @@ try{
 from pathlib import Path
 import sys, zipfile
 from tests.graph_browser_fixture import fixture
-from helper_script.metahopper_package import create_package
+from helper_scripts.metahopper_package import create_package
 root=Path(sys.argv[1]);fixture(root);create_package(root,log=lambda *_:None)
 with zipfile.ZipFile(root/'metahopper_portable.zip') as archive: archive.extractall(root/'delivery')
 `,directory],{cwd:require('node:path').resolve(__dirname,'..')});
- process.argv[2]=path.join(directory,'delivery/metahopper_report.html');
+ process.argv[2]=path.join(directory,'delivery',path.basename(directory)+'.html');
  const harness=fs.readFileSync(path.join(__dirname,'test_report_frontend.cjs'),'utf8');
  const setup=harness.slice(0,harness.indexOf('vm.runInNewContext(script,sandbox'));
  const body=String.raw`

@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_script import metahopper_batch as cli
-from helper_script import metahopper_provenance as provenance
+from helper_scripts import metahopper_batch as cli
+from helper_scripts import metahopper_provenance as provenance
 
 
 class LocalCLITests(unittest.TestCase):
@@ -104,8 +104,43 @@ class LocalCLITests(unittest.TestCase):
 
 
 class SummaryTests(unittest.TestCase):
+    def test_summary_discovers_supervised_samples_and_keeps_outer_sample_names(self):
+        from helper_scripts import metahopper_summary as summary
+        from tests.graph_browser_fixture import fixture
+        with tempfile.TemporaryDirectory() as directory:
+            parent=Path(directory);sample=parent/'SampleA';sample.mkdir();fixture(sample/'initial')
+            (sample/'v2_run.json').write_text(json.dumps(dict(status='completed',version='2.test')))
+            seen=[]
+            def pathways(layout, rank):
+                seen.append((layout.root,rank))
+                return dict(warnings=[],summary=[dict(bin_id='Test',pathway='Respiration',panel_percent=75,
+                            panel_status='partial',route_status='unknown',source_state='saved')])
+            with patch.object(summary,'collect_pathways',side_effect=pathways):
+                summary.main(['--source',str(parent),'--rank','phylum','-o',str(parent/'Summary')])
+            data=json.loads((parent/'Summary/summary.json').read_text())
+            self.assertEqual(data['samples'][0]['sample'],'SampleA')
+            self.assertEqual(data['samples'][0]['run_status'],'completed')
+            self.assertEqual(data['samples'][0]['version'],'2.test')
+            self.assertEqual(data['bins'][0]['sample'],'SampleA')
+            self.assertEqual(data['pathways'][0]['sample'],'SampleA')
+            self.assertEqual(data['pathways'][0]['panel_percent'],75)
+            self.assertEqual(seen,[(sample/'initial','phylum')])
+
+    def test_summary_accepts_expanded_curated_bins(self):
+        from helper_scripts import metahopper_summary as summary
+        from tests.graph_browser_fixture import fixture
+        with tempfile.TemporaryDirectory() as directory:
+            parent=Path(directory);sample=parent/'Expanded';fixture(sample)
+            (sample/'final/bins/phylum').rename(sample/'final/bins/curated')
+            (sample/'expansion_run.json').write_text(json.dumps(dict(status='completed')))
+            summary.main(['--source',str(parent),'--rank','curated','-o',str(parent/'Summary')])
+            data=json.loads((parent/'Summary/summary.json').read_text())
+            self.assertEqual(data['samples'][0]['run_status'],'completed')
+            self.assertEqual(data['bins'][0]['rank'],'curated')
+            self.assertEqual(data['bins'][0]['sample'],'Expanded')
+
     def test_saved_metrics_missing_analysis_and_portable_exports(self):
-        from helper_script import metahopper_summary as summary
+        from helper_scripts import metahopper_summary as summary
         from tests.graph_browser_fixture import fixture
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);run=root/'Sample';run.mkdir();fixture(run)

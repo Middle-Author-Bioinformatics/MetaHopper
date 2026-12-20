@@ -15,12 +15,12 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from helper_script._internal import metahopper_pipeline as legacy
-from helper_script import metahopper_binning as b
-from helper_script._internal import metahopper_v2 as v2
-from helper_script._internal import metahopper_v2_expand as expansion
-from helper_script._internal import metahopper_v2_quality as quality
-from helper_script._internal.metahopper_v2_report import report_data, write_report
+from helper_scripts._internal import metahopper_pipeline as legacy
+from helper_scripts import metahopper_binning as b
+from helper_scripts._internal import metahopper_v2 as v2
+from helper_scripts._internal import metahopper_v2_expand as expansion
+from helper_scripts._internal import metahopper_v2_quality as quality
+from helper_scripts._internal.metahopper_v2_report import report_data, write_report
 from tests.test_secondary_binning import TOOL
 from tests.test_comebin_marker_outcome import marker_rows
 
@@ -124,7 +124,7 @@ class V2Tests(unittest.TestCase):
         self.assertFalse((self.output / 'initial/final/bins').exists())
         self.assertFalse((self.output / 'quality').exists())
         self.assertEqual(len(report_data(self.output, registry, {})['points']), 2)
-        self.assertIn('id="canvas"', (self.output / 'metahopper_report.html').read_text())
+        self.assertIn('id="canvas"', (self.output / (self.output.name + '.html')).read_text())
 
     def test_optional_spades_setting_reaches_initial_analysis_and_survives_resume(self):
         for enabled in (False, True):
@@ -249,7 +249,7 @@ class V2Tests(unittest.TestCase):
             v2.cli(['--refresh-report', str(self.output)])
         self.assertTrue(graph.is_file())
         self.assertEqual((b.sha(source_fasta), source_fasta.stat().st_mtime_ns), before)
-        text = (self.output / 'metahopper_report.html').read_text()
+        text = (self.output / (self.output.name + '.html')).read_text()
         self.assertIn('"assembly_graph":{"name":"megahit/assembly.gfa"', text)
 
     def test_embedded_graph_keeps_long_connections_and_ignores_gap_records(self):
@@ -455,7 +455,7 @@ class V2Tests(unittest.TestCase):
             v2.cli(['--resume', str(self.output)])
         self.assertEqual(before, {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths})
         self.assertEqual(json.loads((self.output / 'v2_run.json').read_text())['status'], 'completed')
-        self.assertTrue((self.output / 'metahopper_report.html').is_file())
+        self.assertTrue((self.output / (self.output.name + '.html')).is_file())
         self.assertTrue((self.output / 'binning/taxvamb/result.json').is_file())
 
     def test_incomplete_initial_analysis_still_resumes_the_initial_pipeline(self):
@@ -487,7 +487,7 @@ class V2Tests(unittest.TestCase):
             self.assertIn('Retry unfinished initial analysis', messages.getvalue())
             self.assertEqual(saved_file.read_text(), 'existing data')
             self.assertEqual(saved_file.stat().st_mtime_ns, before)
-            self.assertTrue((self.output / 'metahopper_report.html').is_file())
+            self.assertTrue((self.output / (self.output.name + '.html')).is_file())
 
     def test_resume_before_initial_manifest_recovers_saved_startup_arguments(self):
         argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),
@@ -619,7 +619,7 @@ class V2Tests(unittest.TestCase):
         features=b.read_table(self.output/'initial/final/binarena/binarena_input.tsv',['ID','pca_4_1'])
         self.assertEqual([r['pca_4_1'] for r in features],['0','1'])
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['source_run'],str(self.fixture))
-        from helper_script._internal.metahopper_v2_import import verify_import
+        from helper_scripts._internal.metahopper_v2_import import verify_import
         marker=self.output/'initial/import_manifest.json';saved_marker=marker.read_text();marker.unlink()
         with self.assertRaisesRegex(ValueError,'Missing import manifest'):verify_import(self.output)
         marker.write_text(saved_marker)
@@ -631,7 +631,7 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(before,after)
 
     def test_import_legacy_paired_qc_all_backends_resume_and_metadata_provenance(self):
-        from helper_script._internal import metahopper_v2_import as importer
+        from helper_scripts._internal import metahopper_v2_import as importer
         original=self.legacy_source();qc=self.fixture/'qc'
         (qc/'read_manifest.json').unlink();(qc/'qc.single.fq.gz').unlink()
         report=dict(summary=dict(sequencing='paired end (4 cycles + 4 cycles)',
@@ -712,13 +712,13 @@ class V2Tests(unittest.TestCase):
         metrics=json.loads((self.output/'quality/quality.json').read_text())
         assessed={r['set'] for r in registry['bins'] if r['id'] in metrics}
         self.assertEqual(assessed,sets-{'taxonomy_'+r for r in v2.RANKS if r!='genus'})
-        html=(self.output/'metahopper_report.html').read_text();self.assertIn('id="binsTab"',html);self.assertIn('id="plotTab"',html)
+        html=(self.output / (self.output.name + '.html')).read_text();self.assertIn('id="binsTab"',html);self.assertIn('id="plotTab"',html)
         self.assertNotIn('Annotations</button>',html)
         self.assertFalse((self.output/'companion').exists());self.assertFalse((self.output/'metahopper_portable.zip').exists())
         self.assertNotIn('companion/',html);self.assertNotIn('id="fasta"',html)
         self.assertNotIn('<script src=',html);self.assertNotIn('fetch(',html)
         self.assertNotIn('ACGT'*100,html)
-        detached=self.root/'shared';detached.mkdir();shutil.copyfile(self.output/'metahopper_report.html',detached/'report.html')
+        detached=self.root/'shared';detached.mkdir();shutil.copyfile(self.output / (self.output.name + '.html'),detached/'report.html')
         self.assertEqual(len(list(detached.iterdir())),1)
         self.assertEqual(b.sha(Path(legacy.__file__)),before)
         quality_time=(self.output/'quality/quality.tsv').stat().st_mtime_ns
@@ -733,7 +733,7 @@ class V2Tests(unittest.TestCase):
         paths=[self.output/'v2_run.json',self.output/'candidate_bins.json',self.output/'quality/quality.json',
                self.output/'initial/final/assembly/consolidated_contigs.fasta']
         before={str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
-        html=self.output/'metahopper_report.html';html.write_text('old presentation')
+        html=self.output / (self.output.name + '.html');html.write_text('old presentation')
         with patch.object(legacy,'main',side_effect=AssertionError('No pipeline on refresh')),patch.object(quality,'preflight',side_effect=AssertionError('No external tool preflight on refresh')):
             v2.cli(['--refresh-report',str(self.output)])
         self.assertIn('Exclude names',html.read_text());self.assertIn('Zoom mode: scroll to zoom',html.read_text())
@@ -750,7 +750,7 @@ class V2Tests(unittest.TestCase):
         with patch.object(b,'execute_method',side_effect=fail),self.assertRaisesRegex(SystemExit,'requested backend failure'):
             self.prepare_v2()
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['status'],'failed')
-        self.assertFalse((self.output/'metahopper_report.html').exists())
+        self.assertFalse((self.output / (self.output.name + '.html')).exists())
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
             v2.cli(['--resume',str(self.output)])
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['status'],'completed')
@@ -783,7 +783,7 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(result['status'], 'completed')
         self.assertIn('taxvamb/taxonomy.tsv', result['files'])
         self.assertIn('taxvamb/taxonomy_adjustments.tsv', result['files'])
-        self.assertTrue((self.output / 'metahopper_report.html').is_file())
+        self.assertTrue((self.output / (self.output.name + '.html')).is_file())
         b.package(work)
         with zipfile.ZipFile(work / 'alternative_binning.zip') as archive:
             self.assertIn('taxvamb/taxonomy_adjustments.tsv', archive.namelist())
@@ -819,7 +819,7 @@ elif name=='comebin':
         self.assertNotIn('error',state);self.assertEqual(state['backend_status'][0]['reason_code'],'insufficient_marker_seeds')
         metrics=json.loads((self.output/'quality/quality.json').read_text())
         self.assertTrue(any(row['set']=='taxvamb' and row['id'] in metrics for row in registry['bins']))
-        html=(self.output/'metahopper_report.html').read_text()
+        html=(self.output / (self.output.name + '.html')).read_text()
         self.assertIn('COMEbin skipped: insufficient marker seeds',html);self.assertIn('id="backendStatus"',html)
 
     def test_resume_old_marker_failure_preserves_training_mapping_and_metabat_outputs(self):
@@ -849,7 +849,7 @@ elif name=='comebin':
                 self.output=self.root/f'FailedV2_{i}';self.failing_marker_backend(**options)
                 with self.assertRaisesRegex(SystemExit,'non-zero exit status'):self.prepare_v2()
                 self.assertFalse((self.output/'binning/comebin/v2_skip.json').exists())
-                self.assertFalse((self.output/'metahopper_report.html').exists())
+                self.assertFalse((self.output / (self.output.name + '.html')).exists())
 
     def test_quality_corrupt_cache_and_incomplete_external_output_are_not_success(self):
         path=self.root/'bin.fasta';legacy.write_fasta(path,[('a','ACGT'*30)])
@@ -877,7 +877,7 @@ elif name=='comebin':
 
     def selection_text(self,registry,path,assignments=None):
         # Run the report's real JS exporter and feed its bytes to the actual backend importer.
-        script=legacy.HERE/'helper_script/_internal/metahopper_v2.js'
+        script=legacy.HERE/'helper_scripts/_internal/metahopper_v2.js'
         ids = [cid for cid, _ in b.fasta(registry['catalogue'])]
         data=dict(catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],points=[dict(id=c) for c in ids])
         payload=dict(data=data,assignments=assignments if assignments is not None else {c:'Curated Alpha' for c in ids})
@@ -899,7 +899,7 @@ elif name=='comebin':
         self.assertEqual(expansion.import_selection(source,registry,calls),selected)
 
     def test_manual_directory_seeds_expand_without_a_per_contig_taxonomy_veto(self):
-        from helper_script import metahopper_export as export
+        from helper_scripts import metahopper_export as export
         self.calls[0].update(domain='Viruses', genus='Metaviridae_virus', tiara_class='unknown')
         self.calls[1].update(domain='Unclassified', genus='Unclassified', tiara_class='unknown')
         b.table(self.fixture / 'final/classification/contig_classification.tsv', self.calls, list(self.calls[0]))
@@ -977,7 +977,7 @@ elif name=='comebin':
         def pathways(root,config,rank,threads,jobs):
             folder=root/'final/pathways/curated';folder.mkdir(parents=True,exist_ok=True);(folder/'summary.tsv').write_text('HMM results\n');return dict(status='completed')
         with patch.object(quality,'preflight',return_value=(config['tools'],self.identities)),patch.object(expansion,'stream_mapping',side_effect=mapping),\
-             patch('helper_script.metahopper_annotate.annotate_run',side_effect=annotate) as annotation,patch('helper_script.metahopper_pathways.run_pathways',side_effect=pathways):
+             patch('helper_scripts.metahopper_annotate.annotate_run',side_effect=annotate) as annotation,patch('helper_scripts.metahopper_pathways.run_pathways',side_effect=pathways):
             argv=['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config),'-t','2']
             expansion.cli(argv)
             def assembly_commands():
@@ -1065,7 +1065,7 @@ elif name=='comebin':
         self.assertEqual({p['id']:p['sequence_sha256'] for p in data['points']},
                          {cid:hashlib.sha256(seq.upper().encode('ascii')).hexdigest() for cid,seq in self.records.items()})
         write_report(self.output,registry,{})
-        html=(self.output/'metahopper_report.html').read_text()
+        html=(self.output / (self.output.name + '.html')).read_text()
         self.assertIn('id="showGraph"',html)
         self.assertNotIn('id="graphFile"',html)
         self.assertIn('id="assemblyFile"',html)
@@ -1082,7 +1082,7 @@ elif name=='comebin':
         registry=self.prepare_v2(['spraynpray']);row=registry['bins'][0]
         row['label']='</script><img src=x onerror=alert(1)>'
         write_report(self.output,registry,{})
-        self.assertNotIn('</script><img', (self.output/'metahopper_report.html').read_text())
+        self.assertNotIn('</script><img', (self.output / (self.output.name + '.html')).read_text())
         with self.assertRaisesRegex(ValueError,'Stale quality'):
             report_data(self.output,registry,{row['id']:dict(input_sha256='wrong')})
 

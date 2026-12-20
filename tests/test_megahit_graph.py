@@ -11,10 +11,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_script._internal import metahopper_pipeline as pipeline
-from helper_script import metahopper_graph as graph
-from helper_script import metahopper_report as report
-from helper_script._internal.metahopper_state import Checkpoints
+from helper_scripts._internal import metahopper_pipeline as pipeline
+from helper_scripts import metahopper_graph as graph
+from helper_scripts import metahopper_report as report
+from helper_scripts._internal.metahopper_state import Checkpoints
 
 
 def write(path, text):

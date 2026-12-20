@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from helper_script._internal.metahopper_v2 import cli
+from helper_scripts._internal.metahopper_v2 import cli
 
 if __name__ == '__main__':
     print('Deprecated entry point: use MetaHopper-supervised.py.', file=sys.stderr)

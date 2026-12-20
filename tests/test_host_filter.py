@@ -12,11 +12,11 @@ from unittest.mock import patch
 
 import pysam
 
-from helper_script._internal import metahopper_pipeline as pipeline
-from helper_script import metahopper_batch as batch
-from helper_script._internal.metahopper_host import INDEX_PARTS, filter_host, host_index, host_outputs, route_host
-from helper_script._internal.metahopper_reads import ReadSet, fastq
-from helper_script._internal.metahopper_state import Checkpoints
+from helper_scripts._internal import metahopper_pipeline as pipeline
+from helper_scripts import metahopper_batch as batch
+from helper_scripts._internal.metahopper_host import INDEX_PARTS, filter_host, host_index, host_outputs, route_host
+from helper_scripts._internal.metahopper_reads import ReadSet, fastq
+from helper_scripts._internal.metahopper_state import Checkpoints
 
 
 HEADER = pysam.AlignmentHeader.from_references(['host'], [1000])
@@ -155,7 +155,7 @@ class HostFilterTests(unittest.TestCase):
             for path in reads: path.write_text('fixture')
             args = argparse.Namespace(host=host, host_keep_orphans=False, host_cache_dir=root / 'cache', threads=1)
             def state(): return Checkpoints(root, contexts={'host_filter': {'rescue': args.host_keep_orphans}}, log=lambda *_: None)
-            with patch('helper_script._internal.metahopper_host.filter_host', wraps=filter_host) as filtering:
+            with patch('helper_scripts._internal.metahopper_host.filter_host', wraps=filter_host) as filtering:
                 pipeline.stage_host_filter(runner, args, root, reads, state())
                 pipeline.stage_host_filter(runner, args, root, reads, state())
                 self.assertEqual(filtering.call_count, 1)

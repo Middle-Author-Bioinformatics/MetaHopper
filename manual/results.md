@@ -4,7 +4,7 @@
 
 | Path within the run | Contents |
 | --- | --- |
-| `metahopper_report.html` | Interactive candidate bins and BinaRena |
+| `<output-directory-name>.html` | Interactive candidate bins and BinaRena |
 | `v2_run.json` | Saved run metadata and status |
 | `initial/qc/` | Read quality and retained reads |
 | `initial/megahit/` or `initial/assembly/` | Preliminary assembly and matching graph |
@@ -32,6 +32,6 @@
 | `final/checkm.tsv` | Optional CheckM results |
 | `final/annotation/<rank>/` | Bakta genome annotations |
 | `final/pathways/<rank>/` | PathwayGenie results |
-| `metahopper_report.html` | Interactive report |
+| `<output-directory-name>.html` | Interactive report |
 
 Optional analysis directories exist only after their respective modules have been run.

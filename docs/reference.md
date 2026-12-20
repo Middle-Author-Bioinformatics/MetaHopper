@@ -9,25 +9,25 @@ standard library. External analyses need their configured tools/databases.
 
 | Command | Purpose |
 | --- | --- |
-| `python helper_script/metahopper_batch.py --help` | Run an explicit sample manifest sequentially with logs and status |
-| `python helper_script/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
-| `python helper_script/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
+| `python helper_scripts/metahopper_batch.py --help` | Run an explicit sample manifest sequentially with logs and status |
+| `python helper_scripts/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
+| `python helper_scripts/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
 | `python MetaHopper-supervised.py` | Reads → candidate bins → standalone curation report; optional quality with `--checkm` |
 | `python MetaHopper-supervised.py --help_all` | Complete supervised option reference with shared flags and phase restrictions |
-| `python helper_script/metahopper_expand.py -i RUN --bins FILE.tsv -o OUT` | Expand and assess the chosen bins; optional annotation |
-| `python helper_script/metahopper_kraken_db.py --help` | Extend a rebuildable mixed database with eukaryotic references as a new version |
-| `python helper_script/metahopper_config.py --add-tools --output CONFIG` | Add missing launchers, preserving custom settings and a backup |
-| `python helper_script/metahopper_diagnostics.py --name "First Last" --v2` | Save installation and CPU-binner checks |
+| `python helper_scripts/metahopper_expand.py -i RUN --bins FILE.tsv -o OUT` | Expand and assess the chosen bins; optional annotation |
+| `python helper_scripts/metahopper_kraken_db.py --help` | Extend a rebuildable mixed database with eukaryotic references as a new version |
+| `python helper_scripts/metahopper_config.py --add-tools --output CONFIG` | Add missing launchers, preserving custom settings and a backup |
+| `python helper_scripts/metahopper_diagnostics.py --name "First Last" --v2` | Save installation and CPU-binner checks |
 | `python MetaHopper-unsupervised.py` | Reads → taxonomic partitions → guarded final assembly → optional analyses/report |
-| `python helper_script/metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
-| `python helper_script/metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
-| `python helper_script/metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
-| `python helper_script/metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
-| `python helper_script/metahopper_pathways.py check` | Validate bundled HMM panel and executables |
-| `python helper_script/metahopper_pathways.py run -i RUN` | HMM pathway analysis on saved bins |
-| `python helper_script/metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
-| `python helper_script/metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
-| `python helper_script/metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
+| `python helper_scripts/metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
+| `python helper_scripts/metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
+| `python helper_scripts/metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
+| `python helper_scripts/metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
+| `python helper_scripts/metahopper_pathways.py check` | Validate bundled HMM panel and executables |
+| `python helper_scripts/metahopper_pathways.py run -i RUN` | HMM pathway analysis on saved bins |
+| `python helper_scripts/metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
+| `python helper_scripts/metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
+| `python helper_scripts/metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
 
 ## Main pipeline flags
 

@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_script._internal import metahopper_pathway_view as view
-from helper_script import metahopper_pathways as backend
-from helper_script import metahopper_report as report
+from helper_scripts._internal import metahopper_pathway_view as view
+from helper_scripts import metahopper_pathways as backend
+from helper_scripts import metahopper_report as report
 from tests.pathway_test_fixture import fixture
 
 

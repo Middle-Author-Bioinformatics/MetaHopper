@@ -8,7 +8,7 @@ import unittest
 import zipfile
 
 from tests.graph_browser_fixture import fixture
-from helper_script.metahopper_batch import batch_command
+from helper_scripts.metahopper_batch import batch_command
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -32,7 +32,7 @@ class HelperLayoutTests(unittest.TestCase):
         return result
 
     def test_every_public_command_can_show_help_from_an_unrelated_directory(self):
-        scripts = [REPO / 'MetaHopper-supervised.py', REPO / 'MetaHopper-unsupervised.py', *sorted((REPO / 'helper_script').glob('*.py'))]
+        scripts = [REPO / 'MetaHopper-supervised.py', REPO / 'MetaHopper-unsupervised.py', *sorted((REPO / 'helper_scripts').glob('*.py'))]
         for script in scripts:
             if script.name == '__init__.py':
                 continue
@@ -52,9 +52,9 @@ class HelperLayoutTests(unittest.TestCase):
     def test_report_command_rebuilds_html_and_zip_with_relocated_assets(self):
         run = self.root / 'Sample'
         fixture(run)
-        self.invoke('helper_script/metahopper_report.py', '-i', run, '--bin-set', 'final')
+        self.invoke('helper_scripts/metahopper_report.py', '-i', run, '--bin-set', 'final')
         with zipfile.ZipFile(run / 'metahopper_portable.zip') as archive:
-            html = archive.read('metahopper_report.html').decode()
+            html = archive.read(run.name + '.html').decode()
             self.assertIn('window.metahopperPortableFile=function', html)
             self.assertIn('id="graph-open"', html)
             self.assertIn('final/bins/phylum/Test.fasta', archive.namelist())

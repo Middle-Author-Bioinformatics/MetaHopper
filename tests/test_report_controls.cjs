@@ -1,6 +1,6 @@
 /* Exercise real report controls against a small DOM, without network or a browser. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const script=fs.readFileSync(__dirname+'/../helper_script/_internal/metahopper_report_controls.js','utf8');
+const script=fs.readFileSync(__dirname+'/../helper_scripts/_internal/metahopper_report_controls.js','utf8');
 class Event {constructor(type,options={}){this.type=type;this.bubbles=!!options.bubbles;this.detail=options.detail;}preventDefault(){this.defaultPrevented=true;}}
 let document;
 function match(el,selector){

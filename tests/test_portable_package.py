@@ -7,10 +7,20 @@ from unittest.mock import patch
 import zipfile
 
 from tests.graph_browser_fixture import fixture
-from helper_script.metahopper_package import create_package
+from helper_scripts.metahopper_package import create_package
 
 
 class PortablePackageTests(unittest.TestCase):
+    def test_packaging_prefers_named_report_when_a_legacy_report_also_exists(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);report=fixture(root)
+            report.rename(root/(root.name+'.html'))
+            report.write_text('stale generic report')
+            create_package(root,log=lambda *_:None)
+            with zipfile.ZipFile(root/'metahopper_portable.zip') as archive:
+                self.assertIn('metahopper:portable-ready',archive.read(root.name+'.html').decode())
+                self.assertNotIn('metahopper_report.html',archive.namelist())
+
     def test_stale_assembly_bin_or_graph_is_not_mixed_with_an_old_html(self):
         for logical in ['final/assembly/consolidated_contigs.fasta','final/bins/phylum/Test.fasta','assembly/preliminary_graph.gfa']:
             with self.subTest(logical=logical),tempfile.TemporaryDirectory() as directory:
@@ -33,7 +43,7 @@ class PortablePackageTests(unittest.TestCase):
             self.assertEqual(report.read_bytes(),original)
             with zipfile.ZipFile(root/'metahopper_portable.zip') as archive:
                 names=set(archive.namelist())
-                for name in ['metahopper_report.html','final/assembly/consolidated_contigs.fasta','final/bins/phylum/Test.fasta','assembly/preliminary_graph.gfa','assembly_graphs.final.json','report_support/run_info.json','README.txt','portable_manifest.json','qc/fastp.json']: self.assertIn(name,names)
+                for name in [root.name + '.html','final/assembly/consolidated_contigs.fasta','final/bins/phylum/Test.fasta','assembly/preliminary_graph.gfa','assembly_graphs.final.json','report_support/run_info.json','README.txt','portable_manifest.json','qc/fastp.json']: self.assertIn(name,names)
                 self.assertNotIn('work/large.bam',names)
                 self.assertIn('host_filter/summary.json',names)
                 self.assertNotIn('host_filter/retained.R1.fq.gz',names)
@@ -41,7 +51,7 @@ class PortablePackageTests(unittest.TestCase):
                 self.assertIn('host_filter/summary.json',info['settings'])
                 manifest=json.loads(archive.read('portable_manifest.json'))
                 for name,entry in manifest['files'].items():self.assertEqual(len(archive.read(name)),entry['size'])
-                html=archive.read('metahopper_report.html').decode()
+                html=archive.read(root.name + '.html').decode()
                 self.assertIn('metahopper-portable-assets',html);self.assertIn('Open companion folder',html)
                 self.assertIn('data-sample-asset="final/bins/phylum/Test.fasta"',html)
 

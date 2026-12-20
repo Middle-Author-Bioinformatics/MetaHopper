@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const code=fs.readFileSync(__dirname+'/../helper_script/_internal/metahopper_sequence_actions.js','utf8');
+const code=fs.readFileSync(__dirname+'/../helper_scripts/_internal/metahopper_sequence_actions.js','utf8');
 const elements=new Map();
 for(const field of ['aa','nt'])for(const action of ['copy','blast','status'])elements.set('detail-'+field+'-'+action,{textContent:'',disabled:false});
 let copied='',submitted=false,opened=0,form,inputs=[];

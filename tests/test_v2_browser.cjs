@@ -1,8 +1,8 @@
 // Exercise the actual V2 UI and exported handoff with synthetic contigs; no network or ML.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const code=fs.readFileSync(path.join(__dirname,'../helper_script/_internal/metahopper_v2.js'),'utf8');
-const htmlSource=fs.readFileSync(path.join(__dirname,'../helper_script/_internal/metahopper_v2_report.py'),'utf8');
-const V2=require('../helper_script/_internal/metahopper_v2.js');
+const code=fs.readFileSync(path.join(__dirname,'../helper_scripts/_internal/metahopper_v2.js'),'utf8');
+const htmlSource=fs.readFileSync(path.join(__dirname,'../helper_scripts/_internal/metahopper_v2_report.py'),'utf8');
+const V2=require('../helper_scripts/_internal/metahopper_v2.js');
 const data={catalogue_sha256:'catalogue',candidate_signature:'signature',backend_status:[{method:'comebin',status:'skipped',reason:'COMEbin skipped: insufficient marker seeds (seed-selector median 1; requires at least 2).'}],points:[
  {id:'contig_a',length:8,GC:40,coverage:10,coding_density:.7,taxon_genus:'Alpha'},
  {id:'contig_b',length:4,GC:60,coverage:20,coding_density:.9,taxon_genus:'Beta'}],bins:[

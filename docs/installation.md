@@ -291,7 +291,7 @@ A human-only host reference does not provide broad insect-host coverage.
 Create your configuration with one command:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py"
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_config.py"
 ```
 
 The script creates `~/.config/metahopper/config.json`, checks the database paths
@@ -302,7 +302,7 @@ configuration files are preserved.
 For databases already available on a shared server, set their paths directly:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_config.py" \
   --nr /data/databases/nr/nr.dmnd \
   --taxdump /data/databases/taxdump \
   --phyloflash-db /data/databases/phyloflash/144 \
@@ -323,7 +323,7 @@ cd "$HOME/bin/MetaHopper"
 
 python MetaHopper-supervised.py --version
 python MetaHopper-unsupervised.py --version
-python helper_script/metahopper_pathways.py check
+python helper_scripts/metahopper_pathways.py check
 
 diamond dbinfo --db "$HOME/databases/metahopper/nr/nr.dmnd"
 
@@ -346,7 +346,7 @@ These are basic software checks. Follow with a representative sample run.
 To collect the checks and additional diagnostics in a file, replace `First Last` with your name:
 
 ```bash
-python3 "$HOME/bin/MetaHopper/helper_script/metahopper_diagnostics.py" --name "First Last" --v2
+python3 "$HOME/bin/MetaHopper/helper_scripts/metahopper_diagnostics.py" --name "First Last" --v2
 ```
 
 The log is saved in your current folder as `First_Last_metahopper.log`.
@@ -382,10 +382,10 @@ Pull software updates from your existing checkout:
 git -C "$HOME/bin/MetaHopper" status --short
 git -C "$HOME/bin/MetaHopper" pull --ff-only origin main
 
-python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_config.py" \
   --add-tools --output "$HOME/.config/metahopper/config.json"
 
-python "$HOME/bin/MetaHopper/helper_script/metahopper_diagnostics.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_diagnostics.py" \
   --name "First Last" --v2
 ```
 

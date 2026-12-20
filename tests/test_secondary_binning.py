@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from helper_script import metahopper_binning as b
+from helper_scripts import metahopper_binning as b
 # A deliberately synthetic contract fixture. It emits SAM and uses pysam's
 # actual sorting/merging/indexing; its 'binners' only copy contigs, not ML results.
 TOOL = r'''
@@ -232,15 +232,15 @@ class SecondaryBinningTests(unittest.TestCase):
         b.run_pipeline_methods(self.run,config,['metabat2'],2)
         self.assertEqual(mapping,(output/'mapping.json').read_bytes())
         self.assertEqual(result,(output/'metabat2/result.json').read_bytes())
-        from helper_script.metahopper_package import binning_assets
+        from helper_scripts.metahopper_package import binning_assets
         paths, status = binning_assets(self.run,lambda *_:None)
         self.assertEqual(status,'completed')
         self.assertTrue(any('/bins/' in name and name.endswith('.fasta') for name in paths))
         self.assertFalse(any('/raw/' in name or '/bams/' in name for name in paths))
         # The main report ZIP carries these candidate FASTAs, never their BAMs/raw files.
         import argparse
-        from helper_script.metahopper_report import RunLayout, build_report
-        from helper_script.metahopper_package import create_package
+        from helper_scripts.metahopper_report import RunLayout, build_report
+        from helper_scripts.metahopper_package import create_package
         (self.run/'final/bins').mkdir(exist_ok=True)
         args = argparse.Namespace(min_length=0,max_points=25000,include_uncoordinated=False,
             no_fasta_stats=False,title=None,graph=[],graph_max_nodes=4000000)

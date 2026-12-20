@@ -13,7 +13,7 @@ unsupervised run, rebuild from its saved final bins:
 
 ```bash
 conda activate metahopper-lean
-python "$HOME/bin/MetaHopper/helper_script/metahopper_report.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_report.py" \
   -i /data/project/Sample01 --bin-set final --view curation \
   -o /data/project/reports/Sample01.html
 ```
@@ -48,7 +48,7 @@ the HTML and ZIP from saved results:
 
 ```bash
 conda activate metahopper-lean
-python "$HOME/bin/MetaHopper/helper_script/metahopper_report.py" -i /data/project/Sample01 --view analysis
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_report.py" -i /data/project/Sample01 --view analysis
 ```
 
 This uses saved results and does not rerun assembly, classification, CheckM,
@@ -67,7 +67,7 @@ for graph and sequence exports.
 Annotate selected current bacterial bins:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_annotate.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_annotate.py" \
   -i /data/project/Sample01 -c /data/config/metahopper.json \
   --rank genus --bin-set final --bins YOUR_BIN_STEM -t 24
 ```
@@ -75,16 +75,16 @@ python "$HOME/bin/MetaHopper/helper_script/metahopper_annotate.py" \
 Run/reuse pathways separately:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_pathways.py" run \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_pathways.py" run \
   -i /data/project/Sample01 -c /data/config/metahopper.json \
   --rank genus --bin-set final -t 24 -j 3
-python "$HOME/bin/MetaHopper/helper_script/metahopper_report.py" -i /data/project/Sample01
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_report.py" -i /data/project/Sample01
 ```
 
 For **CheckM only** across completed final genus bins:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_postprocess.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_postprocess.py" \
   --source /data/project -c /data/config/metahopper.json \
   --checkm-only --skip-report -t 24 --memory 64
 ```
