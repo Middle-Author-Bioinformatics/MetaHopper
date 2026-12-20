@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_scripts._internal import metahopper_runtime as runtime
+from bin._internal import metahopper_runtime as runtime
 
 REPO = Path(__file__).resolve().parents[1]
 

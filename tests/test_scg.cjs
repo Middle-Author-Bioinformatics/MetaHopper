@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),{scgEstimate,binStats}=require('../helper_scripts/_internal/metahopper_v2.js');
+const assert=require('node:assert/strict'),{scgEstimate,binStats}=require('../bin/_internal/metahopper_v2.js');
 assert.deepEqual(scgEstimate([{scg:{A:2}},{scg:{B:1}}],4),{unique:2,extra:1,completeness:50,redundancy:25});
 assert.deepEqual(scgEstimate([{scg:{A:2}},{scg:{A:1,B:1}}],4),{unique:2,extra:2,completeness:50,redundancy:50});
 assert.deepEqual(scgEstimate([{scg:{A:2}},{scg:{B:1}}],104),{unique:2,extra:1,completeness:200/104,redundancy:100/104});

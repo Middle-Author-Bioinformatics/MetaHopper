@@ -6,10 +6,10 @@ import sys
 import tempfile
 import unittest
 
-from helper_scripts._internal import metahopper_pipeline as pipeline
-from helper_scripts._internal import metahopper_profiles as profiles
-from helper_scripts._internal.metahopper_reads import ReadSet
-from helper_scripts._internal.metahopper_state import Checkpoints
+from bin._internal import metahopper_pipeline as pipeline
+from bin._internal import metahopper_profiles as profiles
+from bin._internal.metahopper_reads import ReadSet
+from bin._internal.metahopper_state import Checkpoints
 
 
 def native_report(single=False):

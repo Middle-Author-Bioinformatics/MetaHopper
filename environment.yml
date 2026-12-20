@@ -8,6 +8,8 @@ dependencies:
   - numpy
   - scikit-learn
   - pysam
+  - biopython
+  - openpyxl
   - fastp>=0.23.4
   - prodigal=2.6.3
   - diamond>=2.1.17

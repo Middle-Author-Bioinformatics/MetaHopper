@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from helper_scripts._internal.metahopper_v2_comebin import marker_evidence
+from bin._internal.metahopper_v2_comebin import marker_evidence
 
 
 def marker_rows(ids, repeated=False, unmapped=False):

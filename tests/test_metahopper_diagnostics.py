@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_scripts import metahopper_diagnostics as diagnostics
+from bin import metahopper_diagnostics as diagnostics
 class DiagnosticTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

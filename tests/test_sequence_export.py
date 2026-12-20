@@ -54,7 +54,7 @@ class SequenceExportTests(unittest.TestCase):
         self.assertEqual(self.assembly.read_text(), '>a\nACGTT\n>b\nTTAAA\n')
 
     def test_exported_directory_expands_with_original_labels_and_curated_viral_or_unknown_contigs(self):
-        from helper_scripts._internal.metahopper_v2_expand import import_selection
+        from bin._internal.metahopper_v2_expand import import_selection
         out = self.root / 'curated_fastas'
         export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(out)])
         registry = dict(catalogue=str(self.assembly), catalogue_sha256=export.sha(self.assembly),
@@ -68,7 +68,7 @@ class SequenceExportTests(unittest.TestCase):
         self.assertFalse((out / 'bins').exists())
 
     def test_exported_directory_checks_identity_sequence_and_manifest_membership(self):
-        from helper_scripts._internal.metahopper_v2_expand import import_selection
+        from bin._internal.metahopper_v2_expand import import_selection
         out = self.root / 'curated_fastas'
         export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(out)])
         registry = dict(catalogue=str(self.assembly), catalogue_sha256=export.sha(self.assembly),
@@ -153,7 +153,7 @@ class SequenceExportTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('node'), 'Node needed for the browser-to-backend handoff')
     def test_real_browser_zip_is_readable_and_accepted_for_expansion(self):
-        from helper_scripts._internal.metahopper_v2_expand import import_selection
+        from bin._internal.metahopper_v2_expand import import_selection
         output = self.root / 'browser.zip'
         subprocess.run(['node', str(Path(__file__).with_name('test_v2_sequences.cjs')), str(output)], check=True, capture_output=True)
         with zipfile.ZipFile(output) as archive:

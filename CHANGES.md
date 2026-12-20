@@ -1,3 +1,11 @@
+## Bakta pathway reports and workshop helper cleanup
+
+- Keep export, expansion, pathways and summary commands in helper_scripts; move implementation modules to bin and retired QC/Bakta commands to deprecated.
+- Analyze folders of bin FASTAs with Bakta and the bundled pathway HMM panel. Use GenBank CDS coordinates, preserve pseudogene and partial flags, and exclude those loss-only calls from intact completion scores.
+- Add offline sample/cohort heatmaps with gene and pathway views, evidence details, filtered TSV/SVG exports and a master XLSX workbook. Keep failed bins unassessed and reject incompatible panels or changed evidence.
+- Recruit the optional pooled SPAdes read set using standard BWA sensitivity while retaining stringent coverage mapping and the existing competitive manual Unicycler expansion.
+- CheckM/QUAST remain automatic after main-workflow bin creation and manual expansion. Export and manual expansion interfaces are unchanged.
+
 ## V2 local sequence exports and stable plotting (2.0.0-dev11)
 
 - Start coverage axes logarithmically, retaining zero-depth points, and use
@@ -150,7 +158,7 @@
 
 # Unreleased
 
-- Consolidate standalone commands in helper_scripts/, required runtime modules/assets in helper_scripts/_internal/, and regression fixtures/tests in tests/. Update pipeline/wrapper calls, imports, CI and docs. Remove retired pipeline snapshots, the unused AI example configuration and the one-off report styling patch; preserve main MetaHopper.py invocation and saved outputs.
+- Consolidate standalone commands in helper_scripts/, required runtime modules/assets in bin/_internal/, and regression fixtures/tests in tests/. Update pipeline/wrapper calls, imports, CI and docs. Remove retired pipeline snapshots, the unused AI example configuration and the one-off report styling patch; preserve main MetaHopper.py invocation and saved outputs.
 
 - Complete binning installation instructions with CPU PyTorch, compatible CheckM/setuptools pins, reuse of the existing CheckM database inside COMEbin, configuration updates, dependency checks and explicit method selection.
 

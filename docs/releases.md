@@ -28,7 +28,7 @@ at **2.0.0-dev10**. Historical results were not relabeled.
 
 Keep the main `python MetaHopper-unsupervised.py` command. Standalone commands now live in
 `helper_scripts/`; update older `helpers/` or root-level command paths. Internal
-modules and report assets are grouped under `helper_scripts/_internal/`, and
+modules and report assets are grouped under `bin/_internal/`, and
 regressions under `tests/`. Wrappers, imports and documented commands use the new
 paths. Removed retired pipeline snapshots and unused one-off files; no analysis
 flags or saved result layouts have changed. See [helpers](helpers.md).

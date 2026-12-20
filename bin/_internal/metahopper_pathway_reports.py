@@ -1,0 +1,192 @@
+"""Portable Bakta/HMM reports and compatible cross-sample summaries."""
+from __future__ import annotations
+import csv
+import hashlib
+import html
+import json
+from pathlib import Path
+from bin._internal.metahopper_pathway_view import sha256
+
+SCHEMA = 'metahopper-pathway-profile-1'
+SUMMARY_FIELDS = ['sample', 'symbiont', 'bin_id', 'pathway', 'panel_percent', 'panel_status', 'route_status',
+                  'detected_scored_components', 'total_scored_components', 'pseudogene_components',
+                  'partial_components', 'operon_support', 'error']
+GENE_FIELDS = ['sample', 'symbiont', 'bin_id', 'pathway', 'component', 'label', 'state', 'value', 'copies',
+               'proteins', 'pseudogene_proteins', 'partial_proteins', 'candidate_proteins', 'assay_scope', 'in_heatmap_denominator']
+
+
+def atomic_text(path, value):
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name('.'+path.name+'.tmp'); temp.write_text(value); temp.replace(path)
+
+
+def labels_from(directory):
+    """Use explicit saved labels; do not infer taxonomy from generated bin IDs."""
+    labels = {}
+    for name in ('input_labels.json','chosen_bins.json','selection/selection.json','selection.json'):
+        path = Path(directory)/name
+        if not path.is_file(): continue
+        data = json.loads(path.read_text())
+        if name == 'input_labels.json':
+            labels.update(data); continue
+        for row in data if isinstance(data,list) else data.get('bins',[]):
+            key = row.get('bin') or row.get('id') or Path(row.get('file','')).stem
+            if key and row.get('label'): labels[key] = row['label']
+    return labels
+
+
+def identity(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+
+def sample_report(data, native_output, root, report_directory=None):
+    native_output, root = Path(native_output), Path(root)
+    destination = Path(report_directory) if report_directory else native_output
+    destination.mkdir(parents=True,exist_ok=True)
+    manifest = json.loads((native_output/'run_manifest.json').read_text())
+    panel_identity = dict(config=manifest.get('config_sha256'),metadata=manifest.get('metadata_sha256'),
+                          libraries=[{k:r.get(k) for k in ('group','sha256','cutoff_mode')} for r in manifest.get('libraries',[])],
+                          parameters=data.get('parameters'))
+    labels = labels_from(root)
+    bins = [dict(r,sample=root.name,symbiont=labels.get(r['bin_id'],r['bin_id'])) for r in data['bins']]
+    label_map = {r['bin_id']:r['symbiont'] for r in bins}
+    common = lambda r:dict(r,sample=root.name,symbiont=label_map[r['bin_id']])
+    evidence = {(r['bin_id'],r['component']):r for r in data['components']}
+    components = []
+    for row in bins:
+        for definition in data['definitions']:
+            call = evidence.get((row['bin_id'],definition['component']))
+            valid = row.get('source_state') == 'current' and row['status'] != 'failed'
+            if not valid or call is None:
+                call = dict(state='unknown',value=None,copies=None,proteins='',pseudogene_proteins='',partial_proteins='',candidate_proteins='')
+            components.append(dict(definition,**{k:v for k,v in call.items() if k!='bin_id'},bin_id=row['bin_id'],sample=root.name,symbiont=row['symbiont']))
+    profile = dict(schema=SCHEMA,samples=[root.name],panel_signature=identity(panel_identity),panel_identity=panel_identity,
+                   pathways=data['pathways'],definitions=data['definitions'],bins=bins,
+                   summary=[common(r) for r in data['summary']],components=components,hits=[common(r) for r in data['hits']],
+                   warnings=list(data.get('warnings',[])),methods=dict(
+                       annotation='Bakta GenBank CDS coordinates; Bakta FAA proteins; HMMER model cutoffs',
+                       coordinates='1-based inclusive; compound locations retained as separate parts',
+                       completion='Percent of scored components with a qualifying match on a CDS without a Bakta pseudogene/partial flag',
+                       pseudogenes='Bakta-confirmed flags on HMM-matched CDSs. Partial CDSs are separate; unflagged is not proof of function.',
+                       absence='No qualifying hit in this bin; not proof of biological absence in an incomplete genome',
+                       proximity='GenBank CDS coordinates and intervening CDS count; no numeric locus-tag assumptions or cross-contig links',
+                       **data.get('parameters',{})))
+    for row in bins:
+        if row.get('pseudogene_assessment','').startswith('not_assessed'):
+            profile['warnings'].append(row['symbiont']+': pseudogene detection unavailable ('+row['pseudogene_assessment']+'). Use the full Bakta database without --skip-pseudo for gene-loss analysis.')
+    profile_path = destination/'pathway_profile.json'
+    atomic_text(profile_path,json.dumps(profile,indent=2)+'\n')
+    names = ('run_manifest.json','config_used.json','bin_qc.csv','pathway_summary.long.csv','component_definitions.csv',
+             'component_evidence.long.csv','all_model_hits.csv')
+    sources = {(native_output/n).relative_to(destination).as_posix():sha256(native_output/n) for n in names}
+    sources[profile_path.name] = sha256(profile_path)
+    atomic_text(destination/'pathway_profile_manifest.json',json.dumps(dict(schema=SCHEMA,files=sources),indent=2)+'\n')
+    write_csv(destination/'pathway_summary.csv',profile['summary'],SUMMARY_FIELDS)
+    write_csv(destination/'gene_states.csv',components,GENE_FIELDS)
+    write_csv(destination/'gene_hits.csv',profile['hits'],['sample','symbiont']+list(dict.fromkeys(k for r in profile['hits'] for k in r if k not in ('sample','symbiont'))))
+    return write_html(profile,destination/(destination.name+'.html'))
+
+
+def write_csv(path, rows, fields):
+    path = Path(path);temp=path.with_name('.'+path.name+'.tmp')
+    with temp.open('w',newline='') as handle:
+        writer=csv.DictWriter(handle,fieldnames=fields,extrasaction='ignore');writer.writeheader()
+        for row in rows:
+            writer.writerow({k:("'"+v if isinstance(v,str) and v.startswith(('=','+','-','@')) else v) for k,v in row.items()})
+    temp.replace(path)
+
+
+def load_profile(directory):
+    directory = Path(directory).resolve()
+    manifest = json.loads((directory/'pathway_profile_manifest.json').read_text())
+    if manifest.get('schema')!=SCHEMA or 'pathway_profile.json' not in manifest.get('files',{}):
+        raise ValueError('Unsupported or incomplete pathway profile: '+str(directory))
+    for relative,digest in manifest['files'].items():
+        path=directory/relative
+        if not path.resolve().is_relative_to(directory) or not path.is_file() or sha256(path)!=digest:
+            raise ValueError('Pathway evidence changed or is missing: '+str(path))
+    data=json.loads((directory/'pathway_profile.json').read_text())
+    if data.get('schema')!=SCHEMA:raise ValueError('Unsupported pathway profile schema')
+    return data
+
+
+def collect_profiles(directories):
+    profiles=[load_profile(p) for p in directories]
+    if not profiles:raise ValueError('No completed pathway output folders found')
+    if len({p['panel_signature'] for p in profiles})!=1:
+        raise ValueError('Pathway panels, thresholds or neighborhood settings differ; rerun samples with matching settings before combining')
+    names=[n for p in profiles for n in p['samples']]
+    if len(names)!=len(set(names)):raise ValueError('Duplicate sample names; give each sample a distinct output directory name')
+    combined={k:profiles[0][k] for k in ('schema','panel_signature','panel_identity','pathways','definitions','methods')}
+    combined['samples']=names
+    for k in ('bins','summary','components','hits','warnings'):combined[k]=[r for p in profiles for r in p[k]]
+    return combined
+
+
+def write_workbook(data, path):
+    """Standard XLSX output usable on ordinary MetaHopper installations."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment,Font,PatternFill
+    from openpyxl.utils import get_column_letter
+    from openpyxl.formatting.rule import ColorScaleRule
+    workbook=Workbook();workbook.remove(workbook.active)
+    def sheet(name,rows,fields):
+        ws=workbook.create_sheet(name);ws.append(fields)
+        for row in rows:
+            ws.append([row.get(k) for k in fields])
+            for cell in ws[ws.max_row]:
+                if isinstance(cell.value,str):cell.data_type='s'  # Literal labels, never formulas.
+        ws.freeze_panes='D2';ws.auto_filter.ref=ws.dimensions;ws.row_dimensions[1].height=30
+        for cell in ws[1]:
+            cell.fill=PatternFill('solid',fgColor='234E49');cell.font=Font(color='FFFFFF',bold=True);cell.alignment=Alignment(wrap_text=True)
+        for i,k in enumerate(fields,1):ws.column_dimensions[get_column_letter(i)].width=min(45,max(16,len(k)+2))
+        return ws
+    sheet('Pathway completeness',data['summary'],SUMMARY_FIELDS)
+    sheet('Gene states',data['components'],GENE_FIELDS)
+    pids=[p['id'] for p in data['pathways']]
+    lookup={(r['sample'],r['bin_id'],r['pathway']):r.get('panel_percent') for r in data['summary']}
+    matrix=[dict(sample=r['sample'],symbiont=r['symbiont'],bin_id=r['bin_id'],
+                 **{p:lookup.get((r['sample'],r['bin_id'],p)) for p in pids}) for r in data['bins']]
+    ws=sheet('Completeness matrix',matrix,['sample','symbiont','bin_id']+pids)
+    if ws.max_row>1:
+        ws.conditional_formatting.add(f'D2:{get_column_letter(ws.max_column)}{ws.max_row}',ColorScaleRule(
+            start_type='num',start_value=0,start_color='F5F7F6',end_type='num',end_value=100,end_color='21685B'))
+    sheet('Samples and bins',data['bins'],['sample','symbiont','bin_id','status','source_state','annotation_source','pseudogene_assessment','bases','orfs','error'])
+    sheet('Methods',[dict(item=k,value=v if isinstance(v,str) else json.dumps(v)) for k,v in data['methods'].items()],['item','value'])
+    temp=Path(path).with_name('.'+Path(path).name+'.tmp');workbook.save(temp);temp.replace(path)
+
+
+def cohort_report(directories, output):
+    output=Path(output).resolve()
+    if any(output==Path(p).resolve() or output in Path(p).resolve().parents for p in directories):
+        raise ValueError('Summary output must be separate from input sample folders')
+    data=collect_profiles(directories);output.mkdir(parents=True,exist_ok=True)
+    write_csv(output/'pathway_summary.csv',data['summary'],SUMMARY_FIELDS)
+    write_csv(output/'gene_states.csv',data['components'],GENE_FIELDS)
+    atomic_text(output/'summary.json',json.dumps(data,indent=2)+'\n')
+    write_workbook(data,output/'pathway_master.xlsx')
+    return write_html(data,output/(output.name+'.html'),cohort=True)
+
+
+def write_html(data, path, cohort=False):
+    css=Path(__file__).with_name('metahopper_pathway_heatmap.css').read_text()
+    script=Path(__file__).with_name('metahopper_pathway_heatmap.js').read_text()
+    payload=json.dumps(data,separators=(',',':')).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
+    title='Pathways across samples' if cohort else 'Pathways · '+data['samples'][0]
+    content='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'''+html.escape(title)+'''</title><style>'''+css+'''</style></head><body>
+<header><div class="brand">MAB / METAHOPPER</div><div class="heading"><h1>'''+html.escape(title)+'''</h1><p>Bakta annotations · HMM pathway evidence</p></div><div id="counts"></div></header>
+<main><section class="controls" aria-label="Heatmap filters">
+<label>Sample<select id="sample"><option value="">All samples</option></select></label>
+<label>Symbiont / bin<select id="symbiont"><option value="">All symbionts</option></select></label>
+<label>Pathway<select id="pathway"><option value="">All pathways</option></select></label>
+<label>Find gene or component<input id="query" type="search" placeholder="Gene, model, component…"></label>
+<label>View<select id="view"><option value="genes">Gene evidence</option><option value="pathways">Pathway completeness</option></select></label>
+<label>Cell size<input id="size" type="range" min="13" max="42" value="21"></label><button id="reset">Reset</button></section>
+<section class="toolbar"><div id="legend"></div><div><button id="download-tsv">Export table</button> <button id="download-svg">Export SVG</button></div></section>
+<div class="matrix-card"><div id="viewport" tabindex="0" aria-label="Scrollable interactive pathway heatmap"><div id="spacer"></div><canvas id="heatmap" role="img" aria-label="Click a heatmap cell to inspect evidence"></canvas></div><div id="empty" hidden>No bins or genes match these filters.</div></div>
+<div class="foot"><span id="shown"></span><span>Click a cell for loci, coordinates and HMM evidence.</span></div>
+<section id="detail" aria-live="polite"><div class="detail-heading"><h2>Evidence</h2><button id="close-detail" hidden>Clear</button></div><p>Select a gene or pathway cell above.</p></section>
+<details class="methods"><summary>Methods and interpretation</summary><dl id="methods"></dl><p>A missing hit is not proof of biological absence in an incomplete genome. Pseudogene calls come from Bakta; partial CDSs and HMM candidates remain separate. No phylogeny is inferred.</p><div id="warnings"></div></details>
+<footer><a href="pathway_summary.csv" download>Pathway table</a> · <a href="gene_states.csv" download>Gene states</a>'''+(' · <a href="pathway_master.xlsx" download>Master spreadsheet (.xlsx)</a>' if cohort else '')+'''<span>MetaHopper / PathwayGenie</span></footer></main>
+<script type="application/json" id="pathway-data">'''+payload+'''</script><script>'''+script+'''</script></body></html>'''
+    atomic_text(path,content);return Path(path)

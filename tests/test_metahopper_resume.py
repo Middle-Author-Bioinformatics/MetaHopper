@@ -11,8 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_scripts._internal import metahopper_pipeline as pipeline
-from helper_scripts._internal.metahopper_state import Checkpoints, output_lock, fingerprint
+from bin._internal import metahopper_pipeline as pipeline
+from bin._internal.metahopper_state import Checkpoints, output_lock, fingerprint
 
 
 def write(path, text):
@@ -192,7 +192,8 @@ class PipelineTests(unittest.TestCase):
             for name in set(kwargs['contig_bins'].values()):
                 pools.counts[name] = 4; pools.bases[name] = 4000
                 write(pools.directory / (name + '.SE.fq.gz'), 'fixture reads')
-        return ({cid: 2.0 for cid in seqs}, {}, {cid: 1.0 for cid in seqs})
+        result=({cid:2.0 for cid in seqs},{})
+        return result+({cid:1.0 for cid in seqs},) if kwargs.get('breadth') else result
 
     def votes(self, *args):
         self.counts['votes'] += 1
@@ -266,12 +267,23 @@ class PipelineTests(unittest.TestCase):
         config = json.loads(self.config.read_text())
         config['tools'] = {name: ['available-core-tool'] for name in ('fastp', 'bwa', 'prodigal', 'diamond', 'checkm', 'quast', 'hmmsearch')}
         with patch.object(pipeline.shutil, 'which', side_effect=lambda name: '/available' if name == 'available-core-tool' else None), \
-             patch('helper_scripts.metahopper_binning.probe', return_value=['synthetic tool']) as probe:
+             patch('bin.metahopper_binning.probe', return_value=['synthetic tool']) as probe:
             self.real_validate(args, config)
             self.assertNotIn('spades.py', [call.args[1] for call in probe.call_args_list])
             args.add_spades = True
             with self.assertRaisesRegex(ValueError, 'Missing executable for spades.py'):
                 self.real_validate(args, config)
+
+    def test_spades_seed_mapping_is_more_sensitive_than_coverage_mapping(self):
+        calls=[]
+        def mapping(*args,**kwargs):
+            calls.append((args[4],kwargs));return self.mapping(*args,**kwargs)
+        with patch.object(pipeline,'stream_mapping',side_effect=mapping):self.execute()
+        coverage=next(k for label,k in calls if label=='mapping')
+        seeds=next(k for label,k in calls if label=='qc_seed_mapping')
+        self.assertTrue(coverage['strict']);self.assertIsNone(coverage.get('pools'))
+        self.assertFalse(seeds['strict']);self.assertTrue(seeds['mapped_orphans']);self.assertIsNotNone(seeds['pools'])
+        self.assertEqual(self.counts['spades.py'],1)
 
     def test_domain_only_bacterial_and_viral_bins_recruit_but_fully_unknown_does_not(self):
         self.assembly.write_text(''.join(f'>{cid}\n'+base*1000+'\n' for cid,base in [('c1','A'),('c2','C'),('c3','G'),('c4','T')]))
@@ -369,16 +381,16 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(json.loads((root / 'run.json').read_text())['status'], 'completed')
             self.assertEqual(methods, ['metabat2'])
             return write(root / 'binning/binning_manifest.json', '{"status":"completed","methods":[]}')
-        with patch('helper_scripts.metahopper_binning.run_pipeline_methods', side_effect=candidate) as backend:
+        with patch('bin.metahopper_binning.run_pipeline_methods', side_effect=candidate) as backend:
             self.execute(['--binning', 'metabat2,spraynpray'], resume=True)
             self.assertEqual(backend.call_count, 1)
         self.assertEqual(self.counts, first)
         self.assertEqual(json.loads((self.out / 'pipeline_status.json').read_text())['steps']['binning']['status'], 'completed')
-        with patch('helper_scripts.metahopper_binning.run_pipeline_methods', side_effect=ValueError('candidate failure')):
+        with patch('bin.metahopper_binning.run_pipeline_methods', side_effect=ValueError('candidate failure')):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit): self.execute(resume=True)
         self.assertEqual(json.loads((self.out / 'run.json').read_text())['status'], 'failed')
         self.assertEqual(json.loads((self.out / 'pipeline_status.json').read_text())['steps']['binning']['status'], 'failed')
-        with patch('helper_scripts.metahopper_binning.run_pipeline_methods', side_effect=candidate): self.execute(resume=True)
+        with patch('bin.metahopper_binning.run_pipeline_methods', side_effect=candidate): self.execute(resume=True)
         self.assertEqual(self.counts, first)
         self.execute(['--binning', 'none'], resume=True)
         self.assertNotIn('binning', json.loads((self.out / 'pipeline_status.json').read_text())['steps'])
@@ -452,7 +464,7 @@ class PipelineTests(unittest.TestCase):
         config = json.loads(self.config.read_text())
         config['tools'] = {name: ['available-core-tool'] for name in ('prodigal', 'diamond', 'checkm', 'quast', 'hmmsearch')}
         with patch.object(pipeline.shutil, 'which', side_effect=lambda name: '/available' if name == 'available-core-tool' else None), \
-             patch('helper_scripts.metahopper_binning.probe', return_value=['synthetic QUAST']):
+             patch('bin.metahopper_binning.probe', return_value=['synthetic QUAST']):
             self.real_validate(args, config)
 
     def test_spraynpray_defaults_to_genus_and_none_archives_previous_bins(self):
@@ -548,7 +560,7 @@ class PipelineTests(unittest.TestCase):
             summary = write(root / 'final/annotation' / rank / 'summary.tsv', 'bin\tstatus\nSodalis\tcompleted\n')
             return dict(bins=[dict(status='completed')], summary=str(summary), warnings=[])
         calls = []
-        with patch('helper_scripts.metahopper_annotate.annotate_run', side_effect=annotate):
+        with patch('bin.metahopper_annotate.annotate_run', side_effect=annotate):
             self.execute(['--annotate', 'bakta'])
             self.execute(['--force-overwrite'], resume=True)
         self.assertEqual(calls, [False, True])

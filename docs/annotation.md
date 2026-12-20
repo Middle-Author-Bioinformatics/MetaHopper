@@ -23,20 +23,13 @@ conda environment, merge this entry into `tools`:
 "bakta": ["conda", "run", "--no-capture-output", "-n", "bakta_env", "bakta"]
 ```
 
-## Annotate an existing run
+## Annotate existing bins
 
-```bash
-python /path/to/MetaHopper/helper_scripts/metahopper_annotate.py \
-  -i /data/project/Sample01 -c /path/to/config.json \
-  --rank genus --bin-set final -t 24
-```
-
-This requires only Bakta and its prepared database, not a repeat of the upstream
-analysis. It also refreshes the HTML report. `--bins Sodalis,Symbiopectobacterium`
-limits the requested bins; valid existing annotations of other bins are retained.
-Changed unselected inputs are labelled stale. `--force` reannotates requested
-bins regardless of the successful cache. A six-hour per-bin timeout is the
-default; `--timeout-h 0` disables it.
+Use `helper_scripts/metahopper_pathways.py -i BIN_FASTA_DIR -o RESULTS -c config.json`.
+This runs Bakta and the pathway HMM analysis with a standalone heatmap.
+The former standalone Bakta helper is retired under `deprecated/`.
+See [pathway analysis](pathways.md) for saved-run support, cache reuse and
+pseudogene interpretation.
 
 ## Annotate during a new analysis
 

@@ -215,7 +215,7 @@ def graph_path(tsv, gfa, assembly, temporary):
 
 def saved_sources(root, metadata, *, graph=False):
     """Resolve uploaded TSVs against the exact saved sample, without client-side FASTA/GFA uploads."""
-    from helper_scripts.metahopper_graph import saved_graph_sources
+    from bin.metahopper_graph import saved_graph_sources
     root = Path(root).expanduser().resolve()
     if not root.is_dir(): raise ValueError('Saved sample directory does not exist: ' + str(root))
     candidates = [root / name for name in ('initial/final/assembly/consolidated_contigs.fasta',

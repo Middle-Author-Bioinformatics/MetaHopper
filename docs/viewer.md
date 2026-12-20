@@ -4,7 +4,7 @@
 
 The supervised report is a single offline HTML file with two tabs. Existing
 unsupervised runs can use the same viewer with
-`helper_scripts/metahopper_report.py -i Sample01 --view curation`; see
+`bin/metahopper_report.py -i Sample01 --view curation`; see
 [report refresh commands](backend.md#refresh-a-local-report). Each
 point in BinaRena is a contig. Click a bin name in **Bins** to select its contigs,
 or drag a lasso in BinaRena. Enter a name, then **Save selection as bin**; saved

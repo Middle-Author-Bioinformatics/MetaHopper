@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from helper_scripts._internal.metahopper_run_info import run_files
+from bin._internal.metahopper_run_info import run_files
 
 
 class RunInfoTests(unittest.TestCase):

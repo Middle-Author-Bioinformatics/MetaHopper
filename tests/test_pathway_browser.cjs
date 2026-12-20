@@ -4,7 +4,7 @@ const html=require('node:child_process').execFileSync('python3',['-c',String.raw
 import tempfile
 from pathlib import Path
 from tests.pathway_test_fixture import fixture
-from helper_scripts._internal.metahopper_pathway_view import read_results, render_pathways
+from bin._internal.metahopper_pathway_view import read_results, render_pathways
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)/'Sample'
     print(render_pathways(read_results(fixture(root),root)))

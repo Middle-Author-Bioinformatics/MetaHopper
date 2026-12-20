@@ -11,7 +11,7 @@ Extract `metahopper_portable.zip` and open the HTML inside.
 ## Create or refresh the ZIP
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_scripts/metahopper_report.py" -i /path/to/RUN
+python "$HOME/bin/MetaHopper/bin/metahopper_report.py" -i /path/to/RUN
 ```
 
 ## What is included?

@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_scripts._internal import metahopper_pathway_view as view
-from helper_scripts import metahopper_pathways as backend
-from helper_scripts import metahopper_report as report
+from bin._internal import metahopper_pathway_view as view
+from bin import metahopper_pathways as backend
+from bin import metahopper_report as report
 from tests.pathway_test_fixture import fixture
 
 
@@ -142,10 +142,10 @@ class PathwayTests(unittest.TestCase):
         observed=[]
         class Result:returncode=1
         def fake_run(command,**kwargs):observed.append(command);return Result()
-        with patch.object(backend,'preflight_runtime',return_value=([sys.executable,'fake.py'],hmm,self.output/'config_used.json',[])),patch.object(backend.subprocess,'run',side_effect=fake_run):
+        with patch.object(backend,'preflight_runtime',return_value=([sys.executable,'fake.py'],hmm,self.output/'config_used.json',[])),patch.object(backend,'bakta_inputs',return_value=self.root/'bakta_manifest.json'),patch.object(backend.subprocess,'run',side_effect=fake_run):
             result=backend.run_pathways(self.root,threads=8,jobs=2,force=False,log=lambda _:None)
             self.assertEqual(result['status'],'partial');self.assertEqual(result['failed_bins'],['Failed'])
-            self.assertNotIn('--force',observed[-1]);self.assertIn('8',observed[-1]);self.assertIn('2',observed[-1])
+            self.assertNotIn('--force',observed[-1]);self.assertIn('--bakta-annotations',observed[-1]);self.assertIn('8',observed[-1]);self.assertIn('2',observed[-1])
             backend.run_pathways(self.root,threads=8,jobs=2,force=True,log=lambda _:None)
             self.assertIn('--force',observed[-1])
         state=json.loads((self.root/'pathwaygenie.genus.status.json').read_text());self.assertEqual(state['status'],'partial')

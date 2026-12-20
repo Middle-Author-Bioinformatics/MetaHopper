@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PathwayGenie: Prodigal -> HMMER -> activity matrices and flexible neighborhoods.
+"""PathwayGenie: Bakta (or legacy Prodigal) -> HMMER -> pathway evidence.
 
 Python 3.9+ standard library. External dependencies: Prodigal and hmmsearch.
 This is a standalone workflow inspired by the supplied GasGenie example.
@@ -22,7 +22,7 @@ import shutil
 import subprocess
 import sys
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 
 
 def sha256(path):
@@ -90,6 +90,80 @@ class ORF:
     partial: str
     length: int
     rank: int = 0
+    pseudogene: bool = False
+    annotation_partial: bool = False
+    gene_name: str = ''
+    product: str = ''
+    annotation_note: str = ''
+    location_parts: list = field(default_factory=list)
+    annotation_source: str = 'Prodigal'
+
+
+def parse_bakta(genbank, faa, contigs, source, cleaned, annotation_json=None):
+    """Use actual GenBank CDS locations and Bakta locus tags; verify input DNA."""
+    from Bio import SeqIO
+    from Bio.SeqFeature import ExactPosition
+    dna = {h.split()[0]: seq.upper() for h, seq in fasta_records(source)}
+    by_original = {v['original']: k for k, v in contigs.items()}
+    proteins = {}
+    for header, seq in fasta_records(faa):
+        locus = header.split()[0]; seq = seq.rstrip('*')
+        if locus in proteins or not seq or '*' in seq:
+            raise ValueError('Duplicate/invalid Bakta protein: ' + locus)
+        proteins[locus] = seq
+    annotations = {}
+    if annotation_json:
+        annotations = {f.get('locus', f.get('locus_tag', '')): f
+                       for f in json.loads(Path(annotation_json).read_text()).get('features', [])}
+    genes, seen = {}, set()
+    with Path(genbank).open() as handle:
+        for record in SeqIO.parse(handle, 'genbank'):
+            seq = str(record.seq).upper(); original = record.id
+            if original not in dna:
+                matches = [cid for cid, value in dna.items() if value == seq and cid not in seen]
+                if len(matches) != 1:
+                    raise ValueError('Bakta GenBank contig has no unique input-sequence match: ' + record.id)
+                original = matches[0]
+            if original in seen or dna[original] != seq:
+                raise ValueError('Bakta GenBank DNA differs from input: ' + original)
+            seen.add(original)
+            for feature in record.features:
+                if feature.type != 'CDS': continue
+                q = feature.qualifiers; locus = q.get('locus_tag', [''])[0]
+                if not locus or locus in genes or feature.location is None:
+                    raise ValueError('Missing/duplicate Bakta CDS locus tag or location: ' + locus)
+                parts = [[int(part.start)+1, int(part.end), part.strand or 0] for part in feature.location.parts]
+                if not all(1 <= a <= b <= len(seq) for a,b,_ in parts):
+                    raise ValueError('Bakta CDS coordinates outside contig: ' + locus)
+                meta = annotations.get(locus, {})
+                expected = ''.join(q.get('translation', [])) or meta.get('aa', '')
+                if expected and locus in proteins and str(expected).rstrip('*') != proteins[locus]:
+                    raise ValueError('Bakta FAA differs from annotated protein: ' + locus)
+                pseudo = 'pseudogene' in q or 'pseudogene' in meta
+                # In Bakta /pseudo alone can mean a truncated CDS, not a confirmed pseudogene.
+                partial = not pseudo and ('pseudo' in q or bool(meta.get('truncated')) or
+                          any(not isinstance(part.start, ExactPosition) or not isinstance(part.end, ExactPosition)
+                              for part in feature.location.parts))
+                note = '; '.join(q.get('note', []))
+                if pseudo and isinstance(meta.get('pseudogene'), dict):
+                    note += '; ' + str(meta['pseudogene'].get('description', ''))
+                genes[locus] = ORF(locus, by_original[original], original, min(p[0] for p in parts),
+                                   max(p[1] for p in parts), feature.location.strand or 0,
+                                   'partial' if partial else '00', len(proteins.get(locus, '')),
+                                   pseudogene=pseudo, annotation_partial=partial,
+                                   gene_name=';'.join(q.get('gene', [])), product=';'.join(q.get('product', [])),
+                                   annotation_note=note.strip('; '), location_parts=parts, annotation_source='Bakta')
+    if seen != set(dna):
+        raise ValueError('Bakta GenBank is missing input contigs: ' + ', '.join(sorted(set(dna)-seen)))
+    if set(proteins)-set(genes):
+        raise ValueError('Bakta FAA proteins lack corresponding GenBank CDS features')
+    groups = defaultdict(list)
+    for gene in genes.values(): groups[gene.contig].append(gene)
+    for group in groups.values():
+        for rank, gene in enumerate(sorted(group, key=lambda g: (g.start, g.end, g.protein))): gene.rank=rank
+    with Path(cleaned).open('w') as handle:
+        for locus, seq in proteins.items(): handle.write('>' + locus + '\n' + seq + '\n')
+    return genes
 
 
 @dataclass
@@ -407,18 +481,25 @@ def resolve_hits(hits, ambiguity_margin=0.10, overlap=0.5):
     return hits
 
 
-def component_evidence(hits, config):
+def component_evidence(hits, config, genes=None):
     accepted = defaultdict(set)
     candidates = defaultdict(set)
+    pseudo, partial = defaultdict(set), defaultdict(set)
     for hit in hits:
         for component in hit.components:
-            destination = accepted if hit.status == 'accepted' else candidates
+            gene = (genes or {}).get(hit.protein)
+            destination = (candidates if hit.status != 'accepted' else pseudo if gene and gene.pseudogene else
+                           partial if gene and gene.annotation_partial else accepted)
             destination[component].add(hit.protein)
     result = {}
     for component, definition in config['components'].items():
         proteins = accepted[component]
         if proteins:
             state, value, count = 'detected', 1, len(proteins)
+        elif pseudo[component]:
+            state, value, count = 'pseudogene', 0, 0
+        elif partial[component]:
+            state, value, count = 'partial', 0, 0
         elif definition['assay_scope'] != 'targeted':
             state = 'not_assayed' if definition['assay_scope'] == 'not_assayed' else 'fusion_only_not_detected'
             value, count = 'NA', 'NA'
@@ -426,15 +507,17 @@ def component_evidence(hits, config):
             state = 'candidate_only' if candidates[component] else 'not_detected'
             value, count = 0, 0
         result[component] = {'state': state, 'value': value, 'count': count,
-                             'proteins': proteins, 'candidates': candidates[component]}
+                             'proteins': proteins, 'candidates': candidates[component],
+                             'pseudogene_proteins': pseudo[component], 'partial_proteins': partial[component]}
     return result
 
 
-def target_evidence(hits, targets):
+def target_evidence(hits, targets, genes=None):
     result = {}
     for target in targets:
         selected = [h for h in hits if h.target == target]
-        good = [h for h in selected if h.status == 'accepted']
+        accepted = [h for h in selected if h.status == 'accepted']
+        good = [h for h in accepted if not genes or not (genes[h.protein].pseudogene or genes[h.protein].annotation_partial)]
         calls = {h.call_type for h in good}
         if 'specific' in calls:
             state = 'detected'
@@ -442,6 +525,10 @@ def target_evidence(hits, targets):
             state = 'shared_family'
         elif 'domain_only' in calls:
             state = 'domain_only'
+        elif genes and any(genes[h.protein].pseudogene for h in accepted):
+            state = 'pseudogene'
+        elif genes and any(genes[h.protein].annotation_partial for h in accepted):
+            state = 'partial'
         elif selected:
             state = 'candidate_only'
         else:
@@ -454,6 +541,7 @@ def neighborhood_windows(genes, max_intervening, max_bp):
     """Bounded windows: never bridge contigs or ignore intervening unmarked ORFs."""
     by_contig = defaultdict(list)
     for gene in genes:
+        if len(gene.location_parts) > 1: continue  # Origin-spanning features cannot form linear windows.
         by_contig[gene.contig].append(gene)
     windows = []
     for contig_genes in by_contig.values():
@@ -615,28 +703,46 @@ def run_bin(item, out, models, libraries, config, args, versions):
     normalized, contig_file = folder / 'contigs.fna', folder / 'contigs.csv'
     raw, proteins = folder / 'proteins.raw.faa', folder / 'proteins.faa'
     gff, coding = folder / 'genes.gff', folder / 'genes.fna'
-    orf_files = [normalized, contig_file, raw, proteins, gff, coding]
-    orf_signature = fingerprint({'input_sha256': sha256(source), 'mode': args.prodigal_mode,
-                                 'prodigal': versions['prodigal'], 'pipeline_orf_schema': 1})
-    reused_orfs = not args.force and cache_valid(folder / 'orfs.done.json', orf_signature, orf_files)
-    if reused_orfs:
-        contigs = load_contigs(contig_file)
-        genes = parse_proteins(proteins, contigs)
-    else:
+    annotation = getattr(args, 'bakta_inputs', {}).get(bin_id)
+    if getattr(args, 'bakta_annotations', None):
+        if not annotation or annotation.get('status') != 'completed':
+            raise ValueError('Bakta annotation unavailable: ' + str((annotation or {}).get('reason', 'missing bin')))
+        if annotation['input_sha256'] != sha256(source):
+            raise ValueError('Bakta input FASTA checksum differs: ' + bin_id)
+        for name, digest in annotation['sha256'].items():
+            if sha256(annotation[name]) != digest: raise ValueError('Bakta annotation file changed: ' + annotation[name])
+        orf_files = [normalized, contig_file, proteins, folder/'annotation.gbff', folder/'annotation.json']
+        orf_signature = fingerprint({'input_sha256':sha256(source), 'bakta':annotation, 'orf_schema':2})
+        reused_orfs = not args.force and cache_valid(folder/'orfs.done.json', orf_signature, orf_files)
         contigs = normalize_bin(source, normalized, contig_file)
-        temporary = [p.with_name(p.name + '.tmp') for p in [raw, gff, coding]]
-        command = [args.prodigal, '-i', str(normalized), '-a', str(temporary[0]),
-                   '-o', str(temporary[1]), '-d', str(temporary[2]), '-f', 'gff',
-                   '-p', args.prodigal_mode, '-q']
-        run_command(command, folder / 'prodigal.log')
-        for temp, final in zip(temporary, [raw, gff, coding]):
-            if not temp.is_file():
-                raise RuntimeError('Prodigal did not create expected file: ' + str(temp))
-            temp.replace(final)
-        genes = parse_proteins(raw, contigs, cleaned=proteins)
-        save_checkpoint(folder / 'orfs.done.json', orf_signature, orf_files)
-    write_csv(folder / 'orfs.csv', [vars(g) for g in genes.values()],
-              ['protein', 'contig', 'original_contig', 'start', 'end', 'strand', 'partial', 'length', 'rank'])
+        genes = parse_bakta(annotation['genbank'], annotation['faa'], contigs, source, proteins, annotation.get('json'))
+        shutil.copyfile(annotation['genbank'], folder/'annotation.gbff')
+        shutil.copyfile(annotation['json'], folder/'annotation.json')
+        save_checkpoint(folder/'orfs.done.json', orf_signature, orf_files)
+    else:
+        orf_files = [normalized, contig_file, raw, proteins, gff, coding]
+        orf_signature = fingerprint({'input_sha256': sha256(source), 'mode': args.prodigal_mode,
+                                     'prodigal': versions['prodigal'], 'pipeline_orf_schema': 1})
+        reused_orfs = not args.force and cache_valid(folder / 'orfs.done.json', orf_signature, orf_files)
+        if reused_orfs:
+            contigs = load_contigs(contig_file)
+            genes = parse_proteins(proteins, contigs)
+        else:
+            contigs = normalize_bin(source, normalized, contig_file)
+            temporary = [p.with_name(p.name + '.tmp') for p in [raw, gff, coding]]
+            command = [args.prodigal, '-i', str(normalized), '-a', str(temporary[0]),
+                       '-o', str(temporary[1]), '-d', str(temporary[2]), '-f', 'gff',
+                       '-p', args.prodigal_mode, '-q']
+            run_command(command, folder / 'prodigal.log')
+            for temp, final in zip(temporary, [raw, gff, coding]):
+                if not temp.is_file():
+                    raise RuntimeError('Prodigal did not create expected file: ' + str(temp))
+                temp.replace(final)
+            genes = parse_proteins(raw, contigs, cleaned=proteins)
+            save_checkpoint(folder / 'orfs.done.json', orf_signature, orf_files)
+    fields = ['protein','contig','original_contig','start','end','strand','partial','length','rank',
+              'pseudogene','annotation_partial','gene_name','product','annotation_note','location_parts','annotation_source']
+    write_csv(folder/'orfs.csv', [dict(vars(g),location_parts=json.dumps(g.location_parts)) for g in genes.values()], fields)
     hits = []
     reused_searches = 0
     for library in libraries:
@@ -648,7 +754,7 @@ def run_bin(item, out, models, libraries, config, args, versions):
         cached = not args.force and cache_valid(checkpoint, signature, [dom, table, report])
         if cached:
             reused_searches += 1
-        elif genes:
+        elif any(g.length for g in genes.values()):
             temps = [p.with_name(p.name + '.tmp') for p in [dom, table, report]]
             flag = '--cut_ga' if library['cutoff_mode'] == 'gathering' else '--cut_tc'
             command = [args.hmmsearch, '--cpu', str(args.cpus_per_job), flag, '--noali', '--notextw',
@@ -666,20 +772,22 @@ def run_bin(item, out, models, libraries, config, args, versions):
             save_checkpoint(checkpoint, signature, [dom, table, report])
         hits.extend(parse_domtbl(dom, models, genes, config, args.min_hmm_coverage))
     resolve_hits(hits, args.ambiguity_margin, args.overlap_fraction)
-    evidence = component_evidence(hits, config)
+    evidence = component_evidence(hits, config, genes)
     target_ids = sorted({rule['target'] for rule in config['model_rules'].values()})
-    targets = target_evidence(hits, target_ids)
+    targets = target_evidence(hits, target_ids, genes)
     for target in target_ids:
         if not any(rule['target'] == target and not rule['context_only']
                    for accession, rule in config['model_rules'].items() if accession in models):
             targets[target] = 'candidate_only' if any(h.target == target for h in hits) else 'not_assayed'
-    if any(h.status == 'accepted' and h.accession == 'TIGR00118.1' for h in hits):
+    if any(h.status == 'accepted' and h.accession == 'TIGR00118.1' and not genes[h.protein].pseudogene and not genes[h.protein].annotation_partial for h in hits):
         for target in ['ilvB', 'ilvG']:
             if targets.get(target) == 'not_detected':
                 targets[target] = 'shared_family'
     neighborhoods, operons = analyze_neighborhoods(bin_id, genes, evidence, config, args)
     result = {'bin_id': bin_id, 'source': str(source), 'status': 'ok' if genes else 'no_predicted_genes',
               'error': '', 'contigs': len(contigs), 'bases': sum(c['length'] for c in contigs.values()),
+              'annotation_source': 'Bakta' if annotation else 'Prodigal',
+              'pseudogene_assessment': (annotation or {}).get('pseudogene_assessment','unavailable'),
               'orfs': len(genes), 'genes': genes, 'hits': hits, 'evidence': evidence,
               'targets': targets, 'neighborhoods': neighborhoods, 'operons': operons,
               'folder': str(folder), 'orfs_reused': reused_orfs, 'searches_reused': reused_searches}
@@ -689,7 +797,7 @@ def run_bin(item, out, models, libraries, config, args, versions):
 
 
 HIT_FIELDS = ['bin_id', 'protein', 'contig', 'start', 'end', 'strand', 'orf_rank', 'partial',
-              'protein_length', 'model_accession', 'source_database', 'source_product',
+              'protein_length','annotation_source','pseudogene','annotation_partial','bakta_gene','bakta_product','annotation_note','location_parts','model_accession', 'source_database', 'source_product',
               'target_gene', 'target_call', 'source_group', 'status', 'reason', 'components',
               'sequence_bit_score', 'domain_bit_score', 'sequence_evalue', 'independent_evalue',
               'hmm_coverage', 'hmm_intervals', 'protein_intervals', 'normalized_cutoff_margin']
@@ -705,7 +813,9 @@ def hit_row(result, hit, models, mapping):
     source = mapping[hit.accession]
     return {'bin_id': result['bin_id'], 'protein': gene.protein, 'contig': gene.original_contig,
             'start': gene.start, 'end': gene.end, 'strand': gene.strand, 'orf_rank': gene.rank,
-            'partial': gene.partial, 'protein_length': gene.length, 'model_accession': hit.accession,
+            'partial':gene.partial,'protein_length':gene.length,'model_accession':hit.accession,
+            'annotation_source':gene.annotation_source,'pseudogene':gene.pseudogene,'annotation_partial':gene.annotation_partial,
+            'bakta_gene':gene.gene_name,'bakta_product':gene.product,'annotation_note':gene.annotation_note,'location_parts':json.dumps(gene.location_parts),
             'source_database': models[hit.accession]['source_database'],
             'source_product': source['source_product'], 'target_gene': hit.target,
             'target_call': hit.call_type, 'source_group': hit.source_group,
@@ -744,6 +854,8 @@ def summarize_pathway(result, pathway, config):
             'route_status': route_status, 'detected_scored_components': len(detected),
             'total_scored_components': len(scored), 'detected_components': ';'.join(detected),
             'missing_scored_components': ';'.join(missing), 'candidate_components': ';'.join(candidates),
+            'pseudogene_components': ';'.join(c for c in scored if evidence[c]['pseudogene_proteins']),
+            'partial_components': ';'.join(c for c in scored if evidence[c]['partial_proteins']),
             'unmeasured_route_steps': ';'.join(unresolved), 'operon_support': support,
             'pathway_notes': pathway['notes'], 'error': ''}
 
@@ -763,7 +875,7 @@ def write_outputs(out, results, config, models, mapping):
     summary_fields = ['bin_id', 'pathway', 'panel_percent', 'panel_status', 'route_status',
                       'detected_scored_components', 'total_scored_components', 'detected_components',
                       'missing_scored_components', 'candidate_components', 'unmeasured_route_steps',
-                      'operon_support', 'pathway_notes', 'error']
+                      'pseudogene_components','partial_components','operon_support', 'pathway_notes', 'error']
     write_csv(out / 'pathway_summary.long.csv', summaries, summary_fields)
     target_ids = sorted({r['target'] for r in config['model_rules'].values()})
     write_csv(out / 'gene_target_evidence.csv', [dict(bin_id=r['bin_id'], **{
@@ -794,14 +906,16 @@ def write_outputs(out, results, config, models, mapping):
                                'value': e['value'], 'copies': e['count'],
                                'proteins': ';'.join(sorted(e['proteins'])),
                                'candidate_proteins': ';'.join(sorted(e['candidates'])),
+                               'pseudogene_proteins': ';'.join(sorted(e['pseudogene_proteins'])),
+                               'partial_proteins': ';'.join(sorted(e['partial_proteins'])),
                                'assay_scope': config['components'][cid]['assay_scope'],
                                'notes': config['components'][cid]['notes']})
     write_csv(out / 'component_evidence.long.csv', components,
-              ['bin_id', 'component', 'state', 'value', 'copies', 'proteins', 'candidate_proteins', 'assay_scope', 'notes'])
+              ['bin_id', 'component', 'state', 'value', 'copies', 'proteins', 'candidate_proteins','pseudogene_proteins','partial_proteins','assay_scope', 'notes'])
     write_csv(out / 'neighborhoods.csv', [n for r in results for n in r.get('neighborhoods', [])], NEIGHBOR_FIELDS)
     write_csv(out / 'operon_candidates.csv', [n for r in results for n in r.get('operons', [])], OPERON_FIELDS)
     write_csv(out / 'bin_qc.csv', results, ['bin_id', 'source', 'status', 'contigs', 'bases', 'orfs',
-                                           'orfs_reused', 'searches_reused', 'folder', 'error'])
+                                           'orfs_reused','searches_reused','annotation_source','pseudogene_assessment','folder','error'])
     definitions = []
     for pathway in config['pathways']:
         for c in dict.fromkeys(pathway['scored_components'] + pathway['route_components'] + pathway['extra_components']):
@@ -849,6 +963,7 @@ def make_parser():
     parser.add_argument('--config', type=Path, default=base / 'pathwaygenie_config.json', help='Editable pathway/activity/operon configuration')
     parser.add_argument('-t', '--threads', type=int, default=8, help='Total HMMER worker CPU budget')
     parser.add_argument('-j', '--jobs', type=int, default=1, help='Number of bins processed concurrently; divides --threads')
+    parser.add_argument('--bakta-annotations',type=Path,help='Verified bin-to-Bakta GBFF/FAA manifest; bypass Prodigal')
     parser.add_argument('--prodigal-mode', choices=['meta', 'single'], default='meta')
     parser.add_argument('--meta', action='store_const', const='meta', dest='prodigal_mode', help='GasGenie-style alias for --prodigal-mode meta')
     parser.add_argument('--prodigal', default='prodigal', help='Prodigal executable')
@@ -891,12 +1006,18 @@ def main(argv=None):
         config = json.loads(args.config.read_text())
         validate_config(config)
         models, mapping, libraries, manifest = load_panel(args.hmm_dir.resolve(), config, not args.skip_context)
-        for key in ['prodigal', 'hmmsearch']:
+        args.bakta_inputs = {}
+        if args.bakta_annotations:
+            annotations = json.loads(args.bakta_annotations.read_text())
+            if annotations.get('schema') != 'metahopper-bakta-pathways-1': raise ValueError('Unsupported Bakta annotation manifest')
+            args.bakta_inputs = annotations['bins']
+        for key in (['hmmsearch'] if args.bakta_annotations else ['prodigal','hmmsearch']):
             executable = shutil.which(getattr(args, key))
             if not executable:
                 raise ValueError(f'{key} executable not found: {getattr(args, key)}')
             setattr(args, key, executable)
-        versions = {'prodigal': external_version(args.prodigal, '-v'),
+        versions = {'annotation':'Bakta' if args.bakta_annotations else 'Prodigal',
+                    'prodigal':None if args.bakta_annotations else external_version(args.prodigal, '-v'),
                     'hmmsearch': external_version(args.hmmsearch, '-h')}
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(2, 'ERROR: ' + str(error) + '\n')
@@ -914,7 +1035,7 @@ def main(argv=None):
             shutil.copyfile(args.config, out / 'config_used.json')
         run_info = {'program': 'PathwayGenie', 'version': VERSION,
                     'started_utc': datetime.now(timezone.utc).isoformat(), 'versions': versions,
-                    'arguments': {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
+                    'arguments': {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items() if k != 'bakta_inputs'},
                     'config_sha256': sha256(args.config),
                     'metadata_sha256': sha256(args.hmm_dir / 'gene_model_map.tsv'),
                     'ncbi_release': manifest.get('ncbi_release'), 'libraries': libraries,

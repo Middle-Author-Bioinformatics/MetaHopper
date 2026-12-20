@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_scripts import metahopper_report as report
-from helper_scripts._internal.metahopper_saved_report import saved_report_data
-from helper_scripts._internal.metahopper_v2_report import render_report, save_html
+from bin import metahopper_report as report
+from bin._internal.metahopper_saved_report import saved_report_data
+from bin._internal.metahopper_v2_report import render_report, save_html
 
 
 class ReportRefreshTests(unittest.TestCase):
@@ -63,7 +63,7 @@ class ReportRefreshTests(unittest.TestCase):
         target = self.root.parent / 'reports/Sample.html'
         with patch.object(sys, 'argv', ['report', '-i', str(self.root), '--view', 'curation', '--bin-set', 'final', '-o', str(target)]), \
              patch('subprocess.run', side_effect=AssertionError('No external analysis')), \
-             patch('helper_scripts.metahopper_package.create_package', side_effect=AssertionError('No package')):
+             patch('bin.metahopper_package.create_package', side_effect=AssertionError('No package')):
             self.assertEqual(report.main(), 0)
         self.assertEqual(self.snapshot(), before)
         self.assertIn('MetaHopper · PhyloFlash, Bin Summary and BinaRena', target.read_text())
@@ -158,7 +158,7 @@ class ReportRefreshTests(unittest.TestCase):
         target = self.root.parent / 'supervised.html'
         with patch.object(sys, 'argv', ['report', '-i', str(self.root), '-o', str(target)]), \
              patch.object(report, 'RunLayout', side_effect=AssertionError('No legacy discovery')), \
-             patch('helper_scripts._internal.metahopper_v2_report.refresh_report') as refresh:
+             patch('bin._internal.metahopper_v2_report.refresh_report') as refresh:
             self.assertEqual(report.main(), 0)
             refresh.assert_called_once_with(self.root, output=target)
 
@@ -171,7 +171,7 @@ class ReportRefreshTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob('.metahopper_report.html-*')))
 
     def test_default_report_uses_sample_name_and_keeps_old_report_as_a_backup(self):
-        from helper_scripts._internal.metahopper_state import report_path
+        from bin._internal.metahopper_state import report_path
         target = report_path(self.root)
         self.assertEqual(target.name, self.root.name + '.html')
         save_html(target, 'updated report')
@@ -182,7 +182,7 @@ class ReportRefreshTests(unittest.TestCase):
         self.assertEqual(backups[0].read_text(), 'previous report')
 
     def test_failed_default_report_write_keeps_legacy_report_in_place(self):
-        from helper_scripts._internal.metahopper_state import report_path
+        from bin._internal.metahopper_state import report_path
         with patch('pathlib.Path.replace', side_effect=OSError('disk full')):
             with self.assertRaisesRegex(OSError, 'disk full'):
                 save_html(report_path(self.root), 'replacement')
@@ -191,8 +191,8 @@ class ReportRefreshTests(unittest.TestCase):
 
     def test_supervised_refresh_without_optional_quality_keeps_catalogue_and_custom_output(self):
         from tests.test_v2_pipeline import V2Tests
-        from helper_scripts._internal import metahopper_pipeline as legacy
-        from helper_scripts._internal import metahopper_v2_quality as quality
+        from bin._internal import metahopper_pipeline as legacy
+        from bin._internal import metahopper_v2_quality as quality
         fixture = V2Tests()
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
