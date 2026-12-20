@@ -19,7 +19,7 @@ python helper_scripts/metahopper_export.py \
 The export helper and graph-path interface are unchanged. They recover the exact
 saved sequences without rerunning assembly or annotation.
 
-## Expand selected bins
+## Expand the chosen bins
 
 ```bash
 python helper_scripts/metahopper_expand.py \

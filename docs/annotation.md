@@ -23,9 +23,10 @@ conda environment, merge this entry into `tools`:
 "bakta": ["conda", "run", "--no-capture-output", "-n", "bakta_env", "bakta"]
 ```
 
-## Annotate existing bins
+## Annotate an existing run
 
-Use `helper_scripts/metahopper_pathways.py -i BIN_FASTA_DIR -o RESULTS -c config.json`.
+For saved bins, use `helper_scripts/metahopper_pathways.py run -i RUN -c config.json`.
+For a standalone FASTA folder, use `helper_scripts/metahopper_pathways.py -i BIN_FASTA_DIR -o RESULTS -c config.json`.
 This runs Bakta and the pathway HMM analysis with a standalone heatmap.
 The former standalone Bakta helper is retired under `deprecated/`.
 See [pathway analysis](pathways.md) for saved-run support, cache reuse and
