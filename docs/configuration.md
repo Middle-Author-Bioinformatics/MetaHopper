@@ -10,7 +10,7 @@ not an additional installation checklist.
 To create that file after preparing the databases, run:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py"
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_config.py"
 ```
 
 The helper writes tool launchers for both analysis routes, including QUAST, the
@@ -75,7 +75,7 @@ conda run -n bakta_env bakta_db list
 Download a compatible Bakta database with `bakta_db download` following its
 version-specific options. Do not substitute the newest database blindly for an
 older Bakta executable. Record the software/database versions and retain the
-original database metadata. If metadata are missing, use `helper_script/repair_bakta_db.py`
+original database metadata. If metadata are missing, use `helper_scripts/repair_bakta_db.py`
 only after checking its help and the actual schema; it cannot upgrade a database.
 
 ## Tool environments
@@ -121,6 +121,6 @@ To add missing entries to an existing configuration, preserving custom paths
 and commands with a backup:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_config.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_config.py" \
   --add-tools --output "$HOME/.config/metahopper/config.json"
 ```

@@ -169,7 +169,7 @@ estimating the time for all libraries. No fixed speedup is assumed.
 
 ### Add eukaryotic contigs for future runs
 
-Use `helper_script/metahopper_kraken_db.py` after completing a sample analysis.
+Use `helper_scripts/metahopper_kraken_db.py` after completing a sample analysis.
 It combines the source database's full reference library with new eukaryotic
 contigs and **builds a new database version**. Running jobs continue using their
 original database. Future runs opt into the new version by its path.
@@ -177,7 +177,7 @@ original database. Future runs opt into the new version by its path.
 #### Collect from a completed MetaHopper run
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_kraken_db.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_kraken_db.py" \
   --from-run /data/project/Sample01 \
   --db "$HOME/databases/metahopper/kraken2_base" \
   -o "$HOME/databases/metahopper/kraken2_with_Sample01" \
@@ -202,7 +202,7 @@ reference set for biological conclusions.
 For eukaryotic contigs reviewed separately, including older assemblies:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_kraken_db.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_kraken_db.py" \
   --euk-contigs /data/references/reviewed_euk_contigs.fasta \
   --db "$HOME/databases/metahopper/kraken2_with_Sample01" \
   -o "$HOME/databases/metahopper/kraken2_with_Sample02" \

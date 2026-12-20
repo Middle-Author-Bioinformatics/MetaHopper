@@ -97,8 +97,8 @@ does not shrink that total. Nested ranks must not be summed together.
 | Entry point | Default CheckM behavior |
 | --- | --- |
 | `MetaHopper-unsupervised.py` | Off. `--checkm` assesses final bins at every rank in `--ranks`; default phylum, class, order, family, genus and species |
-| `helper_script/metahopper_batch.py` | Forwards explicitly requested `--checkm`; no extra analysis defaults |
-| `helper_script/metahopper_postprocess.py` | Assesses saved final genus bins, reusing valid quality results where possible; preserves existing scores at other ranks |
+| `helper_scripts/metahopper_batch.py` | Forwards explicitly requested `--checkm`; no extra analysis defaults |
+| `helper_scripts/metahopper_postprocess.py` | Assesses saved final genus bins, reusing valid quality results where possible; preserves existing scores at other ranks |
 
 The plain unbinned/catch-all `Unclassified` bin is excluded by the main CheckM
 runner. Other bins can lack scores if their assessment failed or was never run.

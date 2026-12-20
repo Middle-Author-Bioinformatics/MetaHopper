@@ -6,7 +6,7 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 from pathlib import Path
 
-from helper_script.metahopper_report import RunLayout, build_report
+from helper_scripts.metahopper_report import RunLayout, build_report
 
 
 def fixture(root):

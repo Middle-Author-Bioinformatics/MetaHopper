@@ -1,6 +1,6 @@
 # Downstream genome analysis
 
-Run the examples from the shared MetaHopper `helper_script` directory. Use the actual paths to your data and configuration.
+Run the examples from the shared MetaHopper `helper_scripts` directory. Use the actual paths to your data and configuration.
 
 ## Recover sequences from exported TSVs
 

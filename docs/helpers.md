@@ -3,7 +3,7 @@
 ## Expand the chosen bins
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_expand.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_expand.py" \
   -i /data/project/Sample01 \
   --bins /data/curation/metahopper_saved_bins.tsv \
   -o /data/project/Sample01_expanded \
@@ -65,11 +65,11 @@ config="$HOME/.config/metahopper/config.json"
 Run the following commands as needed:
 
 ```bash
-python "$repo/helper_script/metahopper_assess_annotate.py" \
+python "$repo/helper_scripts/metahopper_assess_annotate.py" \
   -i Sample01 -c "$config" -t 24
-python "$repo/helper_script/metahopper_pathways.py" run \
+python "$repo/helper_scripts/metahopper_pathways.py" run \
   -i Sample01 -c "$config" --rank genus -t 24 -j 3
-python "$repo/helper_script/metahopper_report.py" -i Sample01 --bin-set final
+python "$repo/helper_scripts/metahopper_report.py" -i Sample01 --bin-set final
 ```
 
 Postprocessing assesses genus bins with CheckM and runs Bakta/PathwayGenie.
@@ -95,9 +95,9 @@ inspection, bin FASTA downloads, annotations and graphs. No hosted service is re
 Put sample output folders under a project directory:
 
 ```bash
-python "$repo/helper_script/metahopper_summary.py" \
+python "$repo/helper_scripts/metahopper_summary.py" \
   --source /data/project -o /data/project/Summary
-python "$repo/helper_script/metahopper_gene_content.py" \
+python "$repo/helper_scripts/metahopper_gene_content.py" \
   --source /data/project -o /data/project/Gene_content
 ```
 
@@ -129,7 +129,7 @@ Sample02	reads/Sample02_R1.fq.gz	reads/Sample02_R2.fq.gz	results/Sample02
 ```
 
 ```bash
-python "$repo/helper_script/metahopper_batch.py" \
+python "$repo/helper_scripts/metahopper_batch.py" \
   --manifest samples.tsv --task run --log-dir batch_logs --plan -- \
   -c "$config" -t 24 --memory 128 --checkm --annotate bakta --pathways pathwaygenie
 ```
@@ -141,9 +141,9 @@ Optional manifest columns are `assembly`, `assembly_graph` and `host`.
 For saved runs, only `sample` and `run` columns are required:
 
 ```bash
-python "$repo/helper_script/metahopper_batch.py" \
+python "$repo/helper_scripts/metahopper_batch.py" \
   --manifest runs.tsv --task resume --log-dir batch_logs -- --checkm
-python "$repo/helper_script/metahopper_batch.py" \
+python "$repo/helper_scripts/metahopper_batch.py" \
   --manifest runs.tsv --task report --log-dir report_logs
 ```
 
@@ -158,7 +158,7 @@ attempted. Seeing both prefixes across the plot is expected. It should not show
 both versions of the same source bin. Audit saved provenance with:
 
 ```bash
-python "$repo/helper_script/metahopper_provenance.py" -i Sample01
+python "$repo/helper_scripts/metahopper_provenance.py" -i Sample01
 ```
 
 A mixed-source warning is a reason to inspect that run's source records and

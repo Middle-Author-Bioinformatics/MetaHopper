@@ -5,11 +5,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_script import metahopper_report as report
-from helper_script._internal.metahopper_taxonomy import assembly_partition, is_unbinned, taxonomy_summary
-from helper_script._internal.metahopper_report_figures import assembly_context
-from helper_script import metahopper_postprocess as postprocess
-from helper_script._internal import metahopper_pipeline as pipeline
+from helper_scripts import metahopper_report as report
+from helper_scripts._internal.metahopper_taxonomy import assembly_partition, is_unbinned, taxonomy_summary
+from helper_scripts._internal.metahopper_report_figures import assembly_context
+from helper_scripts import metahopper_postprocess as postprocess
+from helper_scripts._internal import metahopper_pipeline as pipeline
 
 
 def write(path, text):
@@ -141,7 +141,7 @@ class CheckmOnlyTests(unittest.TestCase):
                               'genus__Sodalis\t95\t1\t0\n')
             with patch.object(postprocess, 'validate'), \
                  patch.object(pipeline.Runner, 'run', side_effect=checkm), \
-                 patch.object(postprocess, 'prepare_report', side_effect=lambda *a: write(root / 'metahopper_report.html', 'updated')) as refresh, \
+                 patch.object(postprocess, 'prepare_report', side_effect=lambda *a: write(root / (root.name + '.html'), 'updated')) as refresh, \
                  patch.object(postprocess.annotation, 'annotate_run') as bakta, \
                  patch.object(postprocess.pathways, 'run_pathways') as pathways:
                 postprocess.run(root, config, checkm_only=True)

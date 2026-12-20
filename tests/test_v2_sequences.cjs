@@ -1,7 +1,7 @@
 // Real streamed local reads and a ZIP checked independently by Python below.
 const assert=require('node:assert/strict'),{File}=require('node:buffer'),{gzipSync}=require('node:zlib'),{webcrypto}=require('node:crypto'),fs=require('node:fs');
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-const core=require('../helper_script/_internal/metahopper_v2_sequences.js').core,V2=require('../helper_script/_internal/metahopper_v2.js');
+const core=require('../helper_scripts/_internal/metahopper_v2_sequences.js').core,V2=require('../helper_scripts/_internal/metahopper_v2.js');
 (async()=>{
  const a='ACGTT',b='TTAAA',text='>a description\r\nACG\r\nTT\r\n>b\r\nTTAAA\r\n>extra\nCCCC\n';
  const wanted=new Map([['a',{length:5,sequence_sha256:await core.sha(a)}],['b',{length:5,sequence_sha256:await core.sha(b)}]]);

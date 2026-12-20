@@ -3,7 +3,7 @@
 
 ## 2. Review and save bins
 
-Copy **only `metahopper_report.html`** to your computer or send it to a colleague.
+Copy **only `<output-directory-name>.html`** to your computer or send it to a colleague.
 Open it locally. All chart data, styles and scripts are embedded in that one file.
 No AWS account, hosted app, companion folder, sequence file or file-access permission
 is needed to explore bins or export assignments.
@@ -59,7 +59,7 @@ Next: [expand the chosen bins](https://metahopper.readthedocs.io/en/latest/helpe
 | `initial/` | Reused initial scientific stages, retained reads and the unexpanded catalogue |
 | `binning/` | Shared prepared reference/BAMs; native and normalized binner versions |
 | `quality/quality.tsv` | Exact-bin QUAST and CheckM metrics; reports/logs alongside |
-| `metahopper_report.html` | Self-contained two-tab HTML; no companion folder or server needed |
+| `<output-directory-name>.html` | Self-contained two-tab HTML; no companion folder or server needed |
 | Expansion `selection/`, `versions/`, `versions.json` | Imported curated seeds, every produced mode and retention decisions |
 | Expansion `chosen_bins.json`, `final/` | Chosen versions, inherited provenance, quality summaries and annotations |
 | Expansion `metahopper_final_bins.zip` | Chosen FASTAs plus final downstream results |
@@ -205,7 +205,7 @@ when available. A final contig FASTA cannot supply sequences for intermediate
 segments it does not contain. To resolve a TSV on the backend:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_export.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_export.py" \
   --path /data/curation/metahopper_graph_path.tsv \
   --gfa /data/project/Sample01/initial/megahit/assembly.gfa \
   -o /data/curation/selected_path.fasta
@@ -237,7 +237,7 @@ ZIP is downloaded. Loading files does not embed them in the HTML or save browser
 When sequences are only on the server, export the saved-bin TSV and run:
 
 ```bash
-python "$HOME/bin/MetaHopper/helper_script/metahopper_export.py" \
+python "$HOME/bin/MetaHopper/helper_scripts/metahopper_export.py" \
   --bins /data/curation/metahopper_saved_bins.tsv \
   --assembly /data/project/Sample01/initial/final/assembly/consolidated_contigs.fasta \
   -o /data/curation/saved_bins.zip

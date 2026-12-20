@@ -1,7 +1,7 @@
 // GFA connectivity is independent of taxonomy and must never invent links.
 const assert=require('node:assert/strict'),{File}=require('node:buffer'),{gzipSync}=require('node:zlib'),{createHash,webcrypto}=require('node:crypto');
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-const {Parser,load,extract,extendPath,reversePath,pathText}=require('../helper_script/_internal/metahopper_v2_graph.js').core;
+const {Parser,load,extract,extendPath,reversePath,pathText}=require('../helper_scripts/_internal/metahopper_v2_graph.js').core;
 const sha=seq=>createHash('sha256').update(seq).digest('hex');
 const parse=(text,limits)=>{const p=new Parser([],limits);text.trimEnd().split('\n').forEach(line=>p.add(line));return p.finish();};
 const gfa=[

@@ -7,9 +7,9 @@ import sys
 import tempfile
 import unittest
 
-from helper_script import metahopper_export as export
-from helper_script.metahopper_graph import build_catalog, copy_spades_graph, load_gfa
-from helper_script._internal.metahopper_v2_report import saved_assembly_graph
+from helper_scripts import metahopper_export as export
+from helper_scripts.metahopper_graph import build_catalog, copy_spades_graph, load_gfa
+from helper_scripts._internal.metahopper_v2_report import saved_assembly_graph
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -50,7 +50,7 @@ class GraphServerExportTests(unittest.TestCase):
 
     def test_server_finds_original_graph_and_writes_overlap_checked_path_from_any_cwd(self):
         target = self.folder / 'path.fasta'
-        result = subprocess.run([sys.executable, str(REPO / 'helper_script/metahopper_export.py'),
+        result = subprocess.run([sys.executable, str(REPO / 'helper_scripts/metahopper_export.py'),
                                  '-i', str(self.run), '--path', str(self.path), '-o', str(target)],
                                 cwd=self.folder, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -68,7 +68,7 @@ if(display.matched!==2)throw Error('Renamed report IDs did not match');
 const steps=[{id:'k3_1',orientation:'+',overlap:'',length:5},{id:'k3_2',orientation:'+',overlap:'3M',length:5}];
 process.stdout.write(core.pathText(steps,data.metadata));
 """
-        result = subprocess.run(['node', '-e', script, str(REPO / 'helper_script/_internal/metahopper_v2_graph.js')],
+        result = subprocess.run(['node', '-e', script, str(REPO / 'helper_scripts/_internal/metahopper_v2_graph.js')],
                                 input=json.dumps(dict(graph=embedded, metadata=self.metadata)), text=True,
                                 capture_output=True, check=True)
         self.path.write_text(result.stdout)

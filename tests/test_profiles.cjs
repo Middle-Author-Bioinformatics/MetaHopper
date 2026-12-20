@@ -1,6 +1,6 @@
 // Test the actual offline sunburst: honest counts, zoom, labels and empty inputs.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const script=fs.readFileSync(require('node:path').join(__dirname,'../helper_script/_internal/metahopper_krona.js'),'utf8');
+const script=fs.readFileSync(require('node:path').join(__dirname,'../helper_scripts/_internal/metahopper_krona.js'),'utf8');
 class Element{
  constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.textContent='';}
  setAttribute(k,v){this.attrs[k]=String(v);}

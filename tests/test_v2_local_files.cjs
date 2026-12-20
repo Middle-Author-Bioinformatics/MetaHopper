@@ -1,6 +1,6 @@
 // Exercise UI handlers and the actual generated worker programs with local Files.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{File}=require('node:buffer'),{webcrypto,createHash}=require('node:crypto');
-const root=path.join(__dirname,'../helper_script/_internal'),html=fs.readFileSync(path.join(root,'metahopper_v2_report.py'),'utf8');
+const root=path.join(__dirname,'../helper_scripts/_internal'),html=fs.readFileSync(path.join(root,'metahopper_v2_report.py'),'utf8');
 const hash=s=>createHash('sha256').update(s).digest('hex'),seqs={a:'ACGTT',bridge:'TTACC',b:'CCGGG'};
 const data={phase:'candidate',catalogue_sha256:'catalogue',candidate_signature:'signature',sets:['taxonomy_genus'],points:Object.entries(seqs).map(([id,s],i)=>({id,length:s.length,sequence_sha256:hash(s),coverage:[10,4,1000][i],GC:40+i*10,coding_density:.5+i*.1})),bins:[{id:'alpha',set:'taxonomy_genus',label:'Alpha',members:['a','b'],quality:{}},{id:'beta',set:'taxonomy_genus',label:'Beta',members:['bridge'],quality:{}}]};
 const primaryGraph={name:'megahit/assembly.gfa',source_sha256:hash('native saved GFA'),mapped_contigs:['a','b'],gfa:'S\traw_a\t*\tLN:i:5\nS\tbridge\t*\tLN:i:5\nS\traw_b\t*\tLN:i:5\nL\traw_a\t+\tbridge\t+\t2M\nL\tbridge\t+\traw_b\t+\t2M\nP\ta\traw_a+\t*\nP\tb\traw_b+\t*\n'};

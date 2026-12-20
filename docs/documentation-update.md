@@ -33,9 +33,9 @@ No existing file was deleted.
 
 | File | Change |
 | --- | --- |
-| **New** `helper_script/metahopper_kraken_db.py` | Collect agreeing eukaryotic calls from a completed run, or accept reviewed FASTAs; deduplicate tracked additions; verify original reference mappings and a new mixed Kraken2 version; preserve the source database |
-| `helper_script/metahopper_config.py` | New configs include current tool launchers; explicit `--add-tools` fills missing launchers while preserving custom settings and a backup |
-| `helper_script/metahopper_diagnostics.py` | Opt-in `--v2` adds QUAST/binner interfaces and CPU dependency checks; original checks remain |
+| **New** `helper_scripts/metahopper_kraken_db.py` | Collect agreeing eukaryotic calls from a completed run, or accept reviewed FASTAs; deduplicate tracked additions; verify original reference mappings and a new mixed Kraken2 version; preserve the source database |
+| `helper_scripts/metahopper_config.py` | New configs include current tool launchers; explicit `--add-tools` fills missing launchers while preserving custom settings and a backup |
+| `helper_scripts/metahopper_diagnostics.py` | Opt-in `--v2` adds QUAST/binner interfaces and CPU dependency checks; original checks remain |
 | `config.v2.example.json` | Use `mh-quast`/`quast`; include Kraken2 classify/build/inspect launchers |
 | **New** `tests/test_kraken_db.py` | Database publication, deduplication, source preservation, selection rules, failure and invalid-input coverage |
 | `tests/test_metahopper_config.py` | Check complete launchers and backup-preserving tool updates |
