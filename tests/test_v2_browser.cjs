@@ -51,6 +51,18 @@ async function exported(app,button='export'){
 function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});app.el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});}
 
 (async()=>{
+ const expanded=boot({...data,phase:'expanded',sets:['curated_final'],bins:[{id:'curated_0001',set:'curated_final',label:'My symbiont',assembly_mode:'bold',members:['contig_a','contig_b'],quality:{num_contigs:2,total_length_bp:12,N50:8,completeness_percent:20,contamination_percent:15},original_quality:{num_contigs:3,total_length_bp:60,N50:30,completeness_percent:96,contamination_percent:1}}]});
+ assert.equal(expanded.el('set').children[0].textContent,'Expanded bins');
+ assert.equal(expanded.el('rows').children.length,1);
+ assert.equal(expanded.el('rows').children[0].children[0].children[0].textContent,'My symbiont');
+ assert.equal(expanded.el('rows').children[0].children[0].children[1].textContent,'Unicycler bold');
+ assert.equal(expanded.el('expansionComparison').hidden,false);
+ const comparison=expanded.el('comparisonRows').children;
+ assert.equal(comparison.length,2);assert.equal(comparison[0].children[1].textContent,'Original');
+ assert.equal(comparison[0].children[5].textContent,'96');assert.equal(comparison[1].children[5].textContent,'20');
+ assert.equal(comparison[1].children[6].textContent,'15');
+ expanded.click('plotTab');assert.equal(expanded.currentArcs().length,2,'only expanded contigs are plotted');
+ assert.deepEqual((await exported(expanded)).assignments,{contig_a:'My symbiont',contig_b:'My symbiont'});
  const stats=V2.binStats([{length:100,GC:40,coverage:0,circular:true},{length:300,GC:60,coverage:20,circular:false},{length:200,GC:50}]);
  assert.equal(stats.mean_coverage,15,'bin coverage is length weighted and includes real zero depth');
  assert.equal(stats.coverage_fraction,2/3);assert.equal(stats.circular_contigs,1);assert.equal(stats.circularity_assessed,2);

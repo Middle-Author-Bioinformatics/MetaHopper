@@ -148,7 +148,7 @@ class UnifiedNativeTests(unittest.TestCase):
         def mapping(runner,reference,reads,threads,label,**kwargs):
             pools=kwargs.get('pools')
             if pools:
-                self.assertEqual(Path(reference),self.f.catalogue)
+                self.assertEqual(dict(b.fasta(reference)),self.f.records)
                 self.assertEqual(set(kwargs['contig_bins']),set(self.f.records))
                 for bid in set(kwargs['contig_bins'].values()):
                     for suffix in ('R1','R2'):
@@ -157,7 +157,7 @@ class UnifiedNativeTests(unittest.TestCase):
                     pools.counts[bid]=2;pools.bases[bid]=8
             return {cid:10 for cid,_ in b.fasta(reference)},{}
         with patch.object(expansion.quality,'preflight',return_value=(config['tools'],self.f.identities)),patch.object(expansion,'stream_mapping',side_effect=mapping),contextlib.redirect_stdout(io.StringIO()):
-            expansion.cli(['-i',str(self.root),'--bins',str(selected),'-o',str(out),'-c',str(self.f.config),'--modes','normal','--skip-annotation'])
+            expansion.cli(['-i',str(self.root),'--bins',str(selected),'-o',str(out),'-c',str(self.f.config),'--mode','normal'])
         self.assertTrue(list((out/'bins/curated').glob('*.fasta')))
         self.assertFalse((out/'initial').exists());self.assertFalse((out/'final/bins').exists())
         self.assertTrue((out/'final/binarena/binarena_input.tsv').is_file())
