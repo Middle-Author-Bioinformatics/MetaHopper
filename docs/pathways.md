@@ -1,13 +1,15 @@
-# Pathway analysis
+# Genome annotation and pathways
 
-MetaHopper's PathwayGenie helper searches **Bakta proteins** with the bundled HMM
-panel. It uses GenBank CDS coordinates for proximity and keeps Bakta pseudogene
-flags. Gene-name and locus-tag number suffixes do not determine HMM calls or order.
+`metahopper_annotate.py` runs **Bakta by default**, then searches its proteins with
+PathwayGenie's bundled HMM panel. It uses GenBank CDS coordinates for proximity
+and keeps Bakta pseudogene flags. Gene-name and locus-tag number suffixes do not
+determine HMM calls or order. This replaces the public `metahopper_pathways.py`
+command. Expansion and annotation are separate commands.
 
 ## Analyze a folder of bin FASTAs
 
 ```bash
-python helper_scripts/metahopper_pathways.py \
+python helper_scripts/metahopper_annotate.py \
   -i /data/Sample01_bins/bins -o /data/pathways/Sample01 \
   -c /data/config.json -t 24 -j 3
 ```
@@ -25,6 +27,44 @@ A light database or disabled detection is identified as unassessed in the report
 Repeat the same command after a failure. Exact-input Bakta outputs and verified
 HMM searches are reused. Changed standalone FASTA inputs require a new output
 folder; existing scientific results are preserved.
+
+## Missing Biopython
+
+`No module named 'Bio'` means Biopython is missing from the Python environment
+running PathwayGenie. Activating Conda alone does not install it. Check the
+configured runtime before starting annotation:
+
+```bash
+python helper_scripts/metahopper_annotate.py check -c /data/config.json
+```
+
+The error identifies the Python interpreter and an installation command. For the
+standard installation, install the Python dependencies in `metahopper-lean`:
+
+```bash
+conda install -n metahopper-lean -c conda-forge biopython openpyxl
+```
+
+If the config sets `tools.pathwaygenie` or `pathwaygenie_env`, install Biopython in
+that environment instead. A `tools.pathwaygenie` launcher takes precedence over
+`pathwaygenie_env` and the active Python environment. Keep the existing shared
+configuration and databases.
+
+Older expansion versions ran annotation after writing the expanded HTML report.
+A PathwayGenie failure therefore leaves useful assembly and Bakta results, while
+the overall expansion status remains failed and the final ZIP may be missing.
+Finish annotation on those saved expanded bins without repeating assembly:
+
+```bash
+python helper_scripts/metahopper_annotate.py run \
+  -i /data/Sample01_expanded --rank curated -c /data/config.json -t 24 -j 3
+```
+
+This finishes the separate annotation analysis; it does not rewrite the older
+expansion's completion record or rebuild its final ZIP. To finish that original
+combined job, fix the dependency and repeat its original command with the same
+code version. Expansion settings changed between versions, so do not resume an
+older expansion output with a different expansion algorithm.
 
 ## Interpret the heatmap
 
@@ -76,7 +116,7 @@ interface for folders without pathway profiles.
 ## Saved MetaHopper bins
 
 ```bash
-python helper_scripts/metahopper_pathways.py run \
+python helper_scripts/metahopper_annotate.py run \
   -i /data/Sample01 -c /data/config.json --rank genus -t 24 -j 3
 ```
 

@@ -322,7 +322,7 @@ cd "$HOME/bin/MetaHopper"
 
 python MetaHopper.py --version
 python MetaHopper.py --version
-python helper_scripts/metahopper_pathways.py check
+python helper_scripts/metahopper_annotate.py check -c "$HOME/.config/metahopper/config.json"
 
 diamond dbinfo --db "$HOME/databases/metahopper/nr/nr.dmnd"
 
