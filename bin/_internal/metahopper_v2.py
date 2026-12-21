@@ -325,7 +325,10 @@ def run(args, supplied):
                                 completed = json.loads((folder / 'result.json').read_text())
                                 command = completed.get('context', {}).get('commands', [[]])[0]
                                 flag = '-t' if method == 'comebin' else '-p'
-                                if flag in command: method_threads = int(command[command.index(flag) + 1])
+                                if flag in command:
+                                    # Native options follow launcher options, including conda -p PREFIX.
+                                    index = max(i for i, value in enumerate(command) if value == flag)
+                                    method_threads = int(command[index + 1])
                             if method == 'comebin':
                                 skipped = recover_no_seeds(work, tools, method_threads, device, seed, 50000)
                                 if skipped:

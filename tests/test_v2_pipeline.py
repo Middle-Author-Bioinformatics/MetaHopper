@@ -400,6 +400,51 @@ class V2Tests(unittest.TestCase):
         saved = json.loads((self.output / 'v2_run.json').read_text())
         self.assertEqual((saved['threads'], saved['memory']), (2, 50))
 
+    def conda_taxvamb(self):
+        native = self.tools['vamb'][1]
+        launcher = self.root / 'conda_launcher.py'
+        launcher.write_text('import os, sys\n'
+                            'arguments = sys.argv[1:]\n'
+                            "assert arguments[:3] == ['run', '--no-capture-output', '-p']\n"
+                            "assert arguments[4] == 'vamb'\n"
+                            'os.execv(sys.executable, [sys.executable, ' + repr(native) + ", 'vamb', *arguments[5:]])\n")
+        environment = self.root / 'mh-taxvamb'; environment.mkdir()
+        self.tools['vamb'] = [sys.executable, str(launcher), 'run', '--no-capture-output',
+                              '-p', str(environment), 'vamb']
+        b.atomic_json(self.config, dict(tools=self.tools))
+        return str(environment)
+
+    def test_public_resume_reuses_taxvamb_with_conda_prefix_and_native_thread_flags(self):
+        from bin._internal import metahopper_curation
+        environment = self.conda_taxvamb()
+        self.prepare_v2(['taxvamb'])
+        result = self.output / 'binning/taxvamb/result.json'
+        before = result.read_bytes()
+        command = json.loads(before)['context']['commands'][0]
+        self.assertEqual([command[i+1] for i, token in enumerate(command) if token == '-p'],
+                         [environment, '2'])
+        history = self.output / 'binning/commands.jsonl'; original_history = history.read_bytes()
+        for flags in ([], ['-t', '4']):
+            with patch.object(legacy, 'main', side_effect=AssertionError('Reuse the completed initial analysis')):
+                metahopper_curation.cli(['--resume', str(self.output), *flags])
+            self.assertEqual(result.read_bytes(), before)
+            self.assertEqual(history.read_bytes(), original_history)
+        self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['threads'], 4)
+
+    def test_failed_taxvamb_with_conda_prefix_retries_with_requested_threads(self):
+        environment = self.conda_taxvamb()
+        self.prepare_v2(['taxvamb'])
+        result = self.output / 'binning/taxvamb/result.json'
+        record = json.loads(result.read_text()); record['status'] = 'failed'; b.atomic_json(result, record)
+        with patch.object(legacy, 'main', side_effect=AssertionError('Reuse the completed initial analysis')):
+            v2.cli(['--resume', str(self.output), '-t', '4'])
+        updated = json.loads(result.read_text())
+        self.assertEqual(updated['status'], 'completed')
+        command = updated['context']['commands'][0]
+        self.assertEqual([command[i+1] for i, token in enumerate(command) if token == '-p'],
+                         [environment, '4'])
+        self.assertEqual(len(list((self.output/'binning').glob('taxvamb.previous-*'))), 1)
+
     def test_resume_ignores_redundant_reads_and_reuses_completed_initial_analysis(self):
         self.prepare_v2(['spraynpray'])
         manifest = self.output / 'initial/run.json'
