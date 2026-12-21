@@ -81,7 +81,7 @@ def locked(output):
 def completed_run(root):
     root = Path(root).resolve()
     record = json.loads((root / 'run.json').read_text())
-    if record.get('status') != 'completed':
+    if record.get('status')!='completed' and not (record.get('workflow')=='curation' and record.get('analysis_complete')):
         raise ValueError('Finish the main analysis first: ' + str(root))
     return record
 

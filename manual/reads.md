@@ -23,7 +23,7 @@ In host-associated metagenomes, microbial DNA may constitute only a small propor
 When a host genome is available, align reads to that reference and retain reads that do not match. By default, a pair is removed if either mate matches the host. Use a carefully reviewed host reference: contaminating symbiont sequences in that reference can cause loss of microbial reads.
 
 ```bash
-python MetaHopper-supervised.py \
+python MetaHopper.py \
   -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
   -o Sample01 -c config.json -t 24 --memory 128 \
   --host host.fasta
@@ -34,7 +34,7 @@ python MetaHopper-supervised.py \
 Kraken2 assigns reads to taxonomic groups using reference-derived sequence signatures. Reads classified within Eukaryota are removed; unclassified reads and reads assigned outside Eukaryota are retained. Unlike host subtraction, this approach does not require a single host genome but depends on the breadth and quality of the reference database. Do not use it when eukaryotes are targets.
 
 ```bash
-python MetaHopper-supervised.py \
+python MetaHopper.py \
   -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
   -o Sample01 -c config.json -t 24 --memory 128 \
   --kraken2-db /data/databases/kraken2

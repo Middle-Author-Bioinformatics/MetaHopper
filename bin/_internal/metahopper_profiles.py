@@ -188,6 +188,14 @@ def survey_reports(root):
     result = {}
     for key, relative in [('phyloflash', 'phyloflash/sample.phyloFlash.html'), ('kraken2', 'kraken2/kraken2.krona.html')]:
         for source in roots:
+            status=source/'phyloflash/status.json'
+            if key=='phyloflash' and status.is_file():
+                record=json.loads(status.read_text())
+                if record.get('status')=='failed':
+                    logfile=source/'logs/phyloflash.log'
+                    record['download']=logfile.relative_to(root).as_posix() if logfile.is_relative_to(root) else None
+                    result['phyloflash_failure']=record
+                    break
             path = source / relative
             if path.is_file() and path.stat().st_size:
                 result[key] = portable_html(path); break

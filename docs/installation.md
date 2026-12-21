@@ -10,8 +10,7 @@ Activate **metahopper-lean** for your work. MetaHopper calls the other tool
 environments automatically through one configuration file. Separate environments
 keep their Python and PyTorch requirements from conflicting.
 
-The steps below install the tools for both the curation workflow and the existing
-one-shot workflow. **CPU operation is the default**; no GPU or CUDA installation
+The steps below install tools for curation, optional pooled assembly and downstream helpers. **CPU operation is the default**; no GPU or CUDA installation
 is needed. Install once; the command you run determines which analyses happen.
 
 ### Software
@@ -321,8 +320,8 @@ Activate the main environment and run the checks below:
 conda activate metahopper-lean
 cd "$HOME/bin/MetaHopper"
 
-python MetaHopper-supervised.py --version
-python MetaHopper-unsupervised.py --version
+python MetaHopper.py --version
+python MetaHopper.py --version
 python helper_scripts/metahopper_pathways.py check
 
 diamond dbinfo --db "$HOME/databases/metahopper/nr/nr.dmnd"
@@ -361,7 +360,7 @@ Send the diagnostic log to your administrator if any checks fail.
 ```bash
 conda activate metahopper-lean
 
-python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
+python "$HOME/bin/MetaHopper/MetaHopper.py" \
   -1 /data/reads/Sample01_R1.fq.gz \
   -2 /data/reads/Sample01_R2.fq.gz \
   -o /data/project/Sample01 \
@@ -372,7 +371,7 @@ python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
 
 Choose threads/memory for your server and replace the sample paths. This stops
 at the bins/BinaRena report, ready for [manual review](v2.md#2-review-and-save-bins).
-See [usage](usage.md) for supplied assemblies, one-shot analyses and reuse.
+See [usage](usage.md) for supplied assemblies, optional assembly and resume.
 
 ## Update an existing server
 

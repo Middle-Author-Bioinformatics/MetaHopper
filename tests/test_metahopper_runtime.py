@@ -20,13 +20,13 @@ class RuntimeTests(unittest.TestCase):
         environment = dict(CONDA_PREFIX=sys.prefix, CONDA_DEFAULT_ENV='metahopper-lean',
                            **{runtime.ATTEMPTED: '1'})
         with patch.dict(os.environ, environment, clear=True), \
-             patch.object(sys, 'argv', ['MetaHopper-supervised.py', '-1', 'reads.fq']), \
+             patch.object(sys, 'argv', ['MetaHopper.py', '-1', 'reads.fq']), \
              patch.object(runtime.os, 'execvpe') as execute:
             runtime.ensure_environment()
         execute.assert_not_called()
 
     def test_base_relaunches_with_all_arguments_and_a_loop_guard(self):
-        argv = ['MetaHopper-supervised.py', '-1', 'reads with spaces.fq', '-o', 'output', '--add-spades']
+        argv = ['MetaHopper.py', '-1', 'reads with spaces.fq', '-o', 'output', '--add-unicycler']
         with patch.dict(os.environ, {'CONDA_PREFIX': '/base', 'CONDA_DEFAULT_ENV': 'base'}, clear=True), \
              patch.object(sys, 'argv', argv), \
              patch.object(runtime.shutil, 'which', return_value='/conda/bin/conda'), \
@@ -40,7 +40,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_failed_activation_stops_instead_of_relaunching_forever(self):
         with patch.dict(os.environ, {runtime.ATTEMPTED: '1'}, clear=True), \
-             patch.object(sys, 'argv', ['MetaHopper-supervised.py', '-1', 'reads.fq']), \
+             patch.object(sys, 'argv', ['MetaHopper.py', '-1', 'reads.fq']), \
              patch.object(runtime.os, 'execvpe') as execute, \
              self.assertRaisesRegex(SystemExit, 'did not start Python in metahopper-lean'):
             runtime.ensure_environment()
@@ -48,7 +48,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_missing_conda_has_a_clear_error(self):
         with patch.dict(os.environ, {}, clear=True), \
-             patch.object(sys, 'argv', ['MetaHopper-unsupervised.py', '-1', 'reads.fq']), \
+             patch.object(sys, 'argv', ['MetaHopper.py', '-1', 'reads.fq']), \
              patch.object(runtime.shutil, 'which', return_value=None), \
              self.assertRaisesRegex(SystemExit, 'Conda not found'):
             runtime.ensure_environment()
@@ -56,7 +56,7 @@ class RuntimeTests(unittest.TestCase):
     def test_help_and_version_do_not_need_conda(self):
         for flag in ('-h', '--help', '--help_all', '--help-all', '--version'):
             with self.subTest(flag=flag), patch.dict(os.environ, {}, clear=True), \
-                 patch.object(sys, 'argv', ['MetaHopper-supervised.py', flag]), \
+                 patch.object(sys, 'argv', ['MetaHopper.py', flag]), \
                  patch.object(runtime.shutil, 'which', side_effect=AssertionError('No Conda lookup')):
                 runtime.ensure_environment()
 
@@ -69,7 +69,7 @@ class RuntimeTests(unittest.TestCase):
             conda.chmod(0o755)
             environment = dict(os.environ, CONDA_EXE=str(conda))
             for name in ('CONDA_PREFIX', 'CONDA_DEFAULT_ENV', runtime.ATTEMPTED): environment.pop(name, None)
-            for script in ('MetaHopper-supervised.py', 'MetaHopper-unsupervised.py'):
+            for script in ('MetaHopper.py',):
                 with self.subTest(script=script):
                     # -S removes site packages: the bootstrap must precede numpy imports.
                     result = subprocess.run([sys.executable, '-S', str(REPO / script), '-1', 'input reads.fq', '-o', 'run'],

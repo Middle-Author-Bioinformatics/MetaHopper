@@ -2,7 +2,7 @@
 
 ## Curation workflow defaults
 
-`MetaHopper-supervised.py` runs all three backends by default, alongside six taxonomic
+`MetaHopper.py` runs all three backends by default, alongside six taxonomic
 ranks. MetaBAT2 produces sensitive, standard and specific presets. These are
 alternative partitions of the **same original contigs**, not separate organisms.
 Prokaryotic genus taxonomy bins and all exported additional-binner bins receive
@@ -18,7 +18,7 @@ and other completed sets remain available. Other tool failures stop the run.
 CPU neural binning can take hours or longer; use a prepared run for a short
 teaching demonstration. See [curation commands and presets](https://metahopper.readthedocs.io/en/latest/v2/).
 
-## One-shot workflow with MetaHopper-unsupervised.py
+## One-shot workflow with MetaHopper.py
 
 The sections below describe the existing one-shot integration, where additional
 binning is off by default and uses the consolidated final assembly. Its behavior
@@ -41,7 +41,7 @@ For example, from the directory containing a completed `APHALN_SEG35A` run:
 
 ```bash
 git -C "$repo" pull --ff-only
-python "$repo/MetaHopper-unsupervised.py" --resume APHALN_SEG35A \
+python "$repo/MetaHopper.py" --resume APHALN_SEG35A \
   -c "$config" -t 24 --memory 128 \
   --binning metabat2 comebin taxvamb
 ```

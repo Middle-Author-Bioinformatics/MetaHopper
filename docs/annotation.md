@@ -35,7 +35,7 @@ pseudogene interpretation.
 ## Annotate during a new analysis
 
 ```bash
-python MetaHopper-unsupervised.py \
+python MetaHopper.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
   -c config.json -o sample_metahopper -t 24 --memory 128 \
   --annotate bakta --annotation-rank genus

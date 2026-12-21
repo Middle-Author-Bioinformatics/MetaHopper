@@ -38,3 +38,4 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           python tests/pathway_heatmap_smoke.py
+          python tests/curation_smoke.py

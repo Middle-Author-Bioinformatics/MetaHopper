@@ -1,88 +1,76 @@
 # Running an analysis
 
-Use `MetaHopper-supervised.py --help` or `MetaHopper-unsupervised.py --help` for
-the complete supported options. `--help_all` prints the same help. Both commands
-share one definition of input, QC, filtering, taxonomy and BinaRena options;
-options specific to one workflow are grouped explicitly.
+MetaHopper.py is the single pipeline command. It generates candidate bins and stops for manual curation in the HTML report. Print every supported option with `--help_all` (also `--help` or `-h`).
 
-## Supervised workflow
-
-The supervised workflow generates candidate genomes for manual review. Taxonomic partitions use protein homology, while MetaBAT2, COMEbin and TaxVAMB provide complementary evidence based on coverage and sequence composition. The workflow writes an interactive HTML report and stops; it does not automatically expand or annotate the candidate bins.
+## Paired short reads
 
 ```bash
-python MetaHopper-supervised.py \
+python /path/to/MetaHopper/MetaHopper.py \
   -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
   -o Sample01 -c config.json -t 24 --memory 128
 ```
 
-The default binning methods are MetaBAT2, COMEbin and TaxVAMB. MetaBAT2 runs three parameter presets to explore alternative clustering boundaries:
+The launcher uses `metahopper-lean` if needed. Other tools use the launchers in config.json. See [installation](https://metahopper.readthedocs.io/en/latest/installation/) and [configuration](https://metahopper.readthedocs.io/en/latest/configuration/).
 
-| Preset | maxP | minS | maxEdges |
-| --- | ---: | ---: | ---: |
-| Sensitive | 99 | 50 | 400 |
-| Standard | 95 | 60 | 200 |
-| Specific | 90 | 75 | 100 |
+## Workflow and defaults
 
-These settings alter candidate membership; they are not rankings of genome quality. Use `--binning metabat2` for MetaBAT2 alone or `--binning none` for taxonomic partitions alone. Add `--checkm` to assess candidate bins with CheckM and QUAST before the report is generated, or assess selected genomes later.
+The default run performs phyloFlash, fastp, MEGAHIT, protein-based taxonomy, contig filtering, candidate binning, CheckM/QUAST and the curation report. MetaBAT2 and SprayNPray are the default binning methods. COMEbin and TaxVAMB are optional. No automatic per-bin expansion or annotation happens in the main workflow.
 
-### Supply an existing assembly
+The report is `Sample01/Sample01.html`. New runs have no `initial/` directory. All public candidate FASTAs are under `Sample01/bins/`; see [output files](results.md).
+
+Use a new output directory for a different analysis. `--memory` is in GB and is a tool setting, not an operating-system memory limit.
+
+## Supply an existing assembly
+
+Add `--assembly assembly.fasta` to replace MEGAHIT. Reads are optional. Without reads, coverage and composition/coverage binners (MetaBAT2, COMEbin and TaxVAMB) are skipped with a warning, regardless of `--binning`.
+
+`--diamond-hits hits.tsv` can reuse compatible seven-column MetaHopper hits for the exact assembly and Prodigal ORF identifiers. `--assembly-graph` is retired. A MEGAHIT run generates its graph automatically.
+
+## Recruit raw reads to trusted contigs
 
 ```bash
-python MetaHopper-supervised.py \
+python /path/to/MetaHopper/MetaHopper.py \
   -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
-  --assembly assembly.fasta --assembly-graph assembly.gfa \
-  -o Sample01 -c config.json -t 24 --memory 128
+  --trusted-contigs reference.fasta \
+  -o Sample01_targeted -c config.json -t 24 --memory 128
 ```
 
-A compatible precomputed DIAMOND hits table can also be supplied with `--diamond-hits diamond/hits.tsv`. It must correspond to the same assembly, ORF identifiers and search settings. Existing hits cannot reveal homologs from proteins that were never searched.
+BWA maps the original raw reads to the trusted reference before fastp. If either mate maps, both mates are retained. Individual single-end reads must map. QC and assembly use this subset; phyloFlash still surveys the whole raw library. No matching reads produces an explicit error before assembly.
 
-### Continue or reuse a previous analysis
+A supplied assembly remains unchanged by read recruitment. The selected reads are used for coverage and subsequent read-based steps.
 
-To continue an interrupted supervised analysis, use its existing output directory:
+## Optional second assembly
+
+Add `--add-unicycler` to a new run to recruit one pool of QC reads using classified SprayNPray contigs and assemble it once with Unicycler. Domain-level unclassified Bacteria/Viruses bins are eligible; the fully Unclassified group is excluded as seeds. The successful second assembly is classified against matched NR proteins and binned again. Proteins without a reduced-database match cast no taxonomy vote. `--add-spades` is retired.
+
+This pooled step is separate from [per-bin expansion](downstream.md#genome-expansion). It is off by default. It does not iteratively recruit reads or select a separate assembly for each taxon.
+
+## Binning and optional profiling
+
+```text
+--binning metabat,spraynpray                 # defaults; metabat aliases metabat2
+--binning metabat,spraynpray,comebin,taxvamb  # optional neural methods
+--binning all                               # every supported method
+--binning none                              # skip all final binning
+--megahit-kmers 21,41,61,81,99,119,141       # custom initial assembly k-mers
+--kraken2-db /absolute/path/to/database      # optional profile and HTML tab
+--host /data/host.fna.gz                     # post-QC host subtraction
+```
+
+Kraken2 profiling does not remove reads. Host subtraction removes reads matching a supplied host reference; [Tiara/coding-density filtering](reads.md) acts after assembly.
+
+## Continue or refresh
 
 ```bash
-python MetaHopper-supervised.py --resume Sample01
+python /path/to/MetaHopper/MetaHopper.py --resume Sample01
+python /path/to/MetaHopper/MetaHopper.py --resume -o Sample01 -t 24 --memory 128
+python /path/to/MetaHopper/MetaHopper.py --refresh-report Sample01
 ```
 
-To reuse a completed unsupervised analysis for supervised curation, supply the previous run directory. The original analysis remains intact.
+Resume restores saved settings; repeated read flags are ignored. It reuses verified completed stages and retries unfinished work. An early failed run with no completed analysis can also be retried with its original command. A completed run needs `--resume`.
 
-```bash
-python MetaHopper-supervised.py \
-  --from-run Sample01_unsupervised -o Sample01 \
-  -c config.json -t 24 --memory 128
-```
+Old curation outputs containing `v2_run.json` and `initial/` remain resumable with their recorded layout. See [reuse details](https://metahopper.readthedocs.io/en/latest/resume/) and [reviewing bins](https://metahopper.readthedocs.io/en/latest/v2/#2-review-and-save-bins).
 
-Compatible completed stages are reused. Both commands use saved run metadata rather than repeating successful assembly and taxonomy stages unnecessarily.
+## phyloFlash failures
 
-### Save candidate genomes
-
-In BinaRena, select contigs using coverage, GC content, composition and taxonomic evidence. The total selected sequence length is displayed before naming the bin. Export saved bin assignments as TSV for downstream analysis. This assembled length is not an estimate of complete genome size.
-
-## Unsupervised workflow
-
-The unsupervised workflow uses taxonomic bins as seeds for automatic targeted reassembly. Read recruitment concentrates reads associated with each bin, potentially improving genome contiguity.
-
-```bash
-python MetaHopper-unsupervised.py \
-  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
-  -o Sample01_unsupervised -c config.json -t 24 --memory 128
-```
-
-The same existing-assembly and host-depletion options can be used. Continue an interrupted analysis with:
-
-```bash
-python MetaHopper-unsupervised.py --resume Sample01_unsupervised
-```
-
-### Quality and functional analysis
-
-Add the following options to a new run or a resume command to evaluate genome quality, annotate bacterial genes and reconstruct selected metabolic pathways:
-
-```bash
-python MetaHopper-unsupervised.py --resume Sample01_unsupervised \
-  -c config.json -t 24 \
-  --checkm --annotate bakta --annotation-rank genus \
-  --pathways pathwaygenie --pathway-rank genus --pathway-jobs 3
-```
-
-Automatic reassembly is evaluated against the original bin to protect against sequence loss and inflated assemblies. Taxonomic classifications are inherited from the source contigs rather than independently reassigned after reassembly.
+phyloFlash still requests its rich SPAdes/EMIRGE survey. If it fails, MetaHopper records the error, continues with QC/assembly, and shows the failure plus `logs/phyloflash.log` in the PhyloFlash tab. This does not mark the SSU survey as successful.

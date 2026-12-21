@@ -167,7 +167,8 @@ def annotate_run(root, config, rank='genus', stage='final', threads=16, mode='me
     if rank in ('.', '..') or Path(rank).name != rank:
         raise ValueError('Annotation rank must be a single bin-folder name')
     base = root / 'final' if stage == 'final' else root
-    bindir = base / 'bins' / rank
+    from bin._internal.metahopper_layout import bins_directory
+    bindir=bins_directory(root,rank,stage)
     if not bindir.is_dir():
         raise ValueError(f'No {stage} bins at rank {rank}: {bindir}')
     if threads < 1 or timeout_h < 0 or translation_table not in (4, 11, 25) or mode not in ('meta', 'single'):
@@ -369,7 +370,7 @@ def main():
             return sys_exit_if_failed(data)
     if a.out or a.assume_bacterial:
         p.error('-o and --assume-bacterial are standalone options')
-    stage = 'final' if a.bin_set == 'auto' and (a.input / 'final/bins').is_dir() else a.bin_set
+    stage = 'final' if a.bin_set == 'auto' and ((a.input / 'final/bins').is_dir() or (a.input / 'final/assembly/consolidated_contigs.fasta').is_file()) else a.bin_set
     if stage == 'auto':
         stage = 'preliminary'
     try:

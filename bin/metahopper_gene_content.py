@@ -110,7 +110,7 @@ def run_metadata(runs, rank, stage):
         raise ValueError('Run folder names must be unique within a comparison')
     records = []
     for run in runs:
-        missing_final = stage == 'final' and not (run / 'final/bins').is_dir()
+        missing_final = stage == 'final' and not ((run / 'final/bins').is_dir() or (run/'final/assembly/consolidated_contigs.fasta').is_file())
         layout = RunLayout(run, 'preliminary' if missing_final else stage)
         if missing_final:
             # Keep interrupted samples in the audit. Never fall back to their

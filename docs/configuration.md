@@ -52,7 +52,7 @@ file with `-c`.
 | Taxonomy-enabled DIAMOND protein database | All main analyses | Use a prepared NR DIAMOND database with accession-to-taxid mapping. The `staxids` output must contain usable NCBI taxids; an ordinary taxonomy-free protein database is insufficient. |
 | NCBI taxdump | All main analyses | Extract matching `nodes.dmp` and `names.dmp` into the configured directory; preserve `merged.dmp` when supplied. Record the taxonomy snapshot date. |
 | phyloFlash database | Unless `--skip-phyloflash` | Reuse a compatible prepared database or download the preformatted archive; set `phyloflash_db` to the resulting version directory. |
-| CheckM lineage database | Curation bin evaluation, expansion, or one-shot `--checkm` | Set the CheckM **1** database root in its own environment. CheckM2 is not a replacement for this integration's `lineage_wf` interface. |
+| CheckM lineage database | Default candidate evaluation and bin expansion | Set the CheckM **1** database root in its own environment. CheckM2 is not a replacement for this integration's `lineage_wf` interface. |
 | Bakta standard database | `--annotate bakta` | Use a database schema compatible with the installed Bakta. Bakta 1.10.x requires schema 5.x; the directory name is not the schema version. |
 | PathwayGenie HMM panel | `--pathways pathwaygenie` | Bundled in this checkout. No separate HMM download is needed. Keep its manifest, libraries, metadata and rules together. |
 
@@ -112,7 +112,7 @@ After the main installation, follow the [binning installation](secondary-binning
 for the `mh-metabat2`, `mh-comebin` and `mh-taxvamb` environments, the saved CheckM
 reference-data setting, configuration update and verification commands. The
 configuration keys are `tools.metabat2`, `tools.jgi_summarize_bam_contig_depths`,
-`tools.comebin` and `tools.vamb`. The curation workflow requests all three methods by default; one-shot binning
+`tools.comebin` and `tools.vamb`. The main workflow defaults to MetaBAT2 and SprayNPray; COMEbin and TaxVAMB are optional. Legacy binning
 remains off by default. QUAST uses `tools.quast` (`mh-quast`, executable `quast`).
 Optional cleanup uses `tools.kraken2`; the database-update helper additionally
 uses `tools.kraken2-build` and `tools.kraken2-inspect`.

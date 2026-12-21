@@ -53,6 +53,8 @@ elif name=='unicycler':
  d=Path(val('-o'));d.mkdir(parents=True);(d/'assembly.fasta').write_text('>native\n'+'ACGT'*15000+'\n')
 elif name=='minimap2':
  for cid,seq in fasta(a[-1]):print('\t'.join([cid,str(len(seq)),'0',str(len(seq)),'+','native','60000','0',str(len(seq)),str(len(seq)),str(len(seq)),'60']))
+elif name=='hmmsearch':
+ Path(val('--domtblout')).write_text('# no synthetic marker hits\n')
 elif name=='prodigal':
  Path(val('-a')).write_text(''.join('>'+cid+'_1 # 1 # 300 # 1 #\n'+'M'*100+'\n' for cid,seq in fasta(val('-i'))));Path(val('-o')).write_text('##gff-version 3\n')
 else:raise SystemExit('unknown synthetic quality tool')
@@ -81,7 +83,7 @@ class V2Tests(unittest.TestCase):
         tool=self.root/'binners.py';tool.write_text(TOOL)
         qtool=self.root/'quality.py';qtool.write_text(QUALITY_TOOL)
         self.tools={name:[sys.executable,str(tool),native] for name,native in [('minimap2','minimap2'),('samtools','samtools'),('metabat2','metabat2'),('jgi_summarize_bam_contig_depths','depth'),('vamb','vamb'),('comebin','comebin')]}
-        self.tools.update({name:[sys.executable,str(qtool),name] for name in ('checkm','quast','unicycler','prodigal')})
+        self.tools.update({name:[sys.executable,str(qtool),name] for name in ('checkm','quast','unicycler','prodigal','hmmsearch')})
         self.qtool=qtool;self.config=self.root/'config.json';b.atomic_json(self.config,dict(tools=self.tools))
         self.identities={'checkm_root':str(self.root),'synthetic':True}
         self.quality_preflight = quality.preflight
@@ -131,14 +133,14 @@ class V2Tests(unittest.TestCase):
             self.output = self.root / ('with_spades' if enabled else 'without_spades')
             argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),
                     '-c', str(self.config), '--binning', 'spraynpray']
-            if enabled: argv.append('--add-spades')
+            if enabled: argv.append('--add-unicycler')
             with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
                 v2.cli(argv)
-            self.assertEqual(initial.call_args.args[0].add_spades, enabled)
-            self.assertEqual(json.loads((self.output / 'initial/run.json').read_text())['arguments']['add_spades'], enabled)
+            self.assertEqual(initial.call_args.args[0].add_unicycler, enabled)
+            self.assertEqual(json.loads((self.output / 'initial/run.json').read_text())['arguments']['add_unicycler'], enabled)
             with patch.object(legacy, 'main', side_effect=AssertionError('Reuse initial analysis')):
                 v2.cli(['--resume', str(self.output)])
-            self.assertEqual(json.loads((self.output / 'initial/run.json').read_text())['arguments']['add_spades'], enabled)
+            self.assertEqual(json.loads((self.output / 'initial/run.json').read_text())['arguments']['add_unicycler'], enabled)
 
     def test_comma_list_runs_only_metabat_and_genus_taxonomic_partitions(self):
         registry = self.prepare_v2(['metabat,spraynpray'])
@@ -491,7 +493,7 @@ class V2Tests(unittest.TestCase):
 
     def test_resume_before_initial_manifest_recovers_saved_startup_arguments(self):
         argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),
-                '-c', str(self.config), '--binning', 'none', '--qc-min-length', '75', '--add-spades']
+                '-c', str(self.config), '--binning', 'none', '--qc-min-length', '75', '--add-unicycler']
         with patch.object(legacy, 'main', side_effect=RuntimeError('Missing executable')), \
              self.assertRaisesRegex(SystemExit, 'Missing executable'):
             v2.cli(argv)
@@ -501,7 +503,7 @@ class V2Tests(unittest.TestCase):
         args = initial.call_args.args[0]
         self.assertEqual(args.read1, str(self.fixture / 'qc/qc.R1.fq.gz'))
         self.assertEqual(args.qc_min_length, 75)
-        self.assertTrue(args.add_spades)
+        self.assertTrue(args.add_unicycler)
 
     def test_original_command_retries_partial_initial_and_keeps_checkpoints(self):
         argv = ['-1', str(self.fixture / 'qc/qc.R1.fq.gz'), '-o', str(self.output),

@@ -11,7 +11,7 @@ Workflow
   6  7.4 bitscore-weighted per-rank vote; Metazoa/Viridiplantae exclusion; fallback names
   7  stringent BWA mapping: coverage/breadth + one classified-seed read pool
   8  rank partitions (phylum..species) -> bins/<rank>/*.fasta, summaries, BinaRena table
-  9  one pooled SPAdes second assembly (metaSPAdes for paired-end inputs)
+  9  one pooled Unicycler second assembly
  10  second-assembly taxonomy against matched NR, SCGs, fresh bins/BinaRena, CheckM/QUAST
  11  optional inspection and a three-tab interactive HTML report
 
@@ -151,10 +151,8 @@ class Runner:
                                    status='completed', return_code=code, command=cmd)) + '\n')
 
 
-def spades_requested(args):
-    """Keep the assembly choice saved by runs predating --add-spades."""
-    if hasattr(args, 'add_spades'): return args.add_spades
-    return not getattr(args, 'skip_reassembly', False)
+def unicycler_requested(args):
+    return bool(getattr(args,'add_unicycler',False))
 
 
 def checkpoint_context(args, config):
@@ -168,7 +166,7 @@ def checkpoint_context(args, config):
     vote['taxdump'] = fingerprint(config.get('taxdump'))
     partitions = dict(vote, **options('exclude_kingdoms', 'ranks', 'min_bin_length', 'min_bin_contigs',
                                      'reassemble_rank', 'reassemble_categories', 'max_bin_mbp'))
-    partitions['skip_reassembly'] = not spades_requested(args)
+    partitions['skip_reassembly'] = not unicycler_requested(args)
     partitions['ranks'] = taxonomic_bin_ranks(args)
     ordination = options('binarena_kmers', 'binarena_methods', 'binarena_min_length',
                          'binarena_max_contigs', 'binarena_force', 'binarena_seed', 'binarena_include_excluded')
@@ -176,7 +174,8 @@ def checkpoint_context(args, config):
     contexts = {
         'dbinfo': {'database': fingerprint(config.get('diamond_db')), 'tool': tool('diamond')},
         'phyloflash': {'database': fingerprint(config.get('phyloflash_db')), 'tool': tool('phyloFlash.pl')},
-        'qc': dict(options('qc_min_length', 'no_merge_reads'), tool=tool('fastp'), retention_schema=2),
+        'qc': dict(options('qc_min_length','no_merge_reads'),tool=tool('fastp'),retention_schema=2, trusted=fingerprint(getattr(args,'trusted_contigs',None))),
+        'trusted_reads':dict(reference=fingerprint(getattr(args,'trusted_contigs',None)),tool=tool('bwa'),policy='either-mate-primary-v1'),
         'host_filter': dict(options('host_keep_orphans'), reference=fingerprint(getattr(args, 'host', None)),
                             aligner=tool('bowtie2'), builder=tool('bowtie2-build'), schema=1),
         'assembly': dict(options('min_contig_len'), tool=tool('megahit') if not args.assembly else None),
@@ -186,13 +185,13 @@ def checkpoint_context(args, config):
                                     database=fingerprint(config.get('diamond_db')), imported_hits=fingerprint(getattr(args, 'diamond_hits', None)),
                                     arguments=config.get('diamond_args', DEFAULT_DIAMOND_ARGS), tool=tool('diamond')),
         'preliminary_votes': vote,
-        'mapping': dict(partitions, tool=tool('bwa'), read_stream_schema=3, strategy='pooled-spades-v2-default-bwa' if spades_requested(args) else 'pooled-spades-v1'),
+        'mapping': dict(partitions, tool=tool('bwa'), read_stream_schema=3, strategy='pooled-unicycler-v1' if unicycler_requested(args) else 'pooled-spades-v1'),
         'preliminary_bins': dict(partitions, **ordination),
         'preliminary_plot': dict(partitions, **ordination),
         'reassembly': dict(partitions, **options('min_contig_len'),
-                            assembler='pooled-spades-v2-default-bwa', spades=tool('spades.py'),
+                            assembler='pooled-unicycler-v1', unicycler=tool('unicycler'),
                             raw_reads=[fingerprint(args.read1), fingerprint(args.read2)]),
-        'final': dict(partitions, **ordination, bwa=tool('bwa'), prodigal=tool('prodigal'), strategy='pooled-spades-v2-default-bwa' if spades_requested(args) else 'pooled-spades-v1'),
+        'final': dict(partitions, **ordination, bwa=tool('bwa'), prodigal=tool('prodigal'), strategy='pooled-unicycler-v1' if unicycler_requested(args) else 'pooled-spades-v1'),
         'checkm': {'tool': tool('checkm'), 'ranks': args.ranks, 'enabled': args.checkm},
         'quast': {'tool': tool('quast'), 'ranks': taxonomic_bin_ranks(args), 'enabled': args.checkm, 'min_contig': 0},
         'inspection': dict(options('inspect', 'reassemble_rank'),
@@ -525,7 +524,7 @@ def validate(args, config):
     if getattr(args, 'diamond_hits', None) and not args.assembly:
         raise ValueError('--diamond-hits requires --assembly')
     for p in [getattr(args, 'diamond_hits', None), args.read1, args.read2, args.assembly, getattr(args, 'assembly_graph', None),
-              getattr(args, 'host', None) if args.read1 else None]:
+              getattr(args,'host',None) if args.read1 else None,getattr(args,'trusted_contigs',None)]:
         if p and not Path(p).is_file(): raise ValueError(f'Input file does not exist: {p}')
     for key in ('diamond_db', 'taxdump'):
         if not config.get(key): raise ValueError(f'Missing config key: {key}')
@@ -536,20 +535,17 @@ def validate(args, config):
     if not args.ranks: raise ValueError('--ranks must contain at least one taxonomic rank')
     if bad: raise ValueError(f'--ranks must be drawn from {",".join(tb.ORDER[2:])}; got {bad}')
     tax_ranks = taxonomic_bin_ranks(args)
-    if args.read1 and tax_ranks and spades_requested(args) and args.reassemble_rank not in tax_ranks:
+    if args.read1 and tax_ranks and unicycler_requested(args) and args.reassemble_rank not in tax_ranks:
         raise ValueError('--reassemble-rank must be one of --ranks')
     required = ['prodigal', 'diamond', 'hmmsearch']
     if args.read1: required += ['fastp', 'bwa']
     if args.read1 and getattr(args, 'host', None): required += ['bowtie2', 'bowtie2-build']
-    if args.read1 and not args.skip_phyloflash:
-        required.append('phyloFlash.pl')
-        if not config.get('phyloflash_db') or not Path(config['phyloflash_db']).exists():
-            raise ValueError('phyloflash_db missing from config (or use --skip-phyloflash)')
+    # phyloFlash dependencies are checked inside its nonfatal stage.
     if args.prefilter == 'tiara': required.append('tiara')
     if not args.assembly: required.append('megahit')
-    if args.read1 and args.binning and spades_requested(args): required.append('spades.py')
+    if args.read1 and args.binning and unicycler_requested(args): required.append('unicycler')
     if args.checkm and tax_ranks: required.append('checkm')
-    if tax_ranks and (args.checkm or (args.read1 and spades_requested(args))):
+    if tax_ranks and (args.checkm or (args.read1 and unicycler_requested(args))):
         from bin._internal.metahopper_v2_quality import quast_tools
         from bin.metahopper_binning import probe
         config['tools'] = quast_tools(config)
@@ -561,11 +557,11 @@ def validate(args, config):
         if not shutil.which(command[0]): raise ValueError(f'Missing executable for {name}: {command[0]}')
     from bin.metahopper_binning import probe
     probe(config.get('tools', {}), 'hmmsearch', ['-h'], ['--domtblout', '--cut_ga'])
-    if args.checkm and external_binning_methods(args):
+    if args.checkm and (external_binning_methods(args) or getattr(args,'curation_workflow',False) and args.binning):
         from bin._internal.metahopper_v2_quality import preflight
         config['tools'], args._candidate_quality_identity = preflight(config)
-    if args.read1 and args.binning and spades_requested(args):
-        probe(config.get('tools', {}), 'spades.py', ['--help'], ['--only-assembler', '--memory', '--meta'])
+    if args.read1 and args.binning and unicycler_requested(args):
+        probe(config.get('tools',{}),'unicycler',['--help'],['--mode','--spades_options'])
     if args.read1 and tax_ranks and args.inspect != 'off' and not (HERE / 'bin/metahopper_inspect.py').is_file():
         raise ValueError('bin/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
     if not (HERE / 'bin/metahopper_report.py').is_file() and not args.skip_report:
@@ -596,7 +592,27 @@ def validate(args, config):
 # ---------------------------------------------------------------------------------------
 # Stages
 # ---------------------------------------------------------------------------------------
-def stage_phyloflash(runner, args, config, out, ck):
+def stage_phyloflash(runner,args,config,out,ck):
+    if args.skip_phyloflash or not args.read1:
+        ck.skip('phyloflash','No reads supplied or --skip-phyloflash');return None
+    status=out/'phyloflash/status.json'
+    try:
+        if not config.get('phyloflash_db'):
+            raise ValueError('phyloflash_db is missing or unavailable')
+        _run_phyloflash(runner,args,config,out,ck)
+        record=dict(status='completed',log=str(out/'logs/phyloflash.log'))
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+        log=out/'logs/phyloflash.log';log.parent.mkdir(exist_ok=True)
+        with log.open('a') as handle:handle.write('\nMetaHopper: '+str(exc)+'\n')
+        record=dict(status='failed',error=str(exc),log=str(log),log_relative='logs/phyloflash.log')
+        ck.fail('phyloflash',str(exc))
+        note('WARNING: phyloFlash failed; continuing with QC and assembly. Log: '+str(log))
+    status.parent.mkdir(parents=True,exist_ok=True)
+    atomic_json(status,record)
+    return record
+
+
+def _run_phyloflash(runner, args, config, out, ck):
     if args.skip_phyloflash or not args.read1:
         ck.skip('phyloflash', 'No reads supplied or --skip-phyloflash'); note('1    phyloFlash skipped'); return
     completed = out / 'phyloflash' / 'phyloflash_all.tsv'
@@ -682,7 +698,9 @@ def stage_retained_reads(runner, args, out, ck):
         ck.skip('host_filter', 'No reads supplied')
         return ReadSet()
     if not getattr(args, 'kraken2_db', None):
-        reads = stage_qc(runner, args, out, ck)
+        from bin._internal.metahopper_trusted import recruit
+        qc_args=recruit(runner,args,out,ck)
+        reads=stage_qc(runner,qc_args,out,ck)
         return stage_host_filter(runner, args, out, reads, ck)
     # Old runs may reuse their saved reads, but cannot rerun the retired filter.
     reads = load_legacy_kraken_reads(out)
@@ -748,6 +766,8 @@ def stage_assembly(runner, args, out, reads, ck):
         runner.run('megahit', cmd + ['-o', mdir, '-t', args.threads, '-m', args.memory * 1024 ** 3,
                                      '--min-contig-len', args.min_contig_len], 'megahit')
         source = mdir / 'final.contigs.fa'
+    from bin._internal.metahopper_contigs import assembler_metrics,write_metrics
+    write_metrics(out/'assembly/source_metrics.tsv',assembler_metrics(source))
     tmp = path.with_suffix('.tmp')
     stats = length_filter(source, tmp, args.min_contig_len)
     if not stats.get('kept'): raise RuntimeError(f'No preliminary contigs >= {args.min_contig_len} bp.')
@@ -883,7 +903,7 @@ def main(args):
         args.bounded_kmer_walk = False
     args.requested_binning = getattr(args, 'requested_binning', args.binning)
     args.binning, args.skipped_binning = available_binning(args.requested_binning, bool(args.read1))
-    config_path = Path(args.config).resolve(); config = json.loads(config_path.read_text())
+    config_path = Path(args.config).resolve(); args.config=str(config_path); config=json.loads(config_path.read_text())
     for key in ('diamond_db', 'taxdump', 'phyloflash_db', 'bakta_db', 'annotation_metadata',
                 'pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config', 'scg_hmm'):
         if config.get(key):
@@ -891,7 +911,7 @@ def main(args):
             config[key] = str((config_path.parent / p).resolve())
     scg.configure_tools(config)
     args.scg_hmm = str(Path(args.scg_hmm or config.get('scg_hmm') or scg.DEFAULT_HMM).expanduser().resolve())
-    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'diamond_hits', 'references', 'host', 'host_cache_dir'):
+    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'diamond_hits', 'references','host','host_cache_dir','trusted_contigs'):
         if getattr(args, key, None): setattr(args, key, str(Path(getattr(args, key)).resolve()))
     validate(args, config)
     out = Path(args.out).resolve()
@@ -934,7 +954,7 @@ def run_pipeline(args, config, out):
                      contexts=checkpoint_context(args, config), previous_contexts=previous_contexts, log=note)
     ck.status['steps'].pop('ai_summary', None)
     if not external_binning_methods(args): ck.status['steps'].pop('binning', None)
-    manifest = dict(version=VERSION, arguments={k: v for k, v in vars(args).items()}, config=config,
+    manifest = dict(version=VERSION,workflow='curation' if getattr(args,'curation_workflow',False) else 'legacy', arguments={k: v for k, v in vars(args).items()}, config=config,
                     start=time.strftime('%FT%T%z'), status='running')
     atomic_json(out / 'run.json', manifest)
     warnings = list(dict.fromkeys(row['reason'] for row in getattr(args, 'skipped_binning', [])))
@@ -945,7 +965,8 @@ def run_pipeline(args, config, out):
     try:
         if not ck.get('dbinfo'):
             runner.run('diamond', ['dbinfo', '--db', config['diamond_db']], 'database_preflight'); ck.done('dbinfo')
-        stage_phyloflash(runner, args, config, out, ck)
+        survey=stage_phyloflash(runner,args,config,out,ck)
+        if survey and survey.get('status')=='failed':warnings.append('phyloFlash failed: '+survey['error']+'; log: '+survey['log'])
         reads = stage_retained_reads(runner, args, out, ck)
         assembly = stage_assembly(runner, args, out, reads, ck)
         if getattr(args, 'kraken2_profile_db', None):
@@ -1011,14 +1032,14 @@ def run_pipeline(args, config, out):
         hits_n = {c: calls[c]['orfs_with_hits'] for c in calls}
         R = args.reassemble_rank
         part = partitions.get(R, next(iter(partitions.values()), {}))
-        if not part and args.binning and reads and spades_requested(args):
+        if not part and args.binning and reads and unicycler_requested(args):
             part = tb.partition(binnable, R, lengths, args.min_bin_length, args.min_bin_contigs)
 
         # Domain-only bins have taxonomy too; exclude only fully unresolved bins.
         groups = defaultdict(list)
         for c, l in part.items(): groups[tb.sanitize(l)].append(c)
         eligible = {}
-        if reads and args.binning and spades_requested(args):
+        if reads and args.binning and unicycler_requested(args):
             cats = {x.strip() for x in args.reassemble_categories.split(',')}
             for name, members in groups.items():
                 if name == tb.UNCLASSIFIED: continue
@@ -1077,7 +1098,7 @@ def run_pipeline(args, config, out):
             cov,routing,breadth=stream_mapping(runner,assembly,reads,args.threads,'mapping',strict=True,breadth=True)
             if pool:
                 seed_reads=load_qc(out) if getattr(args,'host',None) else reads
-                note(f'     Recruiting one SPAdes pool with standard BWA sensitivity (MAPQ >=10; {len(seed_members):,} seed contigs)')
+                note(f'     Recruiting one Unicycler pool with standard BWA sensitivity (MAPQ >=10; {len(seed_members):,} seed contigs)')
                 _,routing=stream_mapping(runner,assembly,seed_reads,args.threads,'qc_seed_mapping',strict=False,
                                          contig_bins=contig_bins,pools=pool,mapped_orphans=True)
             write_if_changed(covfile, 'contig\tmean_depth\tcovered_fraction\n' + ''.join(
@@ -1090,14 +1111,15 @@ def run_pipeline(args, config, out):
                              coding, orfs, hits_n, pre, excluded_kingdom, prefilter_excluded)
 
         bdir = out / 'binarena'; bdir.mkdir(exist_ok=True)
-        preliminary_outputs = bin_outputs(out, tax_ranks) + [bdir / 'binarena_input.tsv']
+        pbindir=out/'work/preliminary_bins' if getattr(args,'curation_workflow',False) else out/'bins'
+        preliminary_outputs=bin_outputs(out,tax_ranks,bins=pbindir) + [bdir / 'binarena_input.tsv']
         plot_stage = 'preliminary_bins' if tax_ranks else 'preliminary_plot'
         if not tax_ranks: ck.skip('preliminary_bins', 'SprayNPray taxonomic binning was not selected')
         if not ck.get(plot_stage, inputs=mapping_inputs + [covfile],
                       required=preliminary_outputs, legacy_path=legacy_run):
             if tax_ranks:
                 note('8    SprayNPray taxonomic partitions (fallback names; small bins cascade upward)')
-                write_rank_bins(out / 'bins', tax_ranks, partitions, {c: seqs[c] for c in binnable},
+                write_rank_bins(pbindir,tax_ranks,partitions, {c: seqs[c] for c in binnable},
                                 out / 'classification' / 'unclassified_contigs.fasta')
             orient = {c: seqs[c] for c in ids if (args.binarena_include_excluded or c not in excluded)}
             columns = tb.ordinate(orient, args.binarena_kmers, args.binarena_methods, args.binarena_min_length,
@@ -1108,11 +1130,11 @@ def run_pipeline(args, config, out):
 
         # 9: one pooled second assembly, followed by new taxonomy and binning.
         accepted = {}
-        if reads and args.binning and spades_requested(args):
+        if reads and args.binning and unicycler_requested(args):
             accepted = stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly)
         else:
-            reason = ('--add-spades was not enabled' if not spades_requested(args) else 'No reads or binning methods selected')
-            note('9    Additional SPAdes assembly skipped: ' + reason)
+            reason = ('--add-unicycler was not enabled' if not unicycler_requested(args) else 'No reads or binning methods selected')
+            note('9    Additional Unicycler assembly skipped: ' + reason)
             ck.skip('reassembly', reason)
 
         # 10: consolidated final assembly.
@@ -1123,7 +1145,7 @@ def run_pipeline(args, config, out):
                     out / 'final/classification/orfs.faa', out / 'final/scg', args.threads,
                     force=getattr(args, 'force_overwrite', False), log=note)
         ck.done('final_scg', [out / 'final/scg' / name for name in ('contig_scgs.json', 'contig_scgs.tsv', 'hits.domtblout')])
-        if args.checkm and tax_ranks:
+        if args.checkm and tax_ranks and not getattr(args,'curation_workflow',False):
             run_checkm(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck, legacy_run)
             run_quast(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck)
         else:
@@ -1174,7 +1196,10 @@ def run_pipeline(args, config, out):
         failed = any(step.get('status') == 'failed' for step in ck.status['steps'].values())
         ck.finish('failed' if manifest['status'] == 'failed' else 'completed_with_warnings' if warnings or failed else 'completed')
         if warnings: (out / 'logs' / 'warnings.txt').write_text('\n'.join(warnings) + '\n')
-    for w in warnings: note('WARNING: ' + w)
+    for w in warnings:note('WARNING: '+w)
+    if getattr(args,'curation_workflow',False):
+        from bin._internal.metahopper_curation import finish
+        return finish(out,args,config,manifest,ck)
     if external_binning_methods(args):
         stage_binning(args, config, out, ck, manifest, t0)
         if not args.skip_report:
@@ -1193,10 +1218,10 @@ def run_pipeline(args, config, out):
     note(f'Done in {(time.time() - t0) / 3600:.2f} h: {out}')
 
 
-def read_summaries(base, ranks):
+def read_summaries(base,ranks,bins=None):
     result = {}
     for rank in ranks:
-        with open(base / 'bins' / rank / 'summary.tsv') as handle:
+        with open((bins or base/'bins')/rank/'summary.tsv') as handle:
             reader = csv.DictReader(handle, delimiter='\t')
             if not {'bin', 'num_contigs', 'total_length_bp'}.issubset(reader.fieldnames or []):
                 raise ValueError('Incomplete bin summary at ' + rank)
@@ -1204,10 +1229,10 @@ def read_summaries(base, ranks):
     return result
 
 
-def bin_outputs(base, ranks):
+def bin_outputs(base,ranks,bins=None):
     outputs = []
     for rank in ranks:
-        directory = base / 'bins' / rank
+        directory=(bins or base/'bins')/rank
         outputs += [directory / 'summary.tsv', directory / 'bin_membership.tsv']
         if (directory / 'summary.tsv').is_file():
             with open(directory / 'summary.tsv') as handle:
@@ -1222,11 +1247,11 @@ def reassembly_cache_args(out, rank, name, entry, seqs, assembly):
     try:
         row = json.loads(required[0].read_text())
         required = reassembly_result_files(directory, row)
-        if row.get('strategy') == 'pooled-spades-v2-default-bwa': legacy = directory / 'result.json'
+        if row.get('strategy') == 'pooled-unicycler-v1': legacy = directory / 'result.json'
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     return dict(inputs=[assembly, out / 'work/coverage.tsv', out / 'work/pool_counts.json'],
-                options=dict(strategy='pooled-spades-v2-default-bwa', sequence_sha256=sequence_digest((c, seqs[c]) for c in entry['members'])),
+                options=dict(strategy='pooled-unicycler-v1', sequence_sha256=sequence_digest((c, seqs[c]) for c in entry['members'])),
                 required=required, legacy_path=legacy)
 
 
@@ -1234,7 +1259,7 @@ def reassembly_result_files(directory, row):
     files = [directory / 'result.json']
     if row.get('outcome') == 'used_second_assembly':
         files += [directory / 'assembly.fasta', directory / 'seed_contigs.fasta', directory / 'contig_graph_aliases.tsv']
-        files += [directory / name for name in ('assembly.gfa', 'spades.log', 'warnings.log') if (directory / name).is_file()]
+        files += [directory / name for name in ('assembly.gfa','contig_metrics.tsv','unicycler.log','spades.log','warnings.log') if (directory / name).is_file()]
     return files
 
 
@@ -1269,40 +1294,35 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
         note('9    Second assembly skipped: no QC reads passed seed mapping')
         atomic_json(directory / 'result.json', dict(outcome='skipped', reason='No QC reads passed seed mapping'))
         ck.done(stage, [directory / 'result.json']); return {}
-    paired = bool(counts.get('R1'))
-    if paired and counts.get('R1') != counts.get('R2'):
-        raise ValueError('Pooled second-assembly mates are not synchronized')
-    inputs = (['-1', pool.directory / f'{POOLED_SEEDS}.R1.fq.gz',
-               '-2', pool.directory / f'{POOLED_SEEDS}.R2.fq.gz'] if paired else [])
-    if counts.get('SE'): inputs += ['-s', pool.directory / f'{POOLED_SEEDS}.SE.fq.gz']
-    mode = ['--meta'] if paired else []
-    note(f'9    One pooled {"metaSPAdes" if paired else "SPAdes"} second assembly: {templates:,} mapped templates; no downsampling or iterative recruitment')
-    temporary = out / 'work/spades_pooled'
-    row = dict(strategy='pooled-spades-v2-default-bwa', outcome='running', seed_mapping='BWA-MEM defaults; MAPQ>=10', seed_bins=entry.get('seed_bins', []),
-               seed_contigs=len(entry['members']), seed_templates=templates, read_counts=counts,
-               expansion_rounds=0, downsampled=False, assembly_mode='meta' if paired else 'standard')
-    atomic_json(directory / 'result.json', row)
-    started = time.time()
+    paired=bool(counts.get('R1'))
+    if paired and counts.get('R1')!=counts.get('R2'):raise ValueError('Pooled second-assembly mates are not synchronized')
+    inputs=(['-1',pool.directory/f'{POOLED_SEEDS}.R1.fq.gz','-2',pool.directory/f'{POOLED_SEEDS}.R2.fq.gz'] if paired else [])
+    if counts.get('SE'):inputs+=['-s',pool.directory/f'{POOLED_SEEDS}.SE.fq.gz']
+    note(f'9    One pooled Unicycler second assembly: {templates:,} mapped templates; no iterative recruitment')
+    temporary=out/'work/unicycler_pooled'
+    row=dict(strategy='pooled-unicycler-v1',outcome='running',seed_mapping='BWA-MEM defaults; MAPQ>=10',
+             seed_bins=entry.get('seed_bins',[]),seed_contigs=len(entry['members']),seed_templates=templates,
+             read_counts=counts,expansion_rounds=0,downsampled=False,assembly_mode='normal')
+    atomic_json(directory/'result.json',row);started=time.time()
     try:
-        for name in ('assembly.fasta', 'assembly.gfa', 'contig_graph_aliases.tsv', 'spades.log', 'warnings.log'):
-            (directory / name).unlink(missing_ok=True)
-        write_fasta(directory / 'seed_contigs.fasta', ((cid, seqs[cid]) for cid in entry['members']))
-        if temporary.exists(): shutil.rmtree(temporary)
-        runner.run('spades.py', inputs + ['-o', temporary, '-t', args.threads, '-m', args.memory, '--only-assembler', *mode],
-                   'pooled_spades', timeout=args.reassembly_timeout_h * 3600 or None)
-        original = [(header.split()[0], seq.upper()) for header, seq in fasta(temporary / 'contigs.fasta') if len(seq) >= args.min_contig_len]
-        if not original: raise ValueError(f'Pooled SPAdes produced no contigs >= {args.min_contig_len} bp')
-        records = [(f'pooled_spades_{n:07d}', sequence) for n, (_, sequence) in enumerate(original, 1)]
-        write_fasta(directory / 'assembly.fasta', records)
-        graph = next((p for p in (temporary / 'assembly_graph_with_scaffolds.gfa', temporary / 'assembly_graph_after_simplification.gfa',
-                                 temporary / 'assembly_graph.gfa') if p.is_file()), None)
-        names = [name for name, _ in original]; aliases = dict(zip(names, names))
-        if graph:
-            from bin.metahopper_graph import copy_spades_graph
-            aliases = copy_spades_graph(graph, temporary / 'contigs.paths', directory / 'assembly.gfa', names)
+        for name in ('assembly.fasta','assembly.gfa','contig_graph_aliases.tsv','contig_metrics.tsv','unicycler.log','spades.log','warnings.log'):
+            (directory/name).unlink(missing_ok=True)
+        write_fasta(directory/'seed_contigs.fasta',((cid,seqs[cid]) for cid in entry['members']))
+        if temporary.exists():shutil.rmtree(temporary)
+        runner.run('unicycler',inputs+['-o',temporary,'-t',args.threads,'--mode','normal','--keep','0',
+                   '--spades_options',f'-m {args.memory}'],'pooled_unicycler',timeout=args.reassembly_timeout_h*3600 or None)
+        original=[(h.split()[0],seq.upper()) for h,seq in fasta(temporary/'assembly.fasta') if len(seq)>=args.min_contig_len]
+        if not original:raise ValueError(f'Pooled Unicycler produced no contigs >= {args.min_contig_len} bp')
+        records=[(f'pooled_unicycler_{n:07d}',sequence) for n,(_,sequence) in enumerate(original,1)]
+        write_fasta(directory/'assembly.fasta',records)
+        names=[name for name,_ in original];aliases=dict(zip(names,names))
+        if (temporary/'assembly.gfa').is_file():shutil.copyfile(temporary/'assembly.gfa',directory/'assembly.gfa')
+        from bin._internal.metahopper_contigs import assembler_metrics,write_metrics
+        native_metrics=assembler_metrics(temporary/'assembly.fasta',unicycler=True)
+        write_metrics(directory/'contig_metrics.tsv',{r[0]:native_metrics[n] for r,n in zip(records,names)})
         tsv(directory / 'contig_graph_aliases.tsv',
             [dict(contig=record[0], gfa_record=aliases[name]) for record, name in zip(records, names)], ['contig', 'gfa_record'])
-        for name in ('spades.log', 'warnings.log'):
+        for name in ('unicycler.log','spades.log','warnings.log'):
             if (temporary / name).is_file(): shutil.copy2(temporary / name, directory / name)
         row.update(outcome='used_second_assembly', contigs=len(records), total_length_bp=sum(len(seq) for _, seq in records),
                    elapsed_seconds=round(time.time() - started, 1))
@@ -1315,28 +1335,30 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
     except BaseException as exc:
         row.update(outcome='failed', reason=str(exc), elapsed_seconds=round(time.time() - started, 1), diagnostics=str(temporary))
         atomic_json(directory / 'result.json', row); ck.fail(stage, str(exc))
-        # Preserve the native SPAdes log/configuration and read pool for diagnosis.
+        # Preserve the native Unicycler log/configuration and read pool for diagnosis.
         raise
 
 
 def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
                 coding, orfs, pre, excluded, reads, warnings, ck, legacy_run=None, tax=None):
-    fdir = out / 'final'
+    fdir=out/'final'
+    fbindir=out/'bins/spraynpray' if getattr(args,'curation_workflow',False) else fdir/'bins'
+    pbindir=out/'work/preliminary_bins' if getattr(args,'curation_workflow',False) else out/'bins'
     tax_ranks = taxonomic_bin_ranks(args)
     outputs = [fdir / name for name in ('assembly/consolidated_contigs.fasta', 'assembly/contig_provenance.tsv',
-                                       'classification/contig_classification.tsv', 'classification/orfs.faa', 'binarena/binarena_input.tsv')]
-    mutable = [fdir / 'bins' / rank / 'summary.tsv' for rank in tax_ranks]
+                                       'classification/contig_classification.tsv','classification/orfs.faa','binarena/binarena_input.tsv','assembly/contig_metrics.tsv')]
+    mutable=[fbindir/rank/'summary.tsv' for rank in tax_ranks]
     inputs = [out / 'diamond/hits.tsv', out / 'work/coverage.tsv', *reads,
               out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')]
     inputs += [accepted[name] for name in sorted(accepted)]
     if accepted: inputs += list(nr_subset.reference_paths(out))
     if ck.get('final', inputs=inputs, options={'accepted': sorted(accepted)},
-              required=outputs + bin_outputs(fdir, tax_ranks), legacy_path=legacy_run, mutable_files=mutable):
+              required=outputs + bin_outputs(fdir,tax_ranks,bins=fbindir), legacy_path=legacy_run, mutable_files=mutable):
         try:
-            return read_summaries(fdir, tax_ranks)
+            return read_summaries(fdir,tax_ranks,bins=fbindir)
         except (OSError, ValueError, KeyError):
             ck.start('final', 'Regenerating incomplete bin summaries')
-    note('10   Second SPAdes assembly: fresh classification and final bins' if POOLED_SEEDS in accepted else
+    note('10   Second Unicycler assembly: fresh classification and final bins' if POOLED_SEEDS in accepted else
          '10   Retained initial assembly and final bins' if tax_ranks else
          '10   Retained contig assembly (no automatic bins)')
     # Assessment of an old final bin set must not be shown for regenerated bins.
@@ -1359,7 +1381,7 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
             src = list((n_.split()[0], s.upper()) for n_, s in fasta(accepted[name])); typ = 'reassembled'
             src_path = accepted[name]
         else:
-            src = [(c, seqs[c]) for c in final_groups[name]]; typ = 'original'; src_path = out / 'bins' / R / f'{safe}.fasta'
+            src = [(c, seqs[c]) for c in final_groups[name]]; typ = 'original'; src_path=pbindir/R/f'{safe}.fasta'
         for k, (sid, s) in enumerate(src, 1):
             fid = f'MH_{typ}_{safe}_{k:07d}'
             records.append((fid, s)); prov.append([fid, R, name, typ, str(src_path), sid])
@@ -1370,6 +1392,10 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
         w = csv.writer(fh, delimiter='\t', lineterminator='\n')
         w.writerow(['final_contig', 'source_rank', 'source_bin', 'source_type', 'source_fasta', 'source_record'])
         w.writerows(prov)
+    from bin._internal.metahopper_contigs import load_metrics,write_metrics
+    original_metrics=load_metrics(out/'assembly/source_metrics.tsv')
+    replacement_metrics=load_metrics(out/'reassembly'/R/POOLED_SEEDS/'contig_metrics.tsv') if accepted else {}
+    write_metrics(adir/'contig_metrics.tsv',{p[0]:(original_metrics if p[3]=='original' else replacement_metrics).get(p[5],dict(circular=None,assembler_depth=None)) for p in prov})
     fseqs = dict(records); fids = list(fseqs); flen = {c: len(s) for c, s in fseqs.items()}
     src_of = {p[0]: p[5] for p in prov if p[3] == 'original'}
     # Coverage: reuse preliminary values unless reassembled sequence exists (then remap).
@@ -1386,7 +1412,7 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
         final_hits = fdir / 'diamond/hits.tsv'; final_hits.parent.mkdir(exist_ok=True)
         _, metadata, database = nr_subset.reference_paths(out)
         if database.is_file() and (rdir / 're.faa').stat().st_size:
-            note('     Classifying SPAdes proteins against matched NR only; unmatched proteins cast no taxonomy vote')
+            note('     Classifying Unicycler proteins against matched NR only; unmatched proteins cast no taxonomy vote')
             run_diamond(runner, args, config, rdir / 're.faa', final_hits, out / 'work/final_diamond_tmp', 'final_diamond', reduced=True)
         else:
             final_hits.write_text('')
@@ -1418,14 +1444,14 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
                          fcoding, forfs, {c: v['orfs_with_hits'] for c, v in fcalls.items()}, fpre, set(), set())
     fparts = {r: tb.partition(final_calls, r, flen, args.min_bin_length, args.min_bin_contigs) for r in tax_ranks}
     flabels = {r: {c: tb.fallback_label(v, r) for c, v in final_calls.items()} for r in args.ranks}
-    summaries = (write_rank_bins(fdir / 'bins', tax_ranks, fparts, fseqs, fdir / 'classification' / 'unclassified_contigs.fasta')
+    summaries = (write_rank_bins(fbindir,tax_ranks, fparts, fseqs, fdir / 'classification' / 'unclassified_contigs.fasta')
                  if tax_ranks else {})
     fb = fdir / 'binarena'; fb.mkdir(exist_ok=True)
     columns = tb.ordinate(fseqs, args.binarena_kmers, args.binarena_methods, args.binarena_min_length,
                           args.binarena_max_contigs, args.binarena_force, args.binarena_seed, outdir=fb, log=note)
     write_binarena(fb / 'binarena_input.tsv', fids, fseqs, fcalls, flabels, R,
                    fparts.get(R, next(iter(fparts.values()), {})), fcov, fbreadth, fcoding, forfs, fpre, set(), columns, args.ranks)
-    produced = outputs + bin_outputs(fdir, tax_ranks)
+    produced = outputs + bin_outputs(fdir,tax_ranks,bins=fbindir)
     ck.done('final', [path for path in produced if path not in mutable], mutable_files=mutable)
     return summaries
 
@@ -1633,7 +1659,7 @@ def argument_parser(*, supervised=False, version=VERSION):
     """One public option definition for both workflows; no hidden pass-through flags."""
     mode = 'supervised' if supervised else 'unsupervised'
     purpose = ('Generate candidate bins and stop for manual review.' if supervised else
-               'Run binning and downstream analysis; optionally add a pooled SPAdes second assembly with --add-spades.')
+               'Run binning and downstream analysis; optionally add a pooled Unicycler second assembly with --add-unicycler.')
     p = argparse.ArgumentParser(
         description=f'MetaHopper {mode}: {purpose}', add_help=False, allow_abbrev=False,
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
@@ -1643,11 +1669,12 @@ def argument_parser(*, supervised=False, version=VERSION):
     p.add_argument('-1', '--read1', help='Forward reads; ignored with --resume, which reuses saved reads')
     p.add_argument('-2', '--read2', help='Reverse reads; ignored with --resume, which reuses saved reads')
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
-    p.add_argument('--resume', metavar='RUN_DIR', help='Continue a saved run; supervised: add -o NEW_DIR to reuse an existing analysis in a new curation run')
+    p.add_argument('--resume',nargs='?',const='__OUTPUT__',metavar='RUN_DIR', help='Continue a saved run; supervised: add -o NEW_DIR to reuse an existing analysis in a new curation run')
     p.add_argument('-t', '--threads', type=int, default=16, help='Worker threads; resume keeps the saved value unless supplied')
     p.add_argument('--memory', type=int, default=64, help='Memory in GB; resume keeps the saved value unless supplied')
     p.add_argument('--diamond-hits', help='Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings')
     p.add_argument('--assembly', help='Use this FASTA instead of MEGAHIT; reads are optional. Without reads, skip coverage, expansion, metabat2, comebin and taxvamb')
+    p.add_argument('--trusted-contigs',metavar='FASTA',help='Recruit raw reads against these trusted contigs before fastp and assembly; keep both mates when either maps; phyloFlash uses the full library')
     p.add_argument('--megahit-kmers', type=megahit_kmers, metavar='K,K,...',
                    help='Initial MEGAHIT k-mer sizes: odd integers 15..255, increasing with steps <=28; omitted uses MEGAHIT defaults')
     p.add_argument('--kraken2-db', dest='kraken2_profile_db', metavar='ABSOLUTE_DB_PATH',
@@ -1693,21 +1720,21 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--binarena-seed', type=int, default=42, help='Ordination random seed')
     g.add_argument('--binarena-include-excluded', action='store_true', help='Also ordinate excluded contigs; all remain listed in the feature table')
     g.add_argument('--skip-phyloflash', action='store_true', help='Skip the phyloFlash SSU survey (SPAdes, EMIRGE, positional coverage and interactive HTML)')
-    g = p.add_argument_group('pooled SPAdes second assembly (shared)')
+    g = p.add_argument_group('pooled Unicycler second assembly (shared)')
     spades = g.add_mutually_exclusive_group()
-    spades.add_argument('--add-spades', action='store_true',
-                        help='Add one pooled SPAdes assembly of QC reads mapped to classified SprayNPray contigs, then bin that assembly; off by default')
-    spades.add_argument('--skip-reassembly', dest='add_spades', action='store_false', default=False,
-                        help='Bin the initial assembly; the default when --add-spades is omitted')
+    spades.add_argument('--add-unicycler', action='store_true',
+                        help='Add one pooled Unicycler assembly of QC reads mapped to classified SprayNPray contigs, then bin that assembly; off by default')
+    spades.add_argument('--skip-reassembly', dest='add_unicycler', action='store_false', default=False,
+                        help='Bin the initial assembly; the default when --add-unicycler is omitted')
     g.add_argument('--reassemble-rank', default='genus', help='SprayNPray rank used to collect classified seed contigs into one read pool')
     g.add_argument('--reassemble-categories', default='all', help='Comma-separated seed domains, or all classified bins; fully Unclassified bins are excluded')
     g.add_argument('--max-bin-mbp', type=float, default=0, help='Exclude individual seed bins above this size in Mbp; 0 means no size limit')
-    g.add_argument('--reassembly-timeout-h', type=float, default=0, help='Timeout for the pooled SPAdes assembly in hours; 0 disables it')
+    g.add_argument('--reassembly-timeout-h', type=float, default=0, help='Timeout for the pooled Unicycler assembly in hours; 0 disables it')
     if supervised:
         g = p.add_argument_group('supervised workflow only')
         g.add_argument('--refresh-report', metavar='RUN_DIR', help='Refresh a completed supervised report without running analyses')
         g.add_argument('--seed', type=int, default=42, help='Candidate binner random seed')
-        p.epilog = ('Supervised mode bins the initial assembly for manual review. With --add-spades, pool QC reads mapped to classified SprayNPray contigs, run SPAdes once, then bin the second assembly. '
+        p.epilog = ('Supervised mode bins the initial assembly for manual review. With --add-unicycler, pool QC reads mapped to classified SprayNPray contigs, run Unicycler once, then bin the second assembly. '
                     'Use --resume RUN to continue, or --resume RUN -o NEW_DIR to reuse saved results in a new curation run. '
                     'Use helper_scripts/metahopper_expand.py after exporting curated bins.')
     else:
@@ -1754,6 +1781,7 @@ def ignore_resume_reads(args, supplied):
 
 
 def validate_options(args):
+    if getattr(args,'trusted_contigs',None) and not args.read1:raise ValueError('--trusted-contigs requires reads')
     if args.read2 and not args.read1:
         raise ValueError('-2 requires -1; supply --assembly alone for an assembly-only run')
     args.binning = binning_methods(args.binning)
@@ -1766,11 +1794,14 @@ def parse_args(argv=None):
     tokens = list(sys.argv[1:] if argv is None else argv)
     args = p.parse_args(tokens)
     try:
+        if args.resume=='__OUTPUT__':
+            if not args.out:p.error('--resume without a directory requires -o RUN_DIR')
+            args.resume=args.out
         if args.resume:
             if args.out and Path(args.out).expanduser().resolve() != Path(args.resume).expanduser().resolve():
                 raise ValueError('Unsupervised --resume continues the same directory; use the supervised command with -o NEW_DIR to reuse an analysis')
             saved = json.loads((Path(args.resume) / 'run.json').read_text())['arguments']
-            saved['add_spades'] = spades_requested(argparse.Namespace(**saved))
+            saved['add_unicycler'] = unicycler_requested(argparse.Namespace(**saved))
             saved.pop('skip_reassembly', None)
             saved['binning'] = saved_binning(saved)
             saved['binning_schema'] = 2

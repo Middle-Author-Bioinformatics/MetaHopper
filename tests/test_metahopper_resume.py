@@ -111,7 +111,7 @@ class PipelineTests(unittest.TestCase):
         self.config = write(self.root / 'config.json', json.dumps({'diamond_db': str(database), 'taxdump': str(taxdump)}))
         self.tokens = ['-1', str(self.raw), '--assembly', str(self.assembly), '-o', str(self.out), '-c', str(self.config),
                        '--prefilter', 'none', '--skip-phyloflash', '--inspect', 'off', '--ranks', 'phylum,genus',
-                       '--min-bin-length', '1000', '--checkm', '--binning', 'spraynpray', '--scg-hmm', str(self.hmm), '--add-spades']
+                       '--min-bin-length', '1000', '--checkm', '--binning', 'spraynpray', '--scg-hmm', str(self.hmm), '--add-unicycler']
         self.counts = Counter(); self.fail_tool = None; self.fail_label = None
         self.real_validate = pipeline.validate
         self.patches = [patch.object(pipeline, 'validate'), patch.object(pipeline, 'Taxonomy', return_value=object()),
@@ -161,10 +161,10 @@ class PipelineTests(unittest.TestCase):
             seqs = pipeline.load_sequences(value('-i'))
             write(value('-a'), ''.join(f'>{cid}_1 # 1 # 900 # 1 # ID=x\nMMMM\n' for cid in seqs))
             write(value('-o'), '##gff-version 3\n')
-        elif tool == 'spades.py':
+        elif tool == 'unicycler':
             sequence = 'A' * 1000 + 'G' * 1000
-            write(value('-o') / 'contigs.fasta', '>1\n' + sequence + '\n')
-            write(value('-o') / 'assembly_graph_with_scaffolds.gfa', 'S\t1\t' + sequence + '\n')
+            write(value('-o') / 'assembly.fasta', '>1\n' + sequence + '\n')
+            write(value('-o') / 'assembly.gfa', 'S\t1\t' + sequence + '\n')
         elif tool == 'minimap2':
             source = pipeline.load_sequences(Path(args[-1]))
             write(kwargs['stdout'], ''.join(f'{cid}\t{len(seq)}\t0\t{len(seq)}\t+\ttarget\t2000\t0\t{len(seq)}\t{len(seq)}\t{len(seq)}\t60\n'
@@ -210,7 +210,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_existing_output_auto_reuses_heavy_steps_including_final_and_checkm(self):
         self.execute(); first = self.counts.copy()
-        self.assertEqual(first['spades.py'], 1); self.assertEqual(first['final_mapping'], 1)
+        self.assertEqual(first['unicycler'], 1); self.assertEqual(first['final_mapping'], 1)
         self.assertFalse(list((self.out / 'work/read_pools').glob('*.fq.gz')))
         self.execute()
         self.assertEqual(self.counts, first)
@@ -221,9 +221,9 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('95.00', (self.out / (self.out.name + '.html')).read_text())
 
     def test_default_skips_second_assembly_and_read_pools_but_keeps_bins_and_quality(self):
-        self.tokens.remove('--add-spades')
+        self.tokens.remove('--add-unicycler')
         self.execute()
-        self.assertEqual(self.counts['spades.py'], 0)
+        self.assertEqual(self.counts['unicycler'], 0)
         self.assertEqual(self.counts['diamond_reduced'], 0)
         self.assertFalse(list((self.out / 'work/read_pools').glob('*.fq.gz')))
         self.assertFalse((self.out / 'reassembly').exists())
@@ -231,47 +231,42 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue((self.out / 'final/checkm.tsv').is_file())
         self.assertTrue((self.out / (self.out.name + '.html')).is_file())
         saved = json.loads((self.out / 'run.json').read_text())
-        self.assertFalse(saved['arguments']['add_spades'])
+        self.assertFalse(saved['arguments']['add_unicycler'])
         records = pipeline.load_sequences(self.out / 'final/assembly/consolidated_contigs.fasta')
         self.assertCountEqual(records.values(), pipeline.load_sequences(self.assembly).values())
         first = self.counts.copy()
         self.execute(resume=True)
         self.assertEqual(self.counts, first)
 
-    def test_resume_preserves_old_enabled_spades_setting_without_repeating_work(self):
-        self.execute(); first = self.counts.copy()
-        path = self.out / 'run.json'
-        saved = json.loads(path.read_text())
-        saved['arguments'].pop('add_spades')
-        saved['arguments']['skip_reassembly'] = False
-        path.write_text(json.dumps(saved))
-        self.execute(resume=True)
-        self.assertEqual(self.counts, first)
-        self.assertTrue(json.loads(path.read_text())['arguments']['add_spades'])
+    def test_old_spades_setting_does_not_silently_enable_unicycler(self):
+        # A saved SPAdes request is not authorization to change assemblers.
+        for saved in ({'add_spades': True}, {'skip_reassembly': False}):
+            self.assertFalse(pipeline.unicycler_requested(argparse.Namespace(**saved)))
+        self.assertTrue(pipeline.unicycler_requested(argparse.Namespace(add_unicycler=True)))
 
     def test_resume_preserves_old_skipped_spades_setting(self):
-        self.tokens.remove('--add-spades')
+        self.tokens.remove('--add-unicycler')
         self.execute(); first = self.counts.copy()
         path = self.out / 'run.json'
         saved = json.loads(path.read_text())
-        saved['arguments'].pop('add_spades')
+        saved['arguments'].pop('add_unicycler')
         saved['arguments']['skip_reassembly'] = True
         path.write_text(json.dumps(saved))
         self.execute(resume=True)
         self.assertEqual(self.counts, first)
-        self.assertFalse(json.loads(path.read_text())['arguments']['add_spades'])
+        self.assertFalse(json.loads(path.read_text())['arguments']['add_unicycler'])
 
     def test_default_preflight_does_not_require_spades(self):
-        self.tokens.remove('--add-spades')
+        self.tokens.remove('--add-unicycler')
         args = pipeline.parse_args(self.tokens)
         config = json.loads(self.config.read_text())
         config['tools'] = {name: ['available-core-tool'] for name in ('fastp', 'bwa', 'prodigal', 'diamond', 'checkm', 'quast', 'hmmsearch')}
         with patch.object(pipeline.shutil, 'which', side_effect=lambda name: '/available' if name == 'available-core-tool' else None), \
              patch('bin.metahopper_binning.probe', return_value=['synthetic tool']) as probe:
             self.real_validate(args, config)
-            self.assertNotIn('spades.py', [call.args[1] for call in probe.call_args_list])
-            args.add_spades = True
-            with self.assertRaisesRegex(ValueError, 'Missing executable for spades.py'):
+            self.assertNotIn('unicycler', [call.args[1] for call in probe.call_args_list])
+            args.add_unicycler = True
+            with self.assertRaisesRegex(ValueError, 'Missing executable for unicycler'):
                 self.real_validate(args, config)
 
     def test_spades_seed_mapping_is_more_sensitive_than_coverage_mapping(self):
@@ -283,7 +278,7 @@ class PipelineTests(unittest.TestCase):
         seeds=next(k for label,k in calls if label=='qc_seed_mapping')
         self.assertTrue(coverage['strict']);self.assertIsNone(coverage.get('pools'))
         self.assertFalse(seeds['strict']);self.assertTrue(seeds['mapped_orphans']);self.assertIsNotNone(seeds['pools'])
-        self.assertEqual(self.counts['spades.py'],1)
+        self.assertEqual(self.counts['unicycler'],1)
 
     def test_domain_only_bacterial_and_viral_bins_recruit_but_fully_unknown_does_not(self):
         self.assembly.write_text(''.join(f'>{cid}\n'+base*1000+'\n' for cid,base in [('c1','A'),('c2','C'),('c3','G'),('c4','T')]))
@@ -305,7 +300,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(seeds['c2'],pipeline.POOLED_SEEDS)
         self.assertEqual(seeds['c3'],pipeline.POOLED_SEEDS)
         self.assertNotIn('c4',seeds)
-        self.assertEqual(self.counts['spades.py'],1)
+        self.assertEqual(self.counts['unicycler'],1)
 
     def test_unmatched_spades_proteins_do_not_inherit_the_seed_taxonomy_or_drop_contigs(self):
         original_run=self.run_tool
@@ -329,7 +324,7 @@ class PipelineTests(unittest.TestCase):
         self.hmm.write_text(self.hmm.read_text().replace('20 20','21 21'))
         self.execute(resume=True)
         self.assertEqual(self.counts['hmmsearch'],before['hmmsearch']+2)
-        for key in ('spades.py','diamond','mapping','final_mapping','prodigal'):
+        for key in ('unicycler','diamond','mapping','final_mapping','prodigal'):
             self.assertEqual(self.counts[key],before[key],key)
 
     def test_final_quality_is_automatic_and_packaged_without_the_checkm_flag(self):
@@ -353,7 +348,7 @@ class PipelineTests(unittest.TestCase):
         report = self.out / 'final/quast/genus__Sodalis/report.tsv'
         report.unlink()
         self.execute(resume=True)
-        self.assertEqual(self.counts['spades.py'], first['spades.py'])
+        self.assertEqual(self.counts['unicycler'], first['unicycler'])
         self.assertEqual(self.counts['mapping'], first['mapping'])
         self.assertEqual(self.counts['quast'], first['quast'] + 2)
         self.assertTrue(report.is_file())
@@ -362,10 +357,10 @@ class PipelineTests(unittest.TestCase):
         original = self.run_tool
         def run(tool, arguments, label, **kwargs):
             original(tool, arguments, label, **kwargs)
-            if tool == 'spades.py':
+            if tool == 'unicycler':
                 destination = Path(arguments[arguments.index('-o') + 1])
-                write(destination / 'contigs.fasta', '>short\n' + 'A' * 1000 + '\n')
-                (destination / 'assembly_graph_with_scaffolds.gfa').unlink()
+                write(destination / 'assembly.fasta', '>short\n' + 'A' * 1000 + '\n')
+                (destination / 'assembly.gfa').unlink()
         with patch.object(pipeline.Runner, 'run', side_effect=run): self.execute()
         records = pipeline.load_sequences(self.out / 'final/assembly/consolidated_contigs.fasta')
         self.assertEqual(list(records.values()), ['A' * 1000])
@@ -410,7 +405,7 @@ class PipelineTests(unittest.TestCase):
             rows = list(csv.DictReader(handle, delimiter='\t'))
         self.assertTrue(rows)
         self.assertTrue(all(not row['bin'] for row in rows))
-        self.assertEqual(self.counts['spades.py'], 0)
+        self.assertEqual(self.counts['unicycler'], 0)
         self.assertEqual(self.counts['checkm'], 0)
         steps = json.loads((self.out / 'pipeline_status.json').read_text())['steps']
         for stage in ('preliminary_bins', 'reassembly', 'checkm'):
@@ -435,7 +430,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(saved['arguments']['requested_binning'], list(pipeline.BINNING_METHODS))
         self.assertEqual({r['method'] for r in saved['arguments']['skipped_binning']}, {'metabat2','comebin','taxvamb'})
         self.assertTrue(any('WARNING:' in m and 'metabat2, comebin, taxvamb' in m for m in messages))
-        for tool in ('fastp', 'phyloFlash.pl', 'mapping', 'final_mapping', 'spades.py'):
+        for tool in ('fastp', 'phyloFlash.pl', 'mapping', 'final_mapping', 'unicycler'):
             self.assertEqual(self.counts[tool], 0, tool)
         with (self.out / 'final/binarena/binarena_input.tsv').open() as handle:
             rows = list(csv.DictReader(handle, delimiter='\t'))
@@ -502,7 +497,7 @@ class PipelineTests(unittest.TestCase):
     def test_force_overwrite_reruns_and_is_not_sticky_on_resume(self):
         self.execute(); first = self.counts.copy()
         self.execute(['--force-overwrite'], resume=True)
-        for key in ('fastp', 'diamond', 'prodigal', 'spades.py', 'mapping', 'final_mapping', 'ordination', 'checkm', 'votes'):
+        for key in ('fastp', 'diamond', 'prodigal', 'unicycler', 'mapping', 'final_mapping', 'ordination', 'checkm', 'votes'):
             self.assertEqual(self.counts[key], first[key] * 2, key)
         forced = self.counts.copy(); self.execute(resume=True)
         self.assertEqual(self.counts, forced)
@@ -512,7 +507,7 @@ class PipelineTests(unittest.TestCase):
         (self.out / 'final/binarena/binarena_input.tsv').unlink()
         self.execute()
         self.assertEqual(self.counts['diamond_nr'], first['diamond_nr'])
-        self.assertEqual(self.counts['spades.py'], first['spades.py'])
+        self.assertEqual(self.counts['unicycler'], first['unicycler'])
         self.assertEqual(self.counts['final_mapping'], first['final_mapping'] + 1)
 
     def test_failed_checkm_is_retried_without_other_heavy_steps(self):
@@ -535,24 +530,24 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.counts['diamond_nr'], first['diamond_nr'] + 1)
 
     def test_failed_candidate_keeps_pools_and_retries_instead_of_becoming_permanent_fallback(self):
-        self.fail_tool = 'spades.py'
+        self.fail_tool = 'unicycler'
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit): self.execute()
         first = self.counts.copy()
         self.assertTrue(list((self.out / 'work/read_pools').glob('*.fq.gz')))
         self.execute()
         self.assertEqual(self.counts['mapping'], first['mapping'])
-        self.assertEqual(self.counts['spades.py'], first['spades.py'] + 1)
+        self.assertEqual(self.counts['unicycler'], first['unicycler'] + 1)
         result = json.loads((self.out / 'reassembly/genus/pooled/result.json').read_text())
         self.assertEqual(result['outcome'], 'used_second_assembly')
 
     def test_unfinished_bin_with_missing_pool_regenerates_mapping(self):
-        self.fail_tool = 'spades.py'
+        self.fail_tool = 'unicycler'
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit): self.execute()
         first = self.counts.copy()
         for path in (self.out / 'work/read_pools').glob('*.fq.gz'): path.unlink()
         self.execute()
         self.assertEqual(self.counts['mapping'], first['mapping'] + 1)
-        self.assertEqual(self.counts['spades.py'], first['spades.py'] + 1)
+        self.assertEqual(self.counts['unicycler'], first['unicycler'] + 1)
 
     def test_force_is_passed_to_per_bin_annotation(self):
         def annotate(root, config, rank, *args, **kwargs):
@@ -583,7 +578,7 @@ class PipelineTests(unittest.TestCase):
         (self.out / 'pipeline_status.json').unlink()
         (self.out / 'classification/votes.json.gz').unlink()
         self.execute()
-        for key in ('fastp', 'diamond', 'prodigal', 'spades.py', 'mapping', 'final_mapping', 'ordination', 'checkm'):
+        for key in ('fastp', 'diamond', 'prodigal', 'unicycler', 'mapping', 'final_mapping', 'ordination', 'checkm'):
             self.assertEqual(self.counts[key], first[key], key)
 
     def test_resume_accepts_explicit_new_options_and_new_defaults(self):

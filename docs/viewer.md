@@ -26,7 +26,7 @@ enables saved-bin ZIP downloads. Files stay on your computer. See
 
 ## One-shot report
 
-The remaining annotation/download controls describe the **MetaHopper-unsupervised.py** report.
+The remaining annotation/download controls describe the **MetaHopper.py** report.
 
 For offline sharing, required sequence/graph files, and package-size tradeoffs,
 see [Share a portable report](sharing.md).

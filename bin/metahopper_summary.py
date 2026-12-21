@@ -29,9 +29,9 @@ def collect(runs, rank='genus'):
                       bins=0, bins_with_quality=0, annotated_bins=0, pathway_status='unavailable', note='')
         samples.append(sample)
         analysis = run / 'initial' if (run / 'v2_run.json').is_file() else run
-        if not (analysis / 'final/bins').is_dir():
+        layout = RunLayout(analysis, 'auto')
+        if not layout.bins_dir.is_dir():
             sample['note'] = 'No saved final bins'; continue
-        layout = RunLayout(analysis, 'final')
         annotations = {(r.get('rank'), r.get('bin')): r for r in collect_annotation_rows(layout)}
         for row in collect_bins(layout, True):
             if row['rank'] != rank: continue

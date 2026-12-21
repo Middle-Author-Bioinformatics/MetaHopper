@@ -24,7 +24,7 @@ PROFILES = {'sensitive': (99, 50, 400), 'standard': (95, 60, 200), 'specific': (
 def load_config(path):
     path = Path(path).expanduser().resolve()
     config = json.loads(path.read_text())
-    for key in ('diamond_db', 'taxdump', 'phyloflash_db', 'bakta_db', 'annotation_metadata', 'pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config'):
+    for key in ('diamond_db', 'taxdump', 'phyloflash_db', 'bakta_db', 'annotation_metadata', 'pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config', 'scg_hmm'):
         if config.get(key): config[key] = str((path.parent / Path(os.path.expandvars(config[key])).expanduser()).resolve())
     return config
 
@@ -80,19 +80,22 @@ def metabat_profiles(work, tools, threads, seed=42, minimum_bin=50000):
 
 
 def candidate_registry(root):
-    state = json.loads((root / 'v2_run.json').read_text())
+    from bin._internal.metahopper_layout import state as load_state,analysis_root,binning_work
+    state=load_state(root)
+    flat=state.get('workflow')=='curation'
     methods = legacy.saved_binning(state)
     tax_ranks = state.get('taxonomy_ranks', b.RANKS[1:] if state.get('binning_schema', 1) < 2 else RANKS)
-    initial = root / 'initial/final'
+    initial=analysis_root(root)/'final'
     catalogue = initial / 'assembly/consolidated_contigs.fasta'
     seqs = dict(b.fasta(catalogue))
     calls = {r['contig']: r for r in b.read_table(initial / 'classification/contig_classification.tsv', ['contig'])}
     bins = []
-    folders = [(f'taxonomy_{rank}', rank, initial / 'bins' / rank) for rank in tax_ranks] if 'spraynpray' in methods else []
-    folders += [(p.name, '', p / 'bins') for p in sorted((root / 'binning').glob('*'))
-                if p.is_dir() and '.previous-' not in p.name and (p / 'result.json').is_file()
+    folders = [(f'taxonomy_{rank}', rank, (root/'bins/spraynpray' if flat else initial/'bins')/rank) for rank in tax_ranks] if 'spraynpray' in methods else []
+    work=binning_work(root)
+    folders += [(p.name,'',(root/'bins'/p.name) if flat else p/'bins') for p in sorted(work.glob('*'))
+                if p.is_dir() and '.previous-' not in p.name and (p/'result.json').is_file()
                 and ('metabat2' if p.name.startswith('metabat2_') else p.name) in methods
-                and json.loads((p / 'result.json').read_text()).get('status') == 'completed'] if (root / 'binning').exists() else []
+                and json.loads((p/'result.json').read_text()).get('status')=='completed'] if work.exists() else []
     for set_id, rank, folder in folders:
         for n, path in enumerate(sorted(folder.glob('*.fasta')), 1):
             records = list(b.fasta(path)); members = [cid for cid, _ in records]
@@ -119,7 +122,7 @@ def candidate_registry(root):
                   classification_sha256=b.sha(initial / 'classification/contig_classification.tsv'),
                   sets=[name for name, _, _ in folders])
     if state.get('skipped_binning'): record['backend_status'] = state['skipped_binning']
-    skipped = read_skip(root / 'binning') if 'comebin' in methods else None
+    skipped=read_skip(work) if 'comebin' in methods else None
     if skipped:
         record.setdefault('backend_status', []).append({key: skipped[key] for key in ('method', 'status', 'reason_code', 'reason', 'marker_evidence')})
     record['signature'] = digest(record)
@@ -296,9 +299,9 @@ def run(args, supplied):
                 # is restricted to composition/coverage binners.
                 initial_args.binning = ['spraynpray'] if methods else []
                 initial_args.requested_binning = list(initial_args.binning)
-                assembly = ('one pooled SPAdes second assembly followed by fresh candidate binning'
-                            if legacy.spades_requested(initial_args) else
-                            'binning the initial assembly; additional SPAdes assembly off (enable with --add-spades)')
+                assembly = ('one pooled Unicycler second assembly followed by fresh candidate binning'
+                            if legacy.unicycler_requested(initial_args) else
+                            'binning the initial assembly; additional Unicycler assembly off (enable with --add-unicycler)')
                 print('Supervised mode: coding-density rescue enabled; ' + assembly + '; manual expansion remains separate.', flush=True)
                 legacy.main(initial_args)
             if profile_db:
@@ -376,6 +379,9 @@ def run(args, supplied):
 def cli(argv=None):
     p = parser()
     tokens = list(sys.argv[1:] if argv is None else argv)
-    args = p.parse_args(tokens)
+    args=p.parse_args(tokens)
+    if args.resume=='__OUTPUT__':
+        if not args.out:p.error('--resume without a directory requires -o RUN_DIR')
+        args.resume=args.out
     try: run(args, legacy.supplied_options(p, tokens))
     except (ValueError, OSError, RuntimeError, KeyError, subprocess.SubprocessError) as exc: raise SystemExit('ERROR: ' + str(exc)) from None

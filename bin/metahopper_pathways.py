@@ -23,6 +23,8 @@ import time
 
 from bin._internal.metahopper_pathway_view import read_results, safe_name, safe_path, sha256
 
+from bin._internal.metahopper_layout import bins_directory
+
 HERE = Path(__file__).resolve().parents[1]
 MANAGED = {'-bin_dir', '--bin-dir', '-bin_ext', '--bin-ext', '-out', '--out', '-t', '--threads',
            '-j', '--jobs', '--hmm-dir', '--config', '--force', '--recursive', '--bakta-annotations'}
@@ -129,9 +131,9 @@ def target_directory(root, rank='genus', stage='final'):
     root = Path(root).resolve()
     rank = safe_name(rank)
     base = root / 'final' if stage == 'final' else root
-    if not (base / 'bins' / rank).is_dir():
-        raise ValueError('No ' + stage + ' bins at rank ' + rank + ': ' + str(base / 'bins' / rank))
-    for path in (base / 'bins' / rank).glob('*.fasta'):
+    if not (bins_directory(root,rank,stage)).is_dir():
+        raise ValueError('No ' + stage + ' bins at rank ' + rank + ': ' + str(bins_directory(root,rank,stage)))
+    for path in (bins_directory(root,rank,stage)).glob('*.fasta'):
         safe_path(path, root)
     return base / 'pathways' / rank
 
@@ -164,7 +166,7 @@ def bakta_inputs(root, config, rank, stage, threads, force=False, log=print):
     for row in result['bins']:
         name = row['bin']
         entry = dict(status=row['status'],reason=row.get('reason',''),
-                     input_sha256=sha256(base/'bins'/rank/(name+'.fasta')))
+                     input_sha256=sha256(bins_directory(root,rank,stage)/(name+'.fasta')))
         if row['status']=='completed':
             directory=root/row['output_directory']
             entry.update(genbank=str(directory/'annotation.gbff'),faa=str(directory/'annotation.faa'),
@@ -183,7 +185,7 @@ def run_pathways(root, config=None, rank='genus', stage='final', threads=16, job
     prefix, hmm, rules, extra = preflight_runtime(config, threads, jobs)
     base = root / 'final' if stage == 'final' else root
     annotation_manifest = base/'annotation'/rank/'pathway_inputs.json'
-    command = prefix + ['--bakta-annotations',str(annotation_manifest),'--bin-dir', str(base / 'bins' / rank), '--bin-ext', 'fasta', '--out', str(output),
+    command = prefix + ['--bakta-annotations',str(annotation_manifest),'--bin-dir', str(bins_directory(root,rank,stage)), '--bin-ext', 'fasta', '--out', str(output),
                         '--hmm-dir', str(hmm), '--config', str(rules), '-t', str(threads), '-j', str(jobs)] + extra
     if force:
         command.append('--force')

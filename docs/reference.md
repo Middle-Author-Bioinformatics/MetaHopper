@@ -1,206 +1,84 @@
 # Commands and defaults
 
-## Entry points
-
-All paths below are relative to a complete checkout. Use `--help` on each command
-for the installed revision. The Python used for the main pipeline and
-postprocessor must have numpy/scikit-learn/pysam; report-only modules use the
-standard library. External analyses need their configured tools/databases.
-
-| Command | Purpose |
-| --- | --- |
-| `python bin/metahopper_batch.py --help` | Run an explicit sample manifest sequentially with logs and status |
-| `python helper_scripts/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
-| `python bin/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
-| `python MetaHopper-supervised.py` | Reads → candidate bins → standalone curation report; optional quality with `--checkm` |
-| `python MetaHopper-supervised.py --help_all` | Complete supervised option reference with shared flags and phase restrictions |
-| `python helper_scripts/metahopper_expand.py -i RUN --bins FILE.tsv -o OUT` | Expand and assess the chosen bins; optional annotation |
-| `python helper_scripts/metahopper_kraken_db.py --help` | Extend a rebuildable mixed database with eukaryotic references as a new version |
-| `python bin/metahopper_config.py --add-tools --output CONFIG` | Add missing launchers, preserving custom settings and a backup |
-| `python bin/metahopper_diagnostics.py --name "First Last" --v2` | Save installation and CPU-binner checks |
-| `python MetaHopper-unsupervised.py` | Reads → taxonomic partitions → guarded final assembly → optional analyses/report |
-| `python bin/metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
-| `python bin/metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
-| `python bin/metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
-| `python bin/metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
-| `python helper_scripts/metahopper_pathways.py check` | Validate bundled HMM panel and executables |
-| `python helper_scripts/metahopper_pathways.py run -i RUN` | HMM pathway analysis on saved bins |
-| `python bin/metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
-| `python bin/metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
-| `python bin/metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
+`MetaHopper.py` is the single active pipeline. It stops for manual curation, with automatic candidate CheckM/QUAST. The four public downstream helpers are in `helper_scripts/`; internal commands are in `bin/`, retired entry points in `deprecated/`.
 
 ## Main pipeline flags
 
-Both active commands define their shared options in one parser. `-h`, `--help`
-and `--help_all` list every supported flag. Input, QC, filtering, taxonomy and
-BinaRena flags have the same names, types and meanings. The intentional binning
-defaults are documented in both help outputs: supervised runs request all three
-candidate methods; unsupervised runs request no additional binners by default.
+Run `python MetaHopper.py --help_all` for the installed option reference. The table below uses the same parser definitions. Shared arguments are defined once; unsupported options are rejected.
 
-Supervised-only options import saved preliminary results, refresh the curation
-report and select the candidate random seed. Unsupervised-only options control
-automatic reassembly, inspection and downstream annotation. Supplying an option
-from the wrong workflow is an error; no unknown options are forwarded.
-
-The tables below describe **MetaHopper-unsupervised.py**. For the curation route, see
-[MetaHopper-supervised.py usage](usage.md) and its `--help_all`; it controls stage timing and
-quality assessment itself.
-
-This table records the current parser defaults. `None` means not supplied;
-resource defaults are not universal sizing recommendations. Explicit resume
-options override saved arguments. See [usage](usage.md) and [reuse](resume.md)
-for behavior beyond the parser.
-
-### Inputs and resources
-
-| Option | Default | Description / choices |
+| Option | Default | Description |
 | --- | --- | --- |
+| `-h`, `--help`, `--help_all`, `--help-all` | `—` | Show all supported options and exit |
 | `--version` | `—` | show program's version number and exit |
-| `-1`, `--read1` | `None` |  |
-| `-2`, `--read2` | `None` |  |
-| `-o`, `--out` | `None` |  |
-| `-c`, `--config` | `None` |  |
-| `--assembly` | `None` | Skip MEGAHIT and use this FASTA |
-| `--assembly-graph` | `None` | GFA1 (.gfa or .gfa.gz) matching --assembly; retained for report graphs |
-| `--resume` | `None` | Continue a run; finished stages are reused |
-| `--force-overwrite` | `False` | Rerun enabled stages, ignoring successful checkpoints and per-bin caches |
-| `-t`, `--threads` | `16` |  |
-| `--memory` | `64` | GB |
+| `-1`, `--read1` | `—` | Forward reads; ignored with --resume, which reuses saved reads |
+| `-2`, `--read2` | `—` | Reverse reads; ignored with --resume, which reuses saved reads |
+| `-o`, `--out` | `—` |  |
+| `-c`, `--config` | `—` |  |
+| `--resume` | `—` | Continue a saved run; use -o RUN_DIR with bare --resume |
+| `-t`, `--threads` | `16` | Worker threads; resume keeps the saved value unless supplied |
+| `--memory` | `64` | Memory in GB; resume keeps the saved value unless supplied |
+| `--diamond-hits` | `—` | Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings |
+| `--assembly` | `—` | Use this FASTA instead of MEGAHIT; reads are optional. Without reads, skip coverage, expansion, metabat2, comebin and taxvamb |
+| `--trusted-contigs` | `—` | Recruit raw reads against these trusted contigs before fastp and assembly; keep both mates when either maps; phyloFlash uses the full library |
+| `--megahit-kmers` | `—` | Initial MEGAHIT k-mer sizes: odd integers 15..255, increasing with steps <=28; omitted uses MEGAHIT defaults |
+| `--kraken2-db` | `—` | Enable Kraken2 profiling with an existing preformatted database at this full path; also write an interactive taxonomic HTML report |
+| `--scg-hmm` | `—` | Single-copy-gene HMM file; defaults to config scg_hmm or the bundled 104 bacterial marker HMMs |
+| `--host` | `—` | Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported) |
+| `--qc-min-length` | `50` | Minimum passing read/merged-fragment length; quality thresholds are unchanged |
+| `--no-merge-reads` | `False` | Keep all passing pairs unmerged; passing orphans are still retained |
+| `--min-contig-len` | `1000` | Minimum contig length in bp |
+| `--prefilter` | `tiara` | Contig domain prefilter |
+| `--rescue-eukarya` | `True` | Rescue sampled contigs removed by Tiara/coding-density filtering when taxonomy supports Bacteria or Archaea |
+| `--max-orfs-per-contig` | `10` | Initial NR-search ORFs per contig, or 'all'; controls the matched-NR reference breadth |
+| `--orf-selection` | `spaced` | Select spaced ORFs or the first N when applying the ORF cap |
+| `--bitscore-range` | `0.9` | Retained hit bitscore fraction |
+| `--max-hits-per-orf` | `5` | Maximum hits per ORF used in voting |
+| `--min-support` | `0.5` | Minimum taxonomic vote support |
+| `--support-denominator` | `all` | Taxonomic vote denominator |
+| `--exclude-kingdoms` | `Metazoa,Viridiplantae` | Comma-separated kingdoms to exclude |
+| `--min-bin-length` | `50000` | Small taxonomic bins cascade to the next called higher rank |
+| `--min-bin-contigs` | `1` | Minimum taxonomic bin contig count |
+| `--binning` | `['metabat2', 'spraynpray']` | none skips all binning; all runs spraynpray, metabat2, comebin and taxvamb. spraynpray makes genus-level taxonomic partitions; metabat is an alias for metabat2. Accepts comma-separated or space-separated methods. Without reads, metabat2/comebin/taxvamb are skipped with a warning. Defaults to metabat2 and spraynpray; comebin and taxvamb are opt-in. The initial SprayNPray seed pass is internal; this list selects the final bin sets |
+| `--checkm` | `True` | CheckM and QUAST quality assessment; enabled by default for final bins in this workflow |
+| `--binarena-kmers` | `[4, 5, 6]` | Composition k-mer sizes |
+| `--binarena-methods` | `['pca']` | Ordination methods |
+| `--binarena-min-length` | `1000` | Minimum contig length for ordination |
+| `--binarena-max-contigs` | `20000` | Ordination contig limit |
+| `--binarena-force` | `False` | Allow ordination above the contig limit |
+| `--binarena-seed` | `42` | Ordination random seed |
+| `--binarena-include-excluded` | `False` | Also ordinate excluded contigs; all remain listed in the feature table |
+| `--skip-phyloflash` | `False` | Skip the phyloFlash SSU survey (SPAdes, EMIRGE, positional coverage and interactive HTML) |
+| `--add-unicycler` | `False` | Add one pooled Unicycler assembly of QC reads mapped to classified SprayNPray contigs, then bin that assembly; off by default |
+| `--skip-reassembly` | `False` | Bin the initial assembly; the default when --add-unicycler is omitted |
+| `--reassemble-rank` | `genus` | SprayNPray rank used to collect classified seed contigs into one read pool |
+| `--reassemble-categories` | `all` | Comma-separated seed domains, or all classified bins; fully Unclassified bins are excluded |
+| `--max-bin-mbp` | `0` | Exclude individual seed bins above this size in Mbp; 0 means no size limit |
+| `--reassembly-timeout-h` | `0` | Timeout for the pooled Unicycler assembly in hours; 0 disables it |
+| `--refresh-report` | `—` | Refresh a completed curation report without running analyses |
+| `--seed` | `42` | Candidate binner random seed |
 
-### Read QC and retention
+## Downstream commands
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `--qc-min-length` | `50` | Minimum retained read/merged-fragment length in bp |
-| `--no-merge-reads` | `False` | Disable overlap merging; passing orphans remain retained |
+| Command | Result |
+| --- | --- |
+| `helper_scripts/metahopper_export.py -i RUN --bins FILE.tsv -o OUT` | Exact bin FASTA directory |
+| `helper_scripts/metahopper_export.py -i RUN --path FILE.tsv -o OUT.fasta` | Graph-path sequence |
+| `helper_scripts/metahopper_expand.py -i RUN --bins FASTA_DIR -o OUT` | Per-bin Unicycler expansion, automatic QC and new report |
+| `helper_scripts/metahopper_pathways.py -i FASTA_DIR -o OUT -c CONFIG` | Bakta, pathway evidence and interactive heatmap |
+| `helper_scripts/metahopper_summary.py -i PATHWAY_PARENT -o OUT` | Cross-sample workbook and interactive heatmap |
+| `MetaHopper.py --refresh-report RUN` | Refresh a completed candidate HTML without rerunning analysis |
 
-See [read QC](read-qc.md) for stream accounting and compatibility with old runs.
-
-### Host subtraction
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `--host FASTA` | `None` | Host reference to subtract after QC, before MEGAHIT; plain or gzip |
-
-See [host subtraction](host-filtering.md) for reference choice and limitations.
-
-### Contigs and prefilter
-
-| Option | Default | Description / choices |
-| --- | --- | --- |
-| `--min-contig-len` | `1000` | Contig length filter (bp), preliminary and reassembled |
-| `--prefilter` | `tiara` |  Choices: tiara, none. |
-| `--rescue-eukarya` | `True` | Coding-density and sampled taxonomy rescue; enabled by default with fixed internal thresholds |
-
-### Diamond and taxonomy vote (7.4 algorithm)
-
-| Option | Default | Description / choices |
-| --- | --- | --- |
-| `--max-orfs-per-contig` | `10` | ORFs searched per contig, or 'all' |
-| `--orf-selection` | `spaced` | Which ORFs when a contig has more than the cap: evenly spaced along the contig, or the first N Choices: spaced, first. |
-| `--bitscore-range` | `0.9` |  |
-| `--max-hits-per-orf` | `5` |  |
-| `--min-support` | `0.5` |  |
-| `--support-denominator` | `all` |  Choices: all, named. |
-| `--exclude-kingdoms` | `Metazoa,Viridiplantae` |  |
-
-### Bins
-
-| Option | Default | Description / choices |
-| --- | --- | --- |
-| `--ranks` | `['phylum', 'class', 'order', 'family', 'genus', 'species']` | Comma list of partition ranks |
-| `--min-bin-length` | `50000` | Smaller bins cascade to the next called higher rank |
-| `--min-bin-contigs` | `1` |  |
-
-### Reassembly
-
-| Option | Default | Description / choices |
-| --- | --- | --- |
-| `--skip-reassembly` | `False` |  |
-| `--reassemble-rank` | `genus` |  |
-| `--reassemble-categories` | `Bacteria,Archaea` |  |
-| `--max-bin-mbp` | `20` |  |
-| `--target-coverage` | `200` |  |
-| `--reassembly-timeout-h` | `4` |  |
-| `--mode` | `bold` |  Choices: bold, normal, conservative. |
-| `--min-retained` | `0.95` |  |
-| `--max-length-inflation` | `1.25` |  |
-
-### Additional genome bin versions
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `--binning metabat2 comebin taxvamb` | off | Run one or more chosen backends on retained prokaryotic contigs |
-| `--binning none` | — | Disable saved binning choices on resume |
-
-See [binning](secondary-binning.md) for installation and outputs.
-
-### Binarena and report
-
-| Option | Default | Description / choices |
-| --- | --- | --- |
-| `--binarena-kmers` | `[4, 5, 6]` |  |
-| `--binarena-methods` | `['pca']` |  |
-| `--binarena-min-length` | `1000` |  |
-| `--binarena-max-contigs` | `20000` |  |
-| `--binarena-force` | `False` |  |
-| `--binarena-seed` | `42` |  |
-| `--binarena-include-excluded` | `False` | Also ordinate Tiara/kingdom-excluded contigs (they are always listed in the table) |
-| `--inspect` | `endosymbionts` | 7.4 coverage/junction inspection (needs bowtie2 + samtools; trees need --references) Choices: endosymbionts, all, off. |
-| `--references` | `None` | Reference-genome folder for inspection trees |
-| `--report-max-points` | `25000` |  |
-| `--skip-report` | `False` |  |
-| `--skip-portable` | `False` | Skip the results-only ZIP |
-| `--skip-phyloflash` | `False` |  |
-| `--checkm` | `False` | Run CheckM on final bins (off by default) |
-
-### Per-bin annotation
-
-| Option | Default | Description / choices |
-| --- | --- | --- |
-| `--annotate` | `None` | Annotate final bacterial bins; requires config.bakta_db Choices: bakta. |
-| `--annotation-rank` | `genus` | Annotate one rank to avoid duplicating nested bins |
-| `--annotation-mode` | `meta` | Bakta CDS prediction mode Choices: meta, single. |
-| `--annotation-translation-table` | `11` | Default code; recognized code-4 taxa and annotation_metadata can override it Choices: 4, 11, 25. |
-| `--annotation-timeout-h` | `6` | Per-bin Bakta timeout; 0 disables it |
-| `--pathways` | `None` | Run HMM pathway annotation before report generation Choices: pathwaygenie. |
-| `--pathway-rank` | `genus` | One rank for HMM pathway annotation (default genus) |
-| `--pathway-jobs` | `3` | Concurrent bins; shares the --threads worker budget |
-
-## Important report/graph overrides
-
-The report's `--graph-max-nodes` and catalogue command's `--max-nodes` default to
-4,000,000 per source, separate from the interactive node limit. Large display
-catalogues retain complete two-link mapped-contig neighborhoods. Embedded graph
-JSON is limited to 32 MiB. `--skip-graphs` is a **report-generator** option, not a
-main-pipeline flag. Add matching preliminary sources with report `--graph GFA`.
-See [graphs](graphs.md) before increasing limits.
-
-The report's `--apply-split TSV`, `--split-outdir` and `--contigs` support applying
-exported manual assignments to FASTA. Read their installed `--help` and preserve
-original results. Browser manual assignments do not automatically rewrite the
-backend's bin FASTAs or launch downstream analyses.
+See [the workflow](usage.md), [output layout](results.md) and [helpers](helpers.md).
 
 ## Development validation
 
-Run Python regressions from the checkout:
-
 ```bash
 python -m unittest discover -s tests -t . -p 'test_*.py' -v
-node tests/test_bin_figures.cjs
-node tests/test_annotation_browser.cjs
-node tests/test_pathway_browser.cjs
-node tests/test_report_controls.cjs
-node tests/test_graph_interactions.cjs
-node tests/test_gene_content_browser.cjs
+node tests/test_v2_browser.cjs
+node tests/test_v2_graph.cjs
+node tests/test_scg.cjs
+python tests/curation_smoke.py
+python -m mkdocs build --strict
 ```
 
-`test_report_frontend.cjs` additionally accepts a generated report path; its
-historical default fixture is not bundled in this checkout. Generate a suitable
-fixture/report before invoking it. The tests exercise parsing, provenance,
-matching, cache/failure isolation and report logic with fixtures/fake tools or
-DOM/canvas harnesses. They do not establish real-tool installation, browser
-visual correctness or biological validity. Use a representative real sample
-before releasing changed scientific behavior.
-
-Build [documentation](documentation.md) separately with `python -m mkdocs build --strict`.
+The browser smoke test requires Playwright Chromium. Regression fixtures simulate external biological tools and check command contracts, caching, routing and report behavior; validate scientific performance on representative real data with the installed tools.

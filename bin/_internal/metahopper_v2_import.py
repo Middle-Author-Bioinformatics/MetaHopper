@@ -26,9 +26,9 @@ def source_lock(source):
 
 
 def read_source(root):
-    root = Path(root)
-    record = json.loads((root / 'v2_run.json').read_text())
-    return Path(record['source_run']) if record.get('source_run') else root / 'initial'
+    from bin._internal.metahopper_layout import analysis_root,state
+    root=Path(root);record=state(root)
+    return Path(record['source_run']) if record.get('source_run') else analysis_root(root)
 
 
 def preliminary_reference(source):
@@ -64,7 +64,8 @@ def source_context(source):
 
 def verify_import(root):
     """Recheck original inputs before reporting success or expanding an imported run."""
-    initial = Path(root) / 'initial'
+    from bin._internal.metahopper_layout import analysis_root
+    initial=analysis_root(root)
     path = initial / 'import_manifest.json'
     if not path.exists():
         if read_source(root) != initial: raise ValueError('Missing import manifest for imported source run')
