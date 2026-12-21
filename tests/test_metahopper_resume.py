@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import re
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -267,6 +268,28 @@ class PipelineTests(unittest.TestCase):
             self.assertNotIn('unicycler', [call.args[1] for call in probe.call_args_list])
             args.add_unicycler = True
             with self.assertRaisesRegex(ValueError, 'Missing executable for unicycler'):
+                self.real_validate(args, config)
+
+    def test_unicycler_preflight_accepts_advanced_option_hidden_from_basic_help(self):
+        from bin import metahopper_binning as b
+        args = pipeline.parse_args(self.tokens)
+        config = json.loads(self.config.read_text())
+        config['tools'] = {name: [sys.executable] for name in ('fastp', 'bwa', 'prodigal', 'diamond', 'checkm', 'quast', 'hmmsearch')}
+        executable = write(self.root / 'unicycler.py',
+                           "import sys\nprint('--mode --help_all')\n"
+                           "if '--help_all' in sys.argv: print('--spades_options')\n")
+        config['tools']['unicycler'] = [sys.executable, str(executable)]
+        actual_probe = b.probe
+        # This reproduces the installed tool: basic help succeeds but hides the option.
+        with self.assertRaisesRegex(ValueError, 'Incompatible/unavailable unicycler'):
+            actual_probe(config['tools'], 'unicycler', ['--help'], ['--mode', '--spades_options'])
+        def probe(tools, name, flags, required=()):
+            return actual_probe(tools, name, flags, required) if name == 'unicycler' else {}
+        with patch.object(b, 'probe', side_effect=probe):
+            self.real_validate(args, config)
+            # Keep rejecting a genuinely unsupported installation.
+            executable.write_text("print('--mode --help_all')\n")
+            with self.assertRaisesRegex(ValueError, 'Incompatible/unavailable unicycler'):
                 self.real_validate(args, config)
 
     def test_spades_seed_mapping_is_more_sensitive_than_coverage_mapping(self):
