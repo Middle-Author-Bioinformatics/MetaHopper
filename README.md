@@ -23,6 +23,9 @@ The [full manual](docs/index.md) is organized for installation, analysis,
 interpretation and server operation. It is readable here on GitHub and configured
 as a searchable **MkDocs / Read the Docs** site. The hosted manual is [metahopper.readthedocs.io](https://metahopper.readthedocs.io/en/latest/).
 
+The [single-file user manual](manual/MetaHopper_User_Manual.md) is also available
+for reading or editing in Markdown.
+
 | Task | Guide |
 | --- | --- |
 | Install all tools and reuse or download databases | [Full installation](docs/installation.md) |
