@@ -561,7 +561,7 @@ def validate(args, config):
         from bin._internal.metahopper_v2_quality import preflight
         config['tools'], args._candidate_quality_identity = preflight(config)
     if args.read1 and args.binning and unicycler_requested(args):
-        probe(config.get('tools',{}),'unicycler',['--help'],['--mode','--spades_options'])
+        probe(config.get('tools',{}),'unicycler',['--help_all'],['--mode','--spades_options'])
     if args.read1 and tax_ranks and args.inspect != 'off' and not (HERE / 'bin/metahopper_inspect.py').is_file():
         raise ValueError('bin/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
     if not (HERE / 'bin/metahopper_report.py').is_file() and not args.skip_report:
