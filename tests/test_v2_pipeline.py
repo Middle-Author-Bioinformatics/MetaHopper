@@ -730,7 +730,7 @@ class V2Tests(unittest.TestCase):
         (self.fixture/'qc/read_manifest.json').unlink()
         with self.assertRaisesRegex(SystemExit,'read_manifest'):self.imported_v2(['none'])
 
-    def test_imported_curated_selection_expands_from_original_full_reference_and_reads(self):
+    def test_imported_curated_selection_expands_from_individual_bins_and_original_reads(self):
         original=self.legacy_source();registry=self.imported_v2(['none'])
         data=dict(schema='metahopper-v2-selection-1',catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],baseline='taxonomy_genus',assignments={c:'Alpha' for c in original})
         selected=self.root/'imported_selection.json';selected.write_text(json.dumps(data));out=self.root/'expanded_import'
@@ -738,8 +738,9 @@ class V2Tests(unittest.TestCase):
         def mapping(runner,reference,reads,threads,label,strict=False,contig_bins=None,pools=None,**kwargs):
             self.assertTrue(all(Path(p).is_relative_to(self.fixture) for p in reads))
             if pools:
-                self.assertEqual(reference,self.fixture/'megahit/final.contigs.fa')
-                self.assertEqual(set(contig_bins),set(original));self.assertIn('host',dict(b.fasta(reference)))
+                self.assertEqual(set(contig_bins),set(original));self.assertNotIn('host',dict(b.fasta(reference)))
+                self.assertEqual(set(dict(b.fasta(reference))),set(contig_bins))
+                self.assertTrue(kwargs['recruit_mates']);self.assertEqual(kwargs['minimum_mapq'],0)
                 for bid in set(contig_bins.values()):
                     for suffix in ('R1','R2'):
                         with gzip.open(pools.directory/(bid+'.'+suffix+'.fq.gz'),'wt') as handle:handle.write('@r\nACGT\n+\nIIII\n')
@@ -747,7 +748,7 @@ class V2Tests(unittest.TestCase):
                     pools.counts[bid]=2;pools.bases[bid]=8
             return {cid:10 for cid,_ in b.fasta(reference)},{}
         with patch.object(quality,'preflight',return_value=(config['tools'],self.identities)),patch.object(expansion,'stream_mapping',side_effect=mapping):
-            expansion.cli(['-i',str(self.output),'--bins',str(selected),'-o',str(out),'-c',str(self.config),'--modes','normal','--skip-annotation'])
+            expansion.cli(['-i',str(self.output),'--bins',str(selected),'-o',str(out),'-c',str(self.config),'--mode','normal'])
         self.assertEqual(json.loads((out/'chosen_bins.json').read_text())[0]['mode'],'normal')
         self.assertTrue((out/'metahopper_final_bins.zip').exists())
 
@@ -962,7 +963,7 @@ elif name=='comebin':
         with patch.object(quality, 'preflight', return_value=(self.tools, self.identities)), \
              patch.object(expansion, 'expand_versions', side_effect=versions), \
              self.assertRaisesRegex(SystemExit, 'Reached expansion with the exact curated FASTA membership'):
-            expansion.cli(['-i', str(self.output), '--bins', str(folder), '-o', str(out), '--skip-annotation'])
+            expansion.cli(['-i', str(self.output), '--bins', str(folder), '-o', str(out)])
         selected = json.loads((out / 'selection/selection.json').read_text())
         self.assertEqual(set(selected['bins'][0]['members']), set(self.records))
 
@@ -1003,43 +1004,105 @@ elif name=='comebin':
         (directory/'Duplicate.fasta').unlink();(directory/'Alpha.fasta').write_text(self.catalogue.read_text().replace('ACGT','TGCA'))
         with self.assertRaisesRegex(ValueError,'differs'):expansion.import_selection(directory,registry,calls)
 
-    def test_expansion_modes_inherit_seed_quality_guard_and_annotation_exact_chosen_fasta(self):
+    def expansion_mapping(self,runner,reference,reads,threads,label,strict=False,contig_bins=None,pools=None,**kwargs):
+        if pools:
+            import pysam
+            from bin._internal.core import route_group
+            sequences=dict(b.fasta(reference))
+            self.assertEqual(set(sequences),set(contig_bins))
+            self.assertEqual(len(set(contig_bins.values())),1)
+            self.assertFalse(strict);self.assertTrue(kwargs['recruit_mates']);self.assertEqual(kwargs['minimum_mapq'],0)
+            cid=next(iter(sequences))
+            header=pysam.AlignmentHeader.from_references(list(sequences),list(map(len,sequences.values())))
+            # This same template can be recruited by each bin; its second mate is unmapped.
+            left=pysam.AlignedSegment.fromstring(f'shared\t73\t{cid}\t1\t0\t4M\t*\t0\t0\tACGT\tIIII',header)
+            right=pysam.AlignedSegment.fromstring(f'shared\t133\t{cid}\t1\t0\t*\t=\t1\t0\tTGCA\tIIII',header)
+            self.assertEqual(route_group([left,right],True,contig_bins,pools,recruit_mates=kwargs['recruit_mates'],minimum_mapq=kwargs['minimum_mapq']),'accepted_template')
+        return {cid:10 for cid,_ in b.fasta(reference)},{}
+
+    def test_expansion_defaults_to_one_normal_assembly_and_never_runs_functional_analysis(self):
         registry=self.prepare_v2(['none']);source=self.selection_text(registry,self.root/'selection.tsv');out=self.root/'expanded'
-        config=json.loads(self.config.read_text());config['tools']['minimap2']=[sys.executable,str(self.qtool),'minimap2'];b.atomic_json(self.config,config)
-        def mapping(runner,reference,reads,threads,label,strict=False,contig_bins=None,pools=None,**kwargs):
-            if pools:
-                self.assertEqual(Path(reference),self.output/'initial/megahit/final.contigs.fa')
-                self.assertEqual(set(contig_bins),{'native_'+c for c in self.records})
-                for bid in set(contig_bins.values()):
-                    for suffix in ('R1','R2'):
-                        with gzip.open(pools.directory/(bid+'.'+suffix+'.fq.gz'),'wt') as h:h.write('@read\nACGT\n+\nIIII\n')
-                        pools.suffix_counts[bid][suffix]=1
-                    pools.counts[bid]=2;pools.bases[bid]=8
-            return {cid:10 for cid,_ in b.fasta(reference)},{}
-        def annotate(root,config,rank,threads):
-            self.assertEqual(rank,'curated');chosen=list((root/'final/bins/curated').glob('*.fasta'));self.assertEqual(len(chosen),1)
-            self.assertEqual(len(list(b.fasta(chosen[0]))),1)
-            folder=root/'final/annotation/curated';folder.mkdir(parents=True,exist_ok=True);(folder/'summary.tsv').write_text('annotated exact selected FASTA\n')
-            return dict(bins=[dict(status='completed')])
-        def pathways(root,config,rank,threads,jobs):
-            folder=root/'final/pathways/curated';folder.mkdir(parents=True,exist_ok=True);(folder/'summary.tsv').write_text('HMM results\n');return dict(status='completed')
-        with patch.object(quality,'preflight',return_value=(config['tools'],self.identities)),patch.object(expansion,'stream_mapping',side_effect=mapping),\
-             patch('bin.metahopper_annotate.annotate_run',side_effect=annotate) as annotation,patch('bin.metahopper_pathways.run_pathways',side_effect=pathways):
+        config=json.loads(self.config.read_text())
+        with patch.object(quality,'preflight',return_value=(config['tools'],self.identities)),\
+             patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping) as mapping,\
+             patch('bin.metahopper_annotate.annotate_run',side_effect=AssertionError('Expansion must not run Bakta')),\
+             patch('bin.metahopper_pathways.run_pathways',side_effect=AssertionError('Expansion must not run PathwayGenie')):
             argv=['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config),'-t','2']
             expansion.cli(argv)
             def assembly_commands():
-                return [r for r in (out/'logs/commands.jsonl').read_text().splitlines() if 'unicycler' in json.loads(r)['command'] and 'label' not in json.loads(r)]
-            before=len(assembly_commands());self.assertEqual(before,3)
+                return [json.loads(r)['command'] for r in (out/'logs/commands.jsonl').read_text().splitlines() if 'unicycler' in json.loads(r)['command'] and 'label' not in json.loads(r)]
+            self.assertEqual(len(assembly_commands()),1);self.assertIn('normal',assembly_commands()[0])
+            self.assertEqual(sum(call.kwargs.get('pools') is not None for call in mapping.call_args_list),1)
             expansion.cli(argv)
-            self.assertEqual(len(assembly_commands()),before)
-        self.assertEqual(annotation.call_count,2)
-        versions=json.loads((out/'versions.json').read_text());self.assertEqual({r['mode'] for r in versions},{'seed','conservative','normal','bold'})
-        self.assertEqual(len(json.loads((out/'quality/quality.json').read_text())),4)
-        chosen=json.loads((out/'chosen_bins.json').read_text());self.assertEqual(chosen[0]['mode'],'conservative');self.assertEqual(chosen[0]['seed_rank'],'genus')
-        final=list(b.fasta(out/'final/assembly/consolidated_contigs.fasta'));self.assertEqual(len(final),1);self.assertIn('__conservative_',final[0][0])
+            self.assertEqual(len(assembly_commands()),1)
+            self.assertEqual(sum(call.kwargs.get('pools') is not None for call in mapping.call_args_list),1)
+        versions=json.loads((out/'versions.json').read_text());self.assertEqual({r['mode'] for r in versions},{'seed','normal'})
+        self.assertEqual(len(json.loads((out/'quality/quality.json').read_text())),2)
+        chosen=json.loads((out/'chosen_bins.json').read_text());self.assertEqual(chosen[0]['mode'],'normal');self.assertEqual(chosen[0]['seed_rank'],'genus')
+        self.assertTrue((out/'final/bins/curated/Curated_Alpha.fasta').is_file())
+        final=list(b.fasta(out/'final/assembly/consolidated_contigs.fasta'));self.assertEqual(len(final),1);self.assertIn('Curated_Alpha__normal_',final[0][0])
         calls=b.read_table(out/'final/classification/contig_classification.tsv',['genus']);self.assertEqual(calls[0]['genus'],'Alpha')
-        with zipfile.ZipFile(out/'metahopper_final_bins.zip') as archive:self.assertIn('final/annotation/curated/summary.tsv',archive.namelist())
+        import re
+        payload=json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>',(out/(out.name+'.html')).read_text(),re.S)[1])
+        self.assertEqual([row['label'] for row in payload['bins']],['Curated Alpha'])
+        self.assertEqual(payload['bins'][0]['assembly_mode'],'normal')
+        self.assertEqual({p['id'] for p in payload['points']},{c for c,_ in final})
+        with zipfile.ZipFile(out/'metahopper_final_bins.zip') as archive:
+            self.assertIn('bin_comparison.tsv',archive.namelist());self.assertNotIn('final/annotation/curated/summary.tsv',archive.namelist())
+        self.assertFalse((out/'final/annotation').exists());self.assertFalse((out/'final/pathways').exists())
         self.assertEqual(json.loads((out/'expansion_run.json').read_text())['status'],'completed')
+
+    def test_expansion_mode_choices_run_once_and_recruit_shared_templates_independently(self):
+        registry=self.prepare_v2(['none'])
+        source=self.selection_text(registry,self.root/'selection.tsv',dict(zip(self.records,['Bin/one','Bin?one'])))
+        for mode in ('conservative','bold'):
+            with self.subTest(mode=mode):
+                out=self.root/('expanded_'+mode);received=[];original_run=legacy.Runner.run
+                def run(runner,tool,args,label,**kwargs):
+                    if tool=='unicycler':
+                        self.assertEqual(args[args.index('--mode')+1],mode)
+                        received.append([gzip.open(args[args.index(flag)+1],'rt').read() for flag in ('-1','-2')])
+                    return original_run(runner,tool,args,label,**kwargs)
+                with patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping),patch.object(legacy.Runner,'run',run):
+                    expansion.cli(['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config),'--mode',mode])
+                self.assertEqual(len(received),2)
+                for left,right in received:self.assertIn('@shared\nACGT',left);self.assertIn('@shared\nTGCA',right)
+                registry_out=json.loads((out/'candidate_bins.json').read_text())
+                self.assertEqual({row['label'] for row in registry_out['bins']},{'Bin/one','Bin?one'})
+                self.assertEqual({Path(row['fasta']).name for row in registry_out['bins']},{'Bin_one.fasta','Bin_one_1.fasta'})
+                self.assertEqual(len({cid for row in registry_out['bins'] for cid in row['members']}),2)
+                recruitment=json.loads((out/'recruitment.json').read_text())
+                self.assertEqual(recruitment['reference_basis'],'independent_bins')
+                self.assertEqual([row['read_records'] for row in recruitment['bins'].values()],[2,2])
+
+    def test_expansion_reports_only_new_assemblies_even_when_size_and_quality_are_worse(self):
+        registry=self.prepare_v2(['none']);source=self.selection_text(registry,self.root/'selection.tsv');out=self.root/'expanded_worse'
+        text=self.qtool.read_text()
+        text=text.replace("'ACGT'*15000", "'ACGT'*3000")
+        old="p.stem+'\\t96\\t1\\n'"
+        new="p.stem+('\\t20\\t15\\n' if '__normal_' in p.read_text() else '\\t96\\t1\\n')"
+        self.assertIn(old,text);self.qtool.write_text(text.replace(old,new))
+        with patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping):
+            expansion.cli(['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config)])
+        final=list(b.fasta(out/'final/assembly/consolidated_contigs.fasta'))
+        self.assertEqual(sum(len(s) for _,s in final),12000)
+        chosen=json.loads((out/'chosen_bins.json').read_text())[0]
+        self.assertEqual(chosen['mode'],'normal');self.assertEqual(chosen['completeness_percent'],20);self.assertEqual(chosen['contamination_percent'],15)
+        comparison=b.read_table(out/'bin_comparison.tsv',['bin'])[0]
+        self.assertEqual(comparison['bin'],'Curated Alpha')
+        self.assertEqual(float(comparison['before_total_length_bp']),60000);self.assertEqual(float(comparison['after_total_length_bp']),12000)
+        self.assertEqual(float(comparison['before_completeness_percent']),96);self.assertEqual(float(comparison['after_completeness_percent']),20)
+        self.assertEqual(float(comparison['after_contamination_percent']),15)
+        report_bins=json.loads((out/'candidate_bins.json').read_text())['bins']
+        self.assertEqual(len(report_bins),1);self.assertEqual(report_bins[0]['original_quality']['completeness_percent'],96)
+        self.assertEqual(report_bins[0]['members'],[cid for cid,_ in final])
+
+    def test_expansion_without_recruited_reads_reports_the_bin_and_never_substitutes_the_original(self):
+        registry=self.prepare_v2(['none']);source=self.selection_text(registry,self.root/'selection.tsv');out=self.root/'expanded_empty'
+        with patch.object(expansion,'stream_mapping',return_value=({},{})),self.assertRaisesRegex(SystemExit,'No QC reads mapped to bin Curated Alpha'):
+            expansion.cli(['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config)])
+        self.assertFalse((out/(out.name+'.html')).exists())
+        self.assertEqual(json.loads((out/'expansion_run.json').read_text())['status'],'failed')
 
     def test_supervised_quality_runs_by_default_without_a_checkm_flag(self):
         registry = self.prepare_v2(['spraynpray'])
@@ -1083,27 +1146,6 @@ elif name=='comebin':
         registry=v2.candidate_registry(self.output)
         catch=next(r for r in registry['bins'] if r['label']=='unclassified_Bacteria')
         self.assertFalse(catch['evaluate']);self.assertIn('catch-all',catch['quality_note'])
-
-    def test_marker_guard_never_accepts_inflated_or_contaminated_versions(self):
-        seed=dict(id='s',mode='seed');candidate=dict(id='b',mode='bold',gate='accepted',retained_fraction=1.0)
-        metric=dict(completeness_percent=96,contamination_percent=1,num_contigs=2,N50=1000,total_length_bp=2000)
-        bad=dict(metric,contamination_percent=4,num_contigs=1,N50=2000)
-        self.assertEqual(expansion.choose(seed,[candidate],{'s':metric,'b':bad}),seed)
-        candidate['gate']='rejected_length_inflation';self.assertEqual(expansion.choose(seed,[candidate],{'s':metric,'b':dict(metric,num_contigs=1)}),seed)
-
-    def test_expanded_candidate_requires_improvement_in_measured_quast_metrics(self):
-        seed = dict(id='seed', mode='seed')
-        candidate = dict(id='candidate', mode='normal', gate='pending_quast', retained_fraction=1.0)
-        baseline = dict(num_contigs=2, total_length_bp=2000, N50=1000,
-                        completeness_percent=95, contamination_percent=1)
-        self.assertEqual(expansion.choose(seed, [candidate], {'seed': baseline, 'candidate': dict(baseline)}), seed)
-        self.assertEqual(candidate['gate'], 'rejected_no_gain')
-        improved = dict(baseline, N50=1500)
-        self.assertEqual(expansion.choose(seed, [candidate], {'seed': baseline, 'candidate': improved}), candidate)
-        self.assertEqual(candidate['quality_basis'], 'quast')
-        candidate['retained_fraction'] = .90
-        self.assertEqual(expansion.choose(seed, [candidate], {'seed': baseline, 'candidate': improved}), seed)
-        self.assertEqual(candidate['gate'], 'rejected_sequence_loss')
 
     def test_standalone_report_embeds_graph_reader_and_sequence_fingerprints(self):
         import hashlib

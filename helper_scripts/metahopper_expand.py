@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Expand an exported V2 bin set, evaluate versions, then annotate selected FASTAs."""
+"""Expand each bin once with Unicycler, measure quality, and write an interactive report."""
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
