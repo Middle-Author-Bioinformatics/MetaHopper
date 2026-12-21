@@ -9,8 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_scripts._internal import metahopper_pipeline as pipeline
-from helper_scripts._internal import metahopper_v2 as supervised
+from bin._internal import metahopper_pipeline as pipeline
+from bin._internal import metahopper_v2 as supervised
 
 REPO = Path(__file__).resolve().parents[1]
 REMOVED = {
@@ -127,8 +127,8 @@ class PipelineCLITests(unittest.TestCase):
                     calls.append((tool, values, label))
                     out = Path(values[values.index('-o') + 1]); out.mkdir(parents=True)
                     (out / 'final.contigs.fa').write_text('>k61_1\n' + 'ACGT' * 10 + '\n')
-            from helper_scripts._internal.metahopper_state import Checkpoints
-            from helper_scripts._internal.metahopper_reads import ReadSet
+            from bin._internal.metahopper_state import Checkpoints
+            from bin._internal.metahopper_reads import ReadSet
             with patch.object(pipeline, 'stage_megahit_graph', return_value=False):
                 pipeline.stage_assembly(Runner(), args, root, ReadSet(singles=('single.fq',)), Checkpoints(root, log=lambda _: None))
             self.assertEqual(calls[0][0], 'megahit')

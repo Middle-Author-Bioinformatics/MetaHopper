@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1].joinpath('helper_scripts/metahopper_config.py')
+SCRIPT = Path(__file__).resolve().parents[1].joinpath('bin/metahopper_config.py')
 
 
 class ConfigSetupTests(unittest.TestCase):

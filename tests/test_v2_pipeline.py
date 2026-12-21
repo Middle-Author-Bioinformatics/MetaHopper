@@ -15,12 +15,12 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from helper_scripts._internal import metahopper_pipeline as legacy
-from helper_scripts import metahopper_binning as b
-from helper_scripts._internal import metahopper_v2 as v2
-from helper_scripts._internal import metahopper_v2_expand as expansion
-from helper_scripts._internal import metahopper_v2_quality as quality
-from helper_scripts._internal.metahopper_v2_report import report_data, write_report
+from bin._internal import metahopper_pipeline as legacy
+from bin import metahopper_binning as b
+from bin._internal import metahopper_v2 as v2
+from bin._internal import metahopper_v2_expand as expansion
+from bin._internal import metahopper_v2_quality as quality
+from bin._internal.metahopper_v2_report import report_data, write_report
 from tests.test_secondary_binning import TOOL
 from tests.test_comebin_marker_outcome import marker_rows
 
@@ -619,7 +619,7 @@ class V2Tests(unittest.TestCase):
         features=b.read_table(self.output/'initial/final/binarena/binarena_input.tsv',['ID','pca_4_1'])
         self.assertEqual([r['pca_4_1'] for r in features],['0','1'])
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['source_run'],str(self.fixture))
-        from helper_scripts._internal.metahopper_v2_import import verify_import
+        from bin._internal.metahopper_v2_import import verify_import
         marker=self.output/'initial/import_manifest.json';saved_marker=marker.read_text();marker.unlink()
         with self.assertRaisesRegex(ValueError,'Missing import manifest'):verify_import(self.output)
         marker.write_text(saved_marker)
@@ -631,7 +631,7 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(before,after)
 
     def test_import_legacy_paired_qc_all_backends_resume_and_metadata_provenance(self):
-        from helper_scripts._internal import metahopper_v2_import as importer
+        from bin._internal import metahopper_v2_import as importer
         original=self.legacy_source();qc=self.fixture/'qc'
         (qc/'read_manifest.json').unlink();(qc/'qc.single.fq.gz').unlink()
         report=dict(summary=dict(sequencing='paired end (4 cycles + 4 cycles)',
@@ -877,7 +877,7 @@ elif name=='comebin':
 
     def selection_text(self,registry,path,assignments=None):
         # Run the report's real JS exporter and feed its bytes to the actual backend importer.
-        script=legacy.HERE/'helper_scripts/_internal/metahopper_v2.js'
+        script=legacy.HERE/'bin/_internal/metahopper_v2.js'
         ids = [cid for cid, _ in b.fasta(registry['catalogue'])]
         data=dict(catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],points=[dict(id=c) for c in ids])
         payload=dict(data=data,assignments=assignments if assignments is not None else {c:'Curated Alpha' for c in ids})
@@ -977,7 +977,7 @@ elif name=='comebin':
         def pathways(root,config,rank,threads,jobs):
             folder=root/'final/pathways/curated';folder.mkdir(parents=True,exist_ok=True);(folder/'summary.tsv').write_text('HMM results\n');return dict(status='completed')
         with patch.object(quality,'preflight',return_value=(config['tools'],self.identities)),patch.object(expansion,'stream_mapping',side_effect=mapping),\
-             patch('helper_scripts.metahopper_annotate.annotate_run',side_effect=annotate) as annotation,patch('helper_scripts.metahopper_pathways.run_pathways',side_effect=pathways):
+             patch('bin.metahopper_annotate.annotate_run',side_effect=annotate) as annotation,patch('bin.metahopper_pathways.run_pathways',side_effect=pathways):
             argv=['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config),'-t','2']
             expansion.cli(argv)
             def assembly_commands():

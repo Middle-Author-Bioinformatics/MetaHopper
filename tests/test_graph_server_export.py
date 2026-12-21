@@ -8,8 +8,8 @@ import tempfile
 import unittest
 
 from helper_scripts import metahopper_export as export
-from helper_scripts.metahopper_graph import build_catalog, copy_spades_graph, load_gfa
-from helper_scripts._internal.metahopper_v2_report import saved_assembly_graph
+from bin.metahopper_graph import build_catalog, copy_spades_graph, load_gfa
+from bin._internal.metahopper_v2_report import saved_assembly_graph
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -68,7 +68,7 @@ if(display.matched!==2)throw Error('Renamed report IDs did not match');
 const steps=[{id:'k3_1',orientation:'+',overlap:'',length:5},{id:'k3_2',orientation:'+',overlap:'3M',length:5}];
 process.stdout.write(core.pathText(steps,data.metadata));
 """
-        result = subprocess.run(['node', '-e', script, str(REPO / 'helper_scripts/_internal/metahopper_v2_graph.js')],
+        result = subprocess.run(['node', '-e', script, str(REPO / 'bin/_internal/metahopper_v2_graph.js')],
                                 input=json.dumps(dict(graph=embedded, metadata=self.metadata)), text=True,
                                 capture_output=True, check=True)
         self.path.write_text(result.stdout)

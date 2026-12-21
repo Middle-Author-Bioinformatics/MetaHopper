@@ -8,8 +8,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from helper_scripts._internal import metahopper_nr_subset as nr
-from helper_scripts._internal import metahopper_pipeline as pipeline
+from bin._internal import metahopper_nr_subset as nr
+from bin._internal import metahopper_pipeline as pipeline
 
 
 class NRSubsetTests(unittest.TestCase):

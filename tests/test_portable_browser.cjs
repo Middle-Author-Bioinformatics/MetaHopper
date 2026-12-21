@@ -6,7 +6,7 @@ try{
 from pathlib import Path
 import sys, zipfile
 from tests.graph_browser_fixture import fixture
-from helper_scripts.metahopper_package import create_package
+from bin.metahopper_package import create_package
 root=Path(sys.argv[1]);fixture(root);create_package(root,log=lambda *_:None)
 with zipfile.ZipFile(root/'metahopper_portable.zip') as archive: archive.extractall(root/'delivery')
 `,directory],{cwd:require('node:path').resolve(__dirname,'..')});

@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_scripts import metahopper_batch as cli
-from helper_scripts import metahopper_provenance as provenance
+from bin import metahopper_batch as cli
+from bin import metahopper_provenance as provenance
 
 
 class LocalCLITests(unittest.TestCase):
@@ -105,7 +105,7 @@ class LocalCLITests(unittest.TestCase):
 
 class SummaryTests(unittest.TestCase):
     def test_summary_discovers_supervised_samples_and_keeps_outer_sample_names(self):
-        from helper_scripts import metahopper_summary as summary
+        from bin import metahopper_summary as summary
         from tests.graph_browser_fixture import fixture
         with tempfile.TemporaryDirectory() as directory:
             parent=Path(directory);sample=parent/'SampleA';sample.mkdir();fixture(sample/'initial')
@@ -127,7 +127,7 @@ class SummaryTests(unittest.TestCase):
             self.assertEqual(seen,[(sample/'initial','phylum')])
 
     def test_summary_accepts_expanded_curated_bins(self):
-        from helper_scripts import metahopper_summary as summary
+        from bin import metahopper_summary as summary
         from tests.graph_browser_fixture import fixture
         with tempfile.TemporaryDirectory() as directory:
             parent=Path(directory);sample=parent/'Expanded';fixture(sample)
@@ -140,7 +140,7 @@ class SummaryTests(unittest.TestCase):
             self.assertEqual(data['bins'][0]['sample'],'Expanded')
 
     def test_saved_metrics_missing_analysis_and_portable_exports(self):
-        from helper_scripts import metahopper_summary as summary
+        from bin import metahopper_summary as summary
         from tests.graph_browser_fixture import fixture
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);run=root/'Sample';run.mkdir();fixture(run)

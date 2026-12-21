@@ -91,7 +91,7 @@ Standalone annotations are under `analysis/final/annotation/curated/`.
 
 ## Metabolic reconstruction with PathwayGenie
 
-PathwayGenie uses profile hidden Markov models (HMMs) to identify homologs of enzymes and other proteins associated with selected pathways. Its independent Prodigal/HMMER search complements general gene annotations, especially when gene names vary across organisms.
+PathwayGenie uses profile hidden Markov models (HMMs) to identify homologs of enzymes and other proteins associated with selected pathways. It searches Bakta proteins with HMMER, using GenBank coordinates for gene proximity and preserving Bakta pseudogene flags.
 
 ```bash
 python metahopper_pathways.py run --bins-dir genomes \

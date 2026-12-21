@@ -5,11 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from helper_scripts._internal import metahopper_pipeline as pipeline
-from helper_scripts._internal import metahopper_v2 as supervised
+from bin._internal import metahopper_pipeline as pipeline
+from bin._internal import metahopper_v2 as supervised
 from tests.graph_browser_fixture import fixture
-from helper_scripts.metahopper_graph import build_catalog
-from helper_scripts._internal.metahopper_state import Checkpoints
+from bin.metahopper_graph import build_catalog
+from bin._internal.metahopper_state import Checkpoints
 
 
 class GraphCoverageTests(unittest.TestCase):

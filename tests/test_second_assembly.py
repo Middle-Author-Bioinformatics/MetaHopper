@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import tempfile
 import unittest
 
-from helper_scripts._internal import metahopper_pipeline as pipeline
-from helper_scripts._internal.core import route_group
-from helper_scripts._internal.metahopper_state import Checkpoints
+from bin._internal import metahopper_pipeline as pipeline
+from bin._internal.core import route_group
+from bin._internal.metahopper_state import Checkpoints
 
 
 class PooledRoutingTests(unittest.TestCase):

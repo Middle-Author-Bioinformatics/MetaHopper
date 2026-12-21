@@ -5,11 +5,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from helper_scripts import metahopper_report as report
-from helper_scripts._internal.metahopper_taxonomy import assembly_partition, is_unbinned, taxonomy_summary
-from helper_scripts._internal.metahopper_report_figures import assembly_context
-from helper_scripts import metahopper_postprocess as postprocess
-from helper_scripts._internal import metahopper_pipeline as pipeline
+from bin import metahopper_report as report
+from bin._internal.metahopper_taxonomy import assembly_partition, is_unbinned, taxonomy_summary
+from bin._internal.metahopper_report_figures import assembly_context
+from bin import metahopper_postprocess as postprocess
+from bin._internal import metahopper_pipeline as pipeline
 
 
 def write(path, text):

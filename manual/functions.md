@@ -28,7 +28,7 @@ conda environment, merge this entry into `tools`:
 ## Annotate an existing run
 
 ```bash
-python /path/to/MetaHopper/helper_scripts/metahopper_annotate.py \
+python /path/to/MetaHopper/bin/metahopper_annotate.py \
   -i /data/project/Sample01 -c /path/to/config.json \
   --rank genus --bin-set final -t 24
 ```
@@ -112,8 +112,7 @@ future dedicated screening workflow.
 ## PathwayGenie
 
 PathwayGenie is bundled under `pathwaygenie/`, including its 114-profile source
-collection, model provenance, pathway rules and HMM libraries. It calls ORFs with
-Prodigal and searches with HMMER independently of Bakta. No separate checkout or
+collection, model provenance, pathway rules and HMM libraries. It searches Bakta proteins with HMMER and uses GenBank CDS coordinates and pseudogene flags. No separate checkout or
 HMM download is needed. The base environment supplies the required executables.
 
 ## Run on a new or existing analysis
@@ -126,7 +125,7 @@ python helper_scripts/metahopper_pathways.py check
 python helper_scripts/metahopper_pathways.py run \
   -i /data/project/Sample01 -c /data/config/metahopper.json \
   --rank genus --bin-set final -t 24 -j 3
-python helper_scripts/metahopper_report.py -i /data/project/Sample01 --pathways-rank genus
+python bin/metahopper_report.py -i /data/project/Sample01 --pathways-rank genus
 ```
 
 With 24 worker threads and three concurrent bins, each HMMER job receives eight

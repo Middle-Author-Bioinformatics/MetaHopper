@@ -6,8 +6,8 @@ import re
 import tempfile
 import unittest
 
-from helper_scripts._internal import metahopper_annotation_view as view
-from helper_scripts import metahopper_report as report
+from bin._internal import metahopper_annotation_view as view
+from bin import metahopper_report as report
 class AnnotationViewTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

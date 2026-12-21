@@ -6,8 +6,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from helper_scripts._internal import metahopper_scg as scg
-from helper_scripts._internal.metahopper_state import atomic_json
+from bin._internal import metahopper_scg as scg
+from bin._internal.metahopper_state import atomic_json
 
 
 def domain(protein, marker, number=1):

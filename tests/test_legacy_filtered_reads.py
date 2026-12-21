@@ -5,11 +5,11 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
-from helper_scripts import metahopper_binning as binning
-from helper_scripts._internal import metahopper_pipeline as pipeline
-from helper_scripts._internal.metahopper_host import host_outputs
-from helper_scripts._internal.metahopper_reads import load_legacy_kraken_reads, qc_paths
-from helper_scripts._internal.metahopper_state import Checkpoints
+from bin import metahopper_binning as binning
+from bin._internal import metahopper_pipeline as pipeline
+from bin._internal.metahopper_host import host_outputs
+from bin._internal.metahopper_reads import load_legacy_kraken_reads, qc_paths
+from bin._internal.metahopper_state import Checkpoints
 from tests.test_read_retention import fq
 
 

@@ -4,7 +4,7 @@ const assert = require("assert"),
   cp = require("child_process"),
   os = require("os"),
   path = require("path");
-const api = require("../helper_scripts/_internal/metahopper_gene_content.js");
+const api = require("../bin/_internal/metahopper_gene_content.js");
 const data = {
   genes: [
     { id: "hisG", category: "Biosynthesis", type: "CDS" },
@@ -80,7 +80,7 @@ try {
   );
   cp.execFileSync(
     "python3",
-    ["helper_scripts/metahopper_gene_content.py", "--symcap-table", source, "-o", out],
+    ["bin/metahopper_gene_content.py", "--symcap-table", source, "-o", out],
     { cwd:require('node:path').resolve(__dirname,'..') },
   );
   const html = fs.readFileSync(path.join(out, "gene_content.html"), "utf8");

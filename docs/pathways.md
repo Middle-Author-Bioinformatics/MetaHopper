@@ -1,63 +1,94 @@
-# PathwayGenie
+# Pathway analysis
 
-PathwayGenie is bundled under `pathwaygenie/`, including its 114-profile source
-collection, model provenance, pathway rules and HMM libraries. It calls ORFs with
-Prodigal and searches with HMMER independently of Bakta. No separate checkout or
-HMM download is needed. The base environment supplies the required executables.
+MetaHopper's PathwayGenie helper searches **Bakta proteins** with the bundled HMM
+panel. It uses GenBank CDS coordinates for proximity and keeps Bakta pseudogene
+flags. Gene-name and locus-tag number suffixes do not determine HMM calls or order.
 
-## Run on a new or existing analysis
-
-Add `--pathways pathwaygenie --pathway-rank genus --pathway-jobs 3` to the main
-pipeline, or run on saved final bins:
+## Analyze a folder of bin FASTAs
 
 ```bash
-python helper_scripts/metahopper_pathways.py check
-python helper_scripts/metahopper_pathways.py run \
-  -i /data/project/Sample01 -c /data/config/metahopper.json \
-  --rank genus --bin-set final -t 24 -j 3
-python helper_scripts/metahopper_report.py -i /data/project/Sample01 --pathways-rank genus
+python helper_scripts/metahopper_pathways.py \
+  -i /data/Sample01_bins/bins -o /data/pathways/Sample01 \
+  -c /data/config.json -t 24 -j 3
 ```
 
-With 24 worker threads and three concurrent bins, each HMMER job receives eight
-worker CPUs. Prodigal is single-threaded; minor coordinator overhead is extra.
-The wrapper writes `final/pathways/genus/`. Repeating the command reuses compatible
-ORF and search outputs. To import an existing extracted output directory, see
-`python helper_scripts/metahopper_pathways.py import --help` and specify `--results-dir`.
+The input contains one `.fasta`, `.fa` or `.fna` file per bin. Saved export labels
+are retained. The output contains copied input bins, Bakta outputs, HMM evidence,
+CSV tables, a portable `pathway_profile.json`, and **`Sample01.html`**.
 
-## Read the results
+The config needs `bakta_db` and a working `tools.bakta` prefix. Install `biopython`
+and `openpyxl` in the Python environment running these helpers; HMMER must also
+be available. The updated environment specification includes these dependencies.
+Use the **full Bakta database**, without `--skip-pseudo`, for pseudogene detection.
+A light database or disabled detection is identified as unassessed in the report.
 
-| File | Interpretation |
+Repeat the same command after a failure. Exact-input Bakta outputs and verified
+HMM searches are reused. Changed standalone FASTA inputs require a new output
+folder; existing scientific results are preserved.
+
+## Interpret the heatmap
+
+| Cell | Evidence |
 | --- | --- |
-| `pathway_heatmap.csv` | Percent of configured **scored components** supported, not percent functional activity or abundance |
-| `pathway_status.csv` | Target-panel complete/partial/no detection/bin failed |
-| `route_status.csv` | Evidence for the selected conventional reaction set, including missing/unmeasured steps |
-| `pathway_summary.long.csv` | Numerators, denominators, missing components and interpretation notes |
-| `accepted_hits.csv`, `review_hits.csv` | Accepted support and candidates/fragments/ambiguities needing review |
-| `component_evidence.long.csv`, `component_definitions.csv` | Trace from each configured component to proteins and assay scope |
-| `neighborhoods.csv`, `operon_candidates.csv` | Same-contig context and matches to reference patterns |
-| `bin_qc.csv`, `run_manifest.json`, `config_used.json` | Per-bin success, provenance, software, hashes and configuration |
+| Black | Qualifying HMM match on a CDS without a Bakta pseudogene/partial flag |
+| Red | Qualifying match on a confirmed pseudogene, without an intact copy |
+| Gray | Qualifying match only on a partial/truncated CDS |
+| White | No qualifying hit in this bin |
+| Cream | Candidate evidence below the acceptance rules |
+| Blue-gray | Unassessed component, failed analysis or stale input |
 
-A score of 100 means the scored target panel has support; unmeasured reactions
-may still prevent a complete route. Failed bins are `NA`, not all-zero rows.
-No accepted hit differs from an unassayed component or a fusion-only assay with
-no fusion hit. Neighborhoods do not bridge contigs or prove transcription.
+An intact copy plus a pseudogene copy counts once as detected; a small red mark
+and the evidence details retain the pseudogene copy. Partial CDSs are **not**
+called pseudogenes just because Bakta emits a generic `/pseudo` qualifier.
 
-The report's **Annotation → Pathways** view includes summary coverage, panel
-genes, accepted/missing/review evidence, protein details and filtered TSV exports.
-Stale or failed bins do not supply negative biological calls. Regenerating a
-report reads saved results; it does not launch HMM searches.
+Completeness is the fraction of configured **scored components** supported by
+intact accepted matches. Pseudogene-only and partial-only components do not count
+as intact. The numerator, denominator and reaction-route status remain available.
+A 100% panel score is not proof of function. No hit is not proof of biological
+absence in an incomplete genome. Model-specific HMM cutoffs and coverage floors
+are preserved; Bakta gene names alone do not assign pathway membership.
 
-## Assay details
+Filter by sample, symbiont/bin, pathway or gene. Click cells for Bakta locus tags,
+coordinates, strand, HMM scores/coverage and pseudogene notes. Switch to pathway
+completeness or export the filtered TSV and SVG. Reports work offline. The compact,
+grouped gene columns follow the supplied paper's style; no phylogeny is invented.
 
-The module applies model-specific curated score cutoffs and coverage rules;
-it does not use one universal E-value to assign every function. Bin-wide evidence
-and local neighborhood/operon heuristics are separate results. The panel covers
-selected conventional biosynthetic reactions, not every alternative route.
-For fast-evolving reduced symbionts, missed ORFs and divergent homologs need
-additional investigation.
+## Compare samples
 
-Read the [full bundled PathwayGenie manual](https://github.com/Middle-Author-Bioinformatics/MetaHopper/blob/main/pathwaygenie/README.md)
-for model cutoffs, fusion handling, pathway definitions, unassayed steps,
-reference operons, configuration changes, cache rules and source attribution.
-Changing the HMM library or gene-calling settings can require new external
-searches; changing post-search rules can reuse raw searches. Preserve raw outputs.
+Put the pathway output folders under one parent, then run:
+
+```bash
+python helper_scripts/metahopper_summary.py \
+  -i /data/pathways -o /data/Pathway_summary
+```
+
+Outputs are **`Pathway_summary.html`**, **`pathway_master.xlsx`**,
+`pathway_summary.csv`, `gene_states.csv` and `summary.json`. The spreadsheet has
+long tables, a completeness matrix, bin status and methods. The HTML compares
+pathways within samples and the same named symbiont across samples. Distinct bins
+remain distinct; matching labels are not proof of strain identity.
+
+Matching panel definitions, HMM libraries and scoring/neighborhood settings are
+required. Failed/missing results stay unassessed. Changed evidence and duplicate
+sample names are rejected. The helper also retains its older saved-run summary
+interface for folders without pathway profiles.
+
+## Saved MetaHopper bins
+
+```bash
+python helper_scripts/metahopper_pathways.py run \
+  -i /data/Sample01 -c /data/config.json --rank genus -t 24 -j 3
+```
+
+This form writes results and the standalone heatmap under `final/pathways/genus/`.
+It preserves the main dashboard. Existing `import` and `check --panel-only`
+interfaces remain available. Native HMMER files, accepted/review hits, coordinates,
+component definitions, per-bin status and checksums remain available.
+
+Neighborhoods use physical distance and the number of intervening **all CDSs**,
+with defaults of 20,000 bp and five intervening CDSs. Windows do not cross contigs.
+Origin-spanning joined features retain their GenBank parts but are excluded from
+linear operon scoring. These context heuristics do not prove transcription.
+
+The standalone bundled PathwayGenie script retains its legacy Prodigal interface
+for older direct callers; MetaHopper's pathway helper always supplies Bakta.
