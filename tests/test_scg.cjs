@@ -6,6 +6,7 @@ assert.deepEqual(scgEstimate([{scg:{}}],104),{unique:0,extra:0,completeness:0,re
 assert.equal(scgEstimate([{}, {scg:{}}],104),null);
 assert.equal(scgEstimate([{scg:{A:1}}],null),null);
 assert.deepEqual(scgEstimate([],104),{unique:0,extra:0,completeness:0,redundancy:0});
-assert.deepEqual(binStats([{length:10,GC:20},{length:4,GC:50},{length:3,GC:80}]),{length:17,contigs:3,N50:10,GC_percent:640/17});
-assert.deepEqual(binStats([{length:4},{length:3,GC:80}]),{length:7,contigs:2,N50:4,GC_percent:null});
+const unknown={mean_coverage:null,coverage_fraction:0,circular_contigs:null,circularity_assessed:0};
+assert.deepEqual(binStats([{length:10,GC:20},{length:4,GC:50},{length:3,GC:80}]),{length:17,contigs:3,N50:10,GC_percent:640/17,...unknown});
+assert.deepEqual(binStats([{length:4},{length:3,GC:80}]),{length:7,contigs:2,N50:4,GC_percent:null,...unknown});
 console.log('Live SCG completeness, true extra copies, union of contigs, zero hits and missing data passed');
