@@ -70,9 +70,9 @@ def batch_command(row, task, extra):
         if row.get('read1'): args += ['-1', row['read1']]
         for key, flag in [('read2', '-2'), ('assembly', '--assembly'), ('host', '--host')]:
             if row.get(key): args += [flag, row[key]]
-        script = 'MetaHopper-unsupervised.py'
+        script = 'MetaHopper.py'
     elif task == 'resume':
-        script, args = 'MetaHopper-unsupervised.py', ['--resume', row['run']]
+        script, args = 'MetaHopper.py', ['--resume', row['run']]
     else:
         script, args = {'postprocess': 'bin/metahopper_postprocess.py', 'report': 'bin/metahopper_report.py'}[task], ['-i', row['run']]
     return [sys.executable, str(HERE / script), *args, *extra]

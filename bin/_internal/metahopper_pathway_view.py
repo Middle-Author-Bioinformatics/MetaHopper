@@ -117,7 +117,9 @@ def read_results(directory, sample_root, stage='final', rank='genus', verify_inp
             finally:
                 fcntl.flock(handle, fcntl.LOCK_UN)
     rank = safe_name(rank)
-    base = root / 'final' if stage == 'final' else root
+    base=root/'final' if stage=='final' else root
+    from bin._internal.metahopper_layout import bins_directory
+    bindir=bins_directory(root,rank,stage)
     if (directory / '.pathwaygenie.lock').exists():
         raise ValueError('PathwayGenie output is locked. Finish the run before building the report.')
     observed = {}
@@ -143,7 +145,7 @@ def read_results(directory, sample_root, stage='final', rank='genus', verify_inp
         if name in bin_map:
             raise ValueError('Duplicate bin in bin_qc.csv: ' + name)
         expected = original_inputs.get(name, {}).get('sha256')
-        candidates = [base / 'bins' / rank / (name + suffix) for suffix in ('.fasta', '.fna', '.fa', '.fas', '.fsa')]
+        candidates = [bindir/(name+suffix) for suffix in ('.fasta', '.fna', '.fa', '.fas', '.fsa')]
         candidates += [Path(str(p) + '.gz') for p in candidates]
         current = next((safe_path(p, root) for p in candidates if p.is_file()), None)
         state = 'preview_unverified' if not verify_inputs else 'missing_bin' if current is None else 'unverified'

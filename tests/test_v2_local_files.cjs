@@ -53,9 +53,9 @@ function graphClick(id,move=0){const svg=el('graphStage').children[0],node=svg.q
  const firstRow=el('rows').children[0].children;
  assert.equal(firstRow[3].textContent,'5','N50 is available from saved contig lengths');
  assert.equal(firstRow[4].textContent,'50','GC is length weighted');
- assert.equal(firstRow[5].textContent,'—','SCG estimates must not masquerade as CheckM scores');
- assert.equal(firstRow[7].textContent,'66.67');
- assert.equal(firstRow[8].textContent,'33.33');
+ assert.equal(firstRow[7].textContent,'—','SCG estimates must not masquerade as CheckM scores');
+ assert.equal(firstRow[9].textContent,'66.67');
+ assert.equal(firstRow[10].textContent,'33.33');
  assert(!elements.has('graphFile'));assert(!elements.has('graphPathFasta'));
  el('rows').children[0].children[0].children[0].click();assert.equal(el('selected').textContent,'2 selected');
  assert.equal(el('selectionScg').textContent,'66.7% complete · 33.3% redundant');

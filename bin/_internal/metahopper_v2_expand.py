@@ -172,14 +172,16 @@ def choose(seed, candidates, metrics):
 
 
 def expand_versions(root, out, selected, config, args, context):
-    initial = root / 'initial'; work = out / 'work'; work.mkdir(exist_ok=True)
+    from bin._internal.metahopper_layout import analysis_root
+    initial=analysis_root(root);work = out / 'work'; work.mkdir(exist_ok=True)
     pooldir = work / 'read_pools'
     if pooldir.exists(): shutil.rmtree(pooldir)
     pool = Pools(pooldir)
     provenance = b.read_table(initial / 'final/assembly/contig_provenance.tsv', ['final_contig', 'source_record', 'source_type'])
     source_of = {r['final_contig']: r['source_record'] for r in provenance if r['source_type'] == 'original'}
-    owners = {source_of[c]: row['id'] for row in selected for c in row['members']}
-    reference = preliminary_reference(read_source(root))
+    original=all(c in source_of for row in selected for c in row['members'])
+    owners={(source_of[c] if original else c):row['id'] for row in selected for c in row['members']}
+    reference=preliminary_reference(read_source(root)) if original else Path(json.loads((root/'candidate_bins.json').read_text())['catalogue'])
     runner = legacy.Runner(config, out, args.memory)
     reads = b.read_libraries([read_source(root)])[0]['reads']
     try:
@@ -187,7 +189,7 @@ def expand_versions(root, out, selected, config, args, context):
         stream_mapping(runner, reference, reads, args.threads, 'curated_recruitment', strict=True, contig_bins=owners, pools=pool)
     finally: pool.close()
     b.atomic_json(out / 'recruitment.json', dict(read_records=dict(pool.counts), read_bases=dict(pool.bases),
-                  suffix_counts={k: dict(v) for k, v in pool.suffix_counts.items()}, reference=str(reference), reference_sha256=b.sha(reference)))
+                  suffix_counts={k:dict(v) for k,v in pool.suffix_counts.items()},reference_basis='full_preliminary' if original else 'full_current_catalogue',reference=str(reference), reference_sha256=b.sha(reference)))
     all_rows = []
     for seed in selected:
         bid = seed['id']; folder = out / 'versions' / bid; folder.mkdir(parents=True, exist_ok=True)
@@ -221,7 +223,10 @@ def expand_versions(root, out, selected, config, args, context):
                     native_records = [(cid, s) for cid, s in b.fasta(native / 'assembly.fasta') if len(s) >= args.min_contig_len]
                     records = [(candidate['id'] + f'_{n:06d}', s.upper()) for n, (_, s) in enumerate(native_records, 1)]
                     if not records: raise ValueError('Unicycler emitted no contigs above minimum length')
-                    path = directory / 'assembly.fasta'; legacy.write_fasta(path, records)
+                    path=directory/'assembly.fasta';legacy.write_fasta(path,records)
+                    from bin._internal.metahopper_contigs import assembler_metrics,write_metrics
+                    native_metrics=assembler_metrics(native/'assembly.fasta',unicycler=True)
+                    write_metrics(directory/'contig_metrics.tsv',{r[0]:native_metrics[n[0]] for r,n in zip(records,native_records)})
                     b.table(directory / 'contig_graph_aliases.tsv', [dict(contig=record[0], gfa_record=original[0]) for record, original in zip(records, native_records)], ['contig','gfa_record'])
                     if (native / 'assembly.gfa').is_file(): shutil.copyfile(native / 'assembly.gfa', directory / 'assembly.gfa')
                     runner.run('minimap2', ['-x', 'asm5', '-c', '--secondary=no', '-t', args.threads, path, seed_path],
@@ -241,16 +246,22 @@ def expand_versions(root, out, selected, config, args, context):
 
 
 def final_outputs(root, out, selected, versions, metrics, calls, config, args):
-    folder = out / 'final/bins/curated'; folder.mkdir(parents=True, exist_ok=True)
+    from bin._internal.metahopper_layout import bins_directory
+    folder=bins_directory(out,'curated');folder.mkdir(parents=True, exist_ok=True)
     assemblydir = out / 'final/assembly'; assemblydir.mkdir(parents=True, exist_ok=True)
-    chosen, registry_bins, classes, all_records, provenance = [], [], [], [], []
+    chosen,registry_bins,classes,all_records,provenance=[],[],[],[],[]
+    from bin._internal.metahopper_contigs import load_metrics,write_metrics
+    from bin._internal.metahopper_layout import analysis_root
+    seed_metrics=load_metrics(analysis_root(root)/'final/assembly/contig_metrics.tsv');final_contig_metrics={}
     for seed in selected:
         seed_row = next(r for r in versions if r['seed'] == seed['id'] and r['mode'] == 'seed')
         winner = choose(seed_row, [r for r in versions if r['seed'] == seed['id'] and r['mode'] != 'seed'], metrics)
         if b.sha(winner['fasta']) != metrics[winner['id']]['input_sha256']: raise ValueError('Chosen version changed after quality assessment')
         records = list(b.fasta(winner['fasta'])); path = folder / (seed['id'] + '.fasta'); legacy.write_fasta(path, records)
         if b.sha(path) != metrics[winner['id']]['input_sha256']: raise ValueError('Chosen FASTA changed during final export')
-        tax = inherited_taxonomy(seed['members'], calls)
+        version_metrics=seed_metrics if winner['mode']=='seed' else load_metrics(out/'versions'/seed['id']/winner['mode']/'contig_metrics.tsv')
+        final_contig_metrics.update({cid:version_metrics.get(cid,dict(circular=None,assembler_depth=None)) for cid,_ in records})
+        tax=inherited_taxonomy(seed['members'],calls)
         for cid, seq in records:
             all_records.append((cid, seq)); classes.append(dict(contig=cid, **tax))
             provenance.append(dict(contig=cid, seed=seed['id'], seed_rank=seed['seed_rank'], baseline=seed['baseline'], label=seed['label'], mode=winner['mode'], source_fasta=winner['fasta'],
@@ -264,6 +275,7 @@ def final_outputs(root, out, selected, versions, metrics, calls, config, args):
     for path in folder.glob('*.fasta'):
         if path.name not in keep: path.unlink()
     legacy.write_fasta(assemblydir / 'consolidated_contigs.fasta', all_records)
+    write_metrics(assemblydir/'contig_metrics.tsv',final_contig_metrics)
     b.table(assemblydir / 'contig_provenance.tsv', provenance, ['contig','seed','seed_rank','baseline','label','mode','source_fasta','taxonomy_basis','seed_members'])
     classdir = out / 'final/classification'; classdir.mkdir(exist_ok=True)
     b.table(classdir / 'contig_classification.tsv', classes, ['contig', *tb.ORDER])
@@ -275,13 +287,17 @@ def final_outputs(root, out, selected, versions, metrics, calls, config, args):
     cov,_=stream_mapping(runner, assemblydir / 'consolidated_contigs.fasta', reads, args.threads, 'chosen_coverage', strict=True)
     pdir=out / 'work/final_prodigal';pdir.mkdir(parents=True,exist_ok=True)
     runner.run('prodigal',['-i',assemblydir / 'consolidated_contigs.fasta','-a',pdir / 'proteins.faa','-o',pdir / 'genes.gff','-f','gff','-p','meta','-q'],'chosen_prodigal')
-    coding,_=legacy.orf_table(pdir / 'proteins.faa')
-    columns=tb.ordinate(seqs,ks=(4,),methods=('pca',),outdir=pdir,log=legacy.note)
+    coding,_=legacy.orf_table(pdir/'proteins.faa')
+    from bin._internal import metahopper_scg as scg
+    scg.configure_tools(config)
+    scg.profile(runner,Path(config.get('scg_hmm') or scg.DEFAULT_HMM),assemblydir/'consolidated_contigs.fasta',pdir/'proteins.faa',out/'final/scg',args.threads,log=legacy.note)
+    columns=tb.ordinate(seqs,ks=(4,5,6),methods=('pca',),outdir=pdir,log=legacy.note)
     taxmap={row['contig']:row for row in classes}
     features=[dict(ID=cid,length=len(seq),GC=100*(seq.count('G')+seq.count('C'))/len(seq),coverage=cov.get(cid),
                    coding_density=min(1,coding.get(cid,0)/len(seq)),**{'taxon_'+r:taxmap[cid][r] for r in tb.ORDER},
                    **{key:values.get(cid) for key,values in columns.items()}) for cid,seq in all_records]
-    b.table(out / 'final/binarena_input.tsv', features, list(features[0]))
+    feature_dir=out/'final/binarena';feature_dir.mkdir(exist_ok=True)
+    b.table(feature_dir/'binarena_input.tsv', features, list(features[0]))
     registry=dict(schema=1,catalogue=str(assemblydir / 'consolidated_contigs.fasta'),catalogue_sha256=b.sha(assemblydir / 'consolidated_contigs.fasta'),bins=registry_bins)
     registry['signature']=digest(registry)
     b.atomic_json(out / 'candidate_bins.json',registry)
@@ -291,18 +307,23 @@ def final_outputs(root, out, selected, versions, metrics, calls, config, args):
 def run(args):
     root=args.input.expanduser().resolve();out=args.out.expanduser().resolve()
     if out==root or root.is_relative_to(out) or out.is_relative_to(root): raise ValueError('Expansion output must be separate from the candidate run')
-    manifest=json.loads((root / 'v2_run.json').read_text())
-    if manifest.get('status')!='completed' or manifest.get('phase')!='awaiting_curation': raise ValueError('Complete the V2 candidate run first')
+    from bin._internal.metahopper_layout import state,analysis_root
+    manifest=state(root)
+    if manifest.get('status')!='completed' or manifest.get('phase')!='awaiting_curation': raise ValueError('Complete the candidate run first')
     registry=json.loads((root / 'candidate_bins.json').read_text())
     if registry['signature'] != digest({k:v for k,v in registry.items() if k!='signature'}) or registry['signature'] != manifest['candidate_signature']: raise ValueError('Candidate registry changed')
     if b.sha(registry['catalogue'])!=registry['catalogue_sha256']: raise ValueError('Candidate catalogue changed')
     if b.sha(registry['classification'])!=registry['classification_sha256']: raise ValueError('Candidate classification changed')
-    calls={r['contig']:r for r in b.read_table(root / 'initial/final/classification/contig_classification.tsv',['contig'])}
+    calls={r['contig']:r for r in b.read_table(analysis_root(root)/'final/classification/contig_classification.tsv',['contig'])}
     selected=import_selection(args.bins.expanduser().resolve(),registry,calls)
     libraries=b.read_libraries([read_source(root)])
     if not any(library['reads'] for library in libraries):
         raise ValueError('Bin expansion requires retained reads. This is an assembly-only run; create a run with reads before expanding bins.')
-    config=load_config(args.config or manifest['config']);tools,identities=quality.preflight(config);config=dict(config,tools=tools)
+    config_source=args.config or manifest.get('config_file') or manifest.get('config')
+    config=load_config(config_source) if not isinstance(config_source,dict) else config_source
+    if not config.get('scg_hmm') and manifest.get('arguments',{}).get('scg_hmm'):
+        config['scg_hmm']=manifest['arguments']['scg_hmm']
+    tools,identities=quality.preflight(config);config=dict(config,tools=tools)
     identities['unicycler']=b.probe(tools,'unicycler',['--version']);identities['minimap2']=b.probe(tools,'minimap2',['--version'])
     context=dict(candidate_signature=registry['signature'],selection=[{k:v for k,v in r.items() if k!='records'} for r in selected],
                  reads=[r['files'] for r in libraries],tools=identities,
@@ -317,7 +338,7 @@ def run(args):
             old=json.loads(statusfile.read_text())
             if old.get('signature')!=signature: raise ValueError('Expansion inputs/settings changed; use a new output directory')
         elif any(p.name!='pipeline.lock' for p in out.iterdir()): raise ValueError('Expansion requires an empty output directory')
-        record=dict(schema='metahopper-v2-expansion-1',status='running',signature=signature,context=context)
+        record=dict(schema='metahopper-v2-expansion-1',status='running',signature=signature,context=context,flat_layout=manifest.get('workflow')=='curation')
         b.atomic_json(statusfile,record)
         try:
             seedfolder=out / 'selection/bins';seedfolder.mkdir(parents=True,exist_ok=True)
@@ -328,17 +349,17 @@ def run(args):
             metrics=quality.assess([r for r in versions if r.get('evaluate')],out / 'quality',config,args.threads,args.memory,identities)
             final_registry,final_metrics,features=final_outputs(root,out,selected,versions,metrics,calls,config,args)
             b.atomic_json(out / 'versions.json', versions)
+            from bin._internal.metahopper_v2_report import write_report
+            write_report(out,final_registry,final_metrics,features,phase='expanded')
             if not args.skip_annotation:
                 from bin.metahopper_annotate import annotate_run
                 result=annotate_run(out,config,rank='curated',threads=args.threads)
                 if any(r['status']=='failed' for r in result['bins']):raise RuntimeError('Bakta failed for one or more selected bins; inspect final/annotation/curated/summary.tsv')
                 from bin.metahopper_pathways import run_pathways
                 if run_pathways(out,config,rank='curated',threads=args.threads,jobs=min(3,args.threads))['status']!='completed':raise RuntimeError('PathwayGenie reported incomplete selected-bin analyses')
-            from bin._internal.metahopper_v2_report import write_report
-            write_report(out,final_registry,final_metrics,features,phase='expanded')
             # Add the chosen FASTAs and functional outputs to a separate final-results archive.
             with zipfile.ZipFile(out / 'metahopper_final_bins.zip','w',zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as archive:
-                for path in sorted((out / 'final').rglob('*')):
+                for path in sorted((out/'final').rglob('*'))+sorted((out/'bins').rglob('*')):
                     if path.is_file():archive.write(path,path.relative_to(out).as_posix())
                 for path in sorted((out / 'quality').rglob('*')) + sorted((out / 'logs').glob('*')):
                     if path.is_file(): archive.write(path,path.relative_to(out).as_posix())
@@ -354,7 +375,7 @@ def run(args):
 
 def cli(argv=None):
     p=argparse.ArgumentParser(description=__doc__, epilog='Run from any directory. Relative paths are resolved from your current working directory.')
-    p.add_argument('-i','--input',required=True,type=Path,help='Completed supervised sample directory; supplies the saved assembly and retained reads')
+    p.add_argument('-i','--input',required=True,type=Path,help='Completed MetaHopper sample directory; supplies the saved assembly and retained reads')
     p.add_argument('--bins',required=True,type=Path,help='Curated FASTA directory from metahopper_export.py; curation TSV/JSON and legacy ZIPs are also accepted')
     p.add_argument('-o','--out',required=True,type=Path,help='Separate expansion output directory, outside the input sample directory');p.add_argument('-c','--config')
     p.add_argument('-t','--threads',type=int,default=16);p.add_argument('--memory',type=int,default=64)

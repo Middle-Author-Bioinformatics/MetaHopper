@@ -1,7 +1,13 @@
 # Version history
 
-The active commands are now `MetaHopper-supervised.py` and
-`MetaHopper-unsupervised.py`. Historical names mentioned below have compatibility
+## 3.0.0 — one curation workflow
+
+The active entry point is MetaHopper.py. New outputs have no initial/ directory, and public bin FASTAs share bins/. The optional pooled second assembly uses --add-unicycler. Reports add circular contig counts and length-weighted coverage; saved bins show live marker estimates with undo. phyloFlash failures are nonfatal. Trusted-contig recruitment selects raw templates before QC while keeping the whole library for phyloFlash. Expansion creates its own report with fresh coverage/PCA/marker profiles.
+
+Earlier workflow launchers are under deprecated/. Existing curation outputs retain their recorded layout when resumed.
+
+The active commands are now `MetaHopper.py` and
+`MetaHopper.py`. Historical names mentioned below have compatibility
 launchers under `deprecated/`; they are not separate pipeline implementations.
 
 ## V2 local exports and plotting — 2.0.0-dev11
@@ -26,7 +32,7 @@ at **2.0.0-dev10**. Historical results were not relabeled.
 
 ## Unreleased — helper scripts in one directory
 
-Keep the main `python MetaHopper-unsupervised.py` command. Standalone commands now live in
+Keep the main `python MetaHopper.py` command. Standalone commands now live in
 `helper_scripts/`; update older `helpers/` or root-level command paths. Internal
 modules and report assets are grouped under `bin/_internal/`, and
 regressions under `tests/`. Wrappers, imports and documented commands use the new
@@ -91,7 +97,7 @@ The current checkout includes:
 - A structured manual, base Conda specification, documentation build checks and
   Read the Docs configuration.
 
-`python MetaHopper-unsupervised.py --version` reports the active runtime identifier. Record
+`python MetaHopper.py --version` reports the active runtime identifier. Record
 `git rev-parse HEAD` as well: development commits between releases can differ
 while sharing a version. Scientific results retain their recorded provenance.
 

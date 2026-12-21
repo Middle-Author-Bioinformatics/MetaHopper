@@ -33,8 +33,8 @@ versions receive automatic CheckM/QUAST. Retention, size, contiguity and marker
 safeguards select the final bin. Bakta and PathwayGenie run on chosen bins unless
 `--skip-annotation` is used. Repeat the same command to retry a failure.
 
-The optional main-workflow `--add-spades` step is separate: it recruits one pool
-with standard BWA sensitivity, then performs one pooled SPAdes assembly and fresh
+The optional main-workflow `--add-unicycler` step is separate: it recruits one pool
+with standard BWA sensitivity, then performs one pooled Unicycler assembly and fresh
 binning. Coverage mapping and manual expansion retain their stringent settings.
 
 ## Analyze pathways and compare samples
@@ -59,7 +59,7 @@ provenance, batch operations and comparative gene content.
 
 The standalone QC, Bakta and combined assessment commands are retired to
 `deprecated/`; their backend functions remain available internally.
-Both main workflows run CheckM/QUAST by default after bin creation, and manual
+The main workflow runs CheckM/QUAST by default after bin creation, and manual
 expansion assesses original seeds and eligible assembly versions automatically.
 The bacterial marker-panel estimates remain separate from CheckM.
 A pure TSV-to-FASTA export does not trigger a new biological analysis.

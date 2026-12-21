@@ -51,6 +51,10 @@ async function exported(app,button='export'){
 function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});app.el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});}
 
 (async()=>{
+ const stats=V2.binStats([{length:100,GC:40,coverage:0,circular:true},{length:300,GC:60,coverage:20,circular:false},{length:200,GC:50}]);
+ assert.equal(stats.mean_coverage,15,'bin coverage is length weighted and includes real zero depth');
+ assert.equal(stats.coverage_fraction,2/3);assert.equal(stats.circular_contigs,1);assert.equal(stats.circularity_assessed,2);
+ assert.equal(V2.binStats([{length:200}]).circular_contigs,null,'missing circularity is unknown, not zero');
  const noCoverage=boot({...data,sets:[],bins:[],points:data.points.map(({coverage,...point})=>point)});
  assert.equal(noCoverage.el('y').value,'coding_density');
  assert.equal(noCoverage.el('ys').value,'lin');
@@ -142,7 +146,8 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
  assert.deepEqual((await exported(bins,'exportSaved')).assignments,{contig_a:'From bin link'});assert(bins.el('shown').textContent.startsWith('1 of 2'));
 
  // Saving an unchanged candidate name is still an explicit save and hides it.
- const same=boot();same.click('plotTab');selectFirst(same);const remaining=same.currentArcs()[1].slice(0,2);same.el('label').value='Alpha';same.click('assign');
+ const same=boot({...data,scg:{total_markers:4},points:data.points.map((p,i)=>({...p,scg:i?{A:1,B:1}:{A:1}}))});same.click('plotTab');selectFirst(same);const remaining=same.currentArcs()[1].slice(0,2);same.el('label').value='Alpha';same.click('assign');
+ assert(same.el('savedBins').children[0].children[1].textContent.includes('25.0% complete · 0.0% redundant'));
  assert.deepEqual(same.currentArcs()[0].slice(0,2),remaining,'saving must preserve the working view');
  assert.deepEqual((await exported(same,'exportSaved')).assignments,{contig_a:'Alpha'});
  assert.deepEqual((await exported(same)).assignments,{contig_a:'Alpha',contig_b:'Beta'});
@@ -150,7 +155,9 @@ function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpoi
  same.el('hideSaved').checked=true;same.el('hideSaved').onchange();assert.equal(same.currentArcs().length,1);
  selectFirst(same);same.el('label').value='Alpha';same.click('assign');assert.equal(same.currentArcs().length,0);
  assert.equal(same.el('savedBins').children.length,1);assert.deepEqual((await exported(same,'exportSaved')).assignments,{contig_a:'Alpha',contig_b:'Alpha'});
+ assert(same.el('savedBins').children[0].children[1].textContent.includes('50.0% complete · 25.0% redundant'));
  same.click('undo');assert.equal(same.currentArcs().length,1);assert.deepEqual((await exported(same,'exportSaved')).assignments,{contig_a:'Alpha'});
+ assert(same.el('savedBins').children[0].children[1].textContent.includes('25.0% complete · 0.0% redundant'),'undo recalculates markers from restored membership');
 
  // Unsave restores the initial candidate assignment and returns the contigs.
  const remove=boot();remove.click('plotTab');remove.el('color').value='metabat2_standard';remove.el('color').onchange();selectFirst(remove);

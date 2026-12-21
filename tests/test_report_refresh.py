@@ -54,7 +54,7 @@ class ReportRefreshTests(unittest.TestCase):
         self.assertIn('id="selectionSize"', html)
         self.assertIn('id="fullscreen"', html)
         self.assertIn('id="exportFasta"', html)
-        self.assertIn('Targeted expansion requires a supervised run', html)
+        self.assertIn('Targeted expansion requires a candidate run', html)
         self.assertNotIn('pane-annotation', html)
         self.assertEqual(json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S)[1]), data)
 

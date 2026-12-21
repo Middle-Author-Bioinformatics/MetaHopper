@@ -217,8 +217,8 @@ class PhyloFlashRetentionTests(unittest.TestCase):
         self.assertFalse(stale.exists())
 
     def test_missing_native_html_is_an_error_and_keeps_diagnostic_work(self):
-        with self.assertRaisesRegex(RuntimeError, 'no HTML report'):
-            self.stage(self.runner(False))
+        self.stage(self.runner(False))
+        self.assertEqual(json.loads((self.root/'phyloflash/status.json').read_text())['status'],'failed')
         self.assertTrue((self.root / 'work/phyloflash/sample.mapratio.csv').is_file())
 
 

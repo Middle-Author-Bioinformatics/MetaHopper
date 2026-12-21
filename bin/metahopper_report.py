@@ -183,7 +183,8 @@ class RunLayout:
             else "preliminary"
         base = self.root / "final" if self.stage == "final" else self.root
         self.base = base
-        self.bins_dir = base / "bins"
+        from bin._internal.metahopper_layout import bins_directory
+        self.bins_dir = bins_directory(self.root, 'curated' if (self.root/'expansion_run.json').is_file() else 'genus', self.stage).parent
         self.binarena = self._first(base / "binarena" / "binarena_input.tsv")
         self.classification = self._first(
             base / "classification" / "contig_classification.tsv")
@@ -1975,9 +1976,10 @@ def main():
     root = args.input
     if not root.is_dir():
         raise SystemExit(f"Not a directory: {root}")
-    if (root / 'v2_run.json').is_file():
+    from bin._internal.metahopper_layout import is_curation
+    if is_curation(root):
         if args.view == 'analysis' or args.apply_split or args.bin_set != 'auto':
-            raise SystemExit('Supervised runs use their verified candidate catalogue. Use --view curation without --bin-set or --apply-split.')
+            raise SystemExit('Curation runs use their verified candidate catalogue. Use --view curation without --bin-set or --apply-split.')
         from bin._internal.metahopper_v2_report import refresh_report
         refresh_report(root, output=args.output)
         return 0

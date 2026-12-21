@@ -65,7 +65,7 @@ class SecondAssemblyTests(unittest.TestCase):
                 folder=Path(args[args.index('-o')+1]);folder.mkdir(parents=True)
                 (folder/'spades.log').write_text('native diagnostic log')
                 if test.fail:raise RuntimeError('SPAdes failed')
-                (folder/'contigs.fasta').write_text('>NODE_1\n'+'A'*1000+'\n')
+                (folder/'assembly.fasta').write_text('>NODE_1\n'+'A'*1000+'\n')
         self.runner=Runner()
 
     def execute(self):
@@ -76,7 +76,7 @@ class SecondAssemblyTests(unittest.TestCase):
         result=self.execute()
         self.assertEqual(set(result),{'pooled'})
         command=self.calls[0][1]
-        self.assertIn('--meta',command);self.assertIn('-s',command)
+        self.assertIn('--mode',command);self.assertIn('-s',command)
         self.assertEqual(len(self.calls),1)
         row=json.loads((self.root/'reassembly/genus/pooled/result.json').read_text())
         self.assertEqual(row['seed_templates'],3)
@@ -84,13 +84,13 @@ class SecondAssemblyTests(unittest.TestCase):
         self.assertEqual(row['outcome'],'used_second_assembly')
         self.assertEqual(row['total_length_bp'],1000)
         self.assertEqual((self.root/'reassembly/genus/pooled/spades.log').read_text(),'native diagnostic log')
-        self.assertFalse((self.root/'work/spades_pooled').exists())
+        self.assertFalse((self.root/'work/unicycler_pooled').exists())
         self.execute();self.assertEqual(len(self.calls),1)
 
     def test_failure_stops_and_keeps_native_diagnostics_and_reads(self):
         self.fail=True
         with self.assertRaisesRegex(RuntimeError,'SPAdes failed'):self.execute()
-        self.assertTrue((self.root/'work/spades_pooled/spades.log').is_file())
+        self.assertTrue((self.root/'work/unicycler_pooled/spades.log').is_file())
         self.assertTrue((self.pool.directory/'pooled.R1.fq.gz').is_file())
         row=json.loads((self.root/'reassembly/genus/pooled/result.json').read_text())
         self.assertEqual(row['outcome'],'failed')

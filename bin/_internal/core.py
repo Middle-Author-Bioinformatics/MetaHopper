@@ -435,11 +435,18 @@ def _qualstring(qual):
     return pysam.qualities_to_qualitystring(qual)
 
 
-def route_group(records, paired, contig_bins, pools, mapped_orphans=False):
+def route_group(records,paired,contig_bins,pools,mapped_orphans=False,recruit_mates=False,minimum_mapq=10):
     primary = [r for r in records if not r.is_secondary and not r.is_supplementary]
-    good = [r for r in primary if not r.is_unmapped and r.mapping_quality >= 10]
+    good = [r for r in primary if not r.is_unmapped and r.mapping_quality >= minimum_mapq]
     if paired:
         if len(primary) != 2: raise RuntimeError('Expected two primary records per QNAME; check paired FASTQ synchronization and duplicate IDs.')
+        if recruit_mates:
+            owners={contig_bins[r.reference_name] for r in good if r.reference_name in contig_bins}
+            if not owners:return 'unmapped_or_unselected'
+            if len(owners)!=1:return 'cross_bin'
+            bid=next(iter(owners))
+            for record in primary:pools.write(bid,'R1' if record.is_read1 else 'R2',record)
+            return 'accepted_template'
         if mapped_orphans:
             selected = [(r, contig_bins.get(r.reference_name)) for r in good if contig_bins.get(r.reference_name)]
             if len(selected) == 1:
@@ -463,7 +470,7 @@ def route_group(records, paired, contig_bins, pools, mapped_orphans=False):
 
 
 def stream_mapping(runner, reference, reads, threads, logname, strict=False, contig_bins=None, pools=None,
-                   breadth=False, keep_index=False, mapped_orphans=False):
+                   breadth=False,keep_index=False,mapped_orphans=False,recruit_mates=False,minimum_mapq=10):
     """BWA emits each template's records together; stream without a disk SAM/BAM.
 
     Returns ({contig: mean depth}, routing counts) or, with breadth=True,
@@ -505,7 +512,7 @@ def stream_mapping(runner, reference, reads, threads, logname, strict=False, con
                                     if breadth:
                                         a = offset[r.reference_name] + r.reference_start; b = offset[r.reference_name] + r.reference_end
                                         covered[a:b] = ones[:b-a]
-                            if pools: counts[route_group(records, len(lane) == 2, contig_bins, pools, mapped_orphans)] += 1
+                            if pools: counts[route_group(records,len(lane)==2,contig_bins,pools,mapped_orphans,recruit_mates,minimum_mapq)] += 1
                     code = proc.wait()
                     if code: raise RuntimeError(f'BWA failed ({code}); see {log}')
                 except BaseException:

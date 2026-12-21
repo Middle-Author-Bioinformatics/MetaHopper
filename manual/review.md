@@ -134,7 +134,7 @@ active selection so a subsequent assignment only changes visible selections.
 Refresh the HTML for a completed candidate run without running analysis tools:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
+python "$HOME/bin/MetaHopper/MetaHopper.py" \
   --refresh-report /data/project/Sample01
 ```
 

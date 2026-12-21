@@ -98,14 +98,14 @@ class PipelineCLITests(unittest.TestCase):
     def test_spades_is_opt_in_and_scg_settings_are_shared(self):
         for parser in (pipeline.argument_parser(), supervised.parser()):
             args=parser.parse_args([])
-            self.assertFalse(args.add_spades)
+            self.assertFalse(args.add_unicycler)
             self.assertEqual(args.reassemble_categories,'all')
             self.assertEqual(args.max_bin_mbp,0)
-            self.assertTrue(parser.parse_args(['--add-spades']).add_spades)
+            self.assertTrue(parser.parse_args(['--add-unicycler']).add_unicycler)
             args=parser.parse_args(['--skip-reassembly','--scg-hmm','/reference/SCG.hmm'])
-            self.assertFalse(args.add_spades);self.assertEqual(args.scg_hmm,'/reference/SCG.hmm')
+            self.assertFalse(args.add_unicycler);self.assertEqual(args.scg_hmm,'/reference/SCG.hmm')
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
-                parser.parse_args(['--add-spades','--skip-reassembly'])
+                parser.parse_args(['--add-unicycler','--skip-reassembly'])
 
     def test_omitting_custom_kmers_preserves_old_assembly_checkpoint_context(self):
         args = pipeline.argument_parser().parse_args([])
@@ -227,18 +227,18 @@ class PipelineCLITests(unittest.TestCase):
                 self.assertIsNone(args.host_cache_dir)
                 self.assertEqual(args.binning_device, 'cpu')
 
-    def test_only_two_active_root_commands_and_deprecated_launchers_still_work(self):
+    def test_single_active_root_command_and_deprecated_launchers_still_work(self):
         self.assertEqual({p.name for p in REPO.glob('MetaHopper*.py')},
-                         {'MetaHopper-supervised.py', 'MetaHopper-unsupervised.py'})
+                         {'MetaHopper.py'})
         with tempfile.TemporaryDirectory() as folder:
-            for old, replacement in (('MetaHopper.py', 'MetaHopper-unsupervised.py'),
-                                     ('MetaHopperV2.py', 'MetaHopper-supervised.py')):
+            for old in ('MetaHopper.py', 'MetaHopperV2.py',
+                        'MetaHopper-supervised.py', 'MetaHopper-unsupervised.py'):
                 result = subprocess.run([sys.executable, str(REPO / 'deprecated' / old), '--help'],
                                         cwd=folder, capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(replacement, result.stderr)
+                self.assertIn('MetaHopper.py', result.stderr)
                 self.assertIn('--qc-min-length', result.stdout)
-            for script in ('MetaHopper-supervised.py', 'MetaHopper-unsupervised.py'):
+            for script in ('MetaHopper.py',):
                 # Direct invocation also verifies the active commands retain executable permissions.
                 result = subprocess.run([str(REPO / script), '--help_all'], cwd=folder,
                                         capture_output=True, text=True, timeout=30)

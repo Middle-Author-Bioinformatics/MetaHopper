@@ -1,134 +1,29 @@
 # Results and interpretation
 
+For the current directory layout, see [Output directories and files](manual/results.md).
+
 ## Curation run layout
 
-For `MetaHopper-supervised.py`, `RUN` is the output directory passed with `-o`:
+The main report is `<output-directory-name>.html`, directly inside the directory supplied with `-o`. New runs keep assembly, QC, classification and phyloFlash at this level. Public FASTAs share `bins/`, grouped by method; private mapping/training files remain under `work/binning/`.
 
-| Path | Contents |
-| --- | --- |
-| `metahopper_report.html` | Standalone Bins/BinaRena report for manual review |
-| `v2_run.json` | Version, settings and completed/failed state |
-| `initial/megahit/final.contigs.fa` | MEGAHIT preliminary assembly |
-| `initial/megahit/assembly.gfa` | Graph for loading into the browser |
-| `initial/assembly/preliminary_graph.gfa` or `.gfa.gz` | Supplied assembly graph, when used |
-| `initial/classification/` | Preliminary taxonomy and Tiara evidence, including excluded contigs |
-| `initial/final/bins/<rank>/` | Unexpanded taxonomic bin FASTAs |
-| `binning/<method>/bins/` | Additional candidate FASTAs |
-| `quality/quality.tsv` | QUAST and CheckM scores for assessed candidate bins |
-
-Imported runs keep their original assembly/graph/read files in the source run.
-The expansion helper writes chosen FASTAs and downstream results to a separate
-output, including `metahopper_final_bins.zip`. See [the full workflow](v2.md).
-
-The remaining layout and interpretation below describe **MetaHopper-unsupervised.py**.
-
-## Run layout
-
-`RUN` is the directory passed to `-o`. The initial analysis writes preliminary
-partitions at the root; the consolidated retained result is under `final/`.
-Even `--skip-reassembly` produces `final/`.
-
-| Path within RUN | Meaning |
-| --- | --- |
-| `run.json` | Saved arguments, configuration, version and run outcome |
-| `pipeline.log`, `pipeline_status.json` | Stage timeline and latest overall/per-stage state |
-| `logs/`, `logs/commands.jsonl` | Tool logs and recorded commands |
-| `work/checkpoints/` | Completion proofs used for compatible reuse |
-| `qc/fastp.html`, `qc/fastp.json` | Read QC report and structured statistics |
-| `host_filter/summary.json` | Reference, pairing policy and removed/retained counts when host subtraction was requested |
-| `megahit/final.contigs.fa` or `assembly/preliminary_contigs.fasta` | Initial length-filtered assembly, depending on source |
-| `megahit/assembly.gfa`, `megahit/assembly_graph.json` | De novo overlap graph and export provenance when available |
-| `assembly/preliminary_graph.gfa` or `.gfa.gz` | Retained user-supplied graph when provided |
-| `classification/contig_classification.tsv` | Preliminary per-contig taxonomy and metrics |
-| `classification/excluded_animal_plant_contamination.fasta` | Contigs excluded by configured kingdom calls |
-| `bins/<rank>/` | Preliminary taxonomic FASTAs, memberships and summaries |
-| `binarena/binarena_input.tsv` | Preliminary contig metrics and ordinations |
-| `reassembly/<rank>/<bin>/result.json` | Candidate acceptance/rejection/skip/failure and reason |
-| `final/assembly/consolidated_contigs.fasta` | Retained original plus accepted reassembled contigs |
-| `final/assembly/contig_provenance.tsv` | Mapping of final IDs to original/reassembled source records |
-| `final/classification/contig_classification.tsv` | Final inherited taxonomic calls and contig metrics |
-| `final/bins/<rank>/*.fasta`, `summary.tsv`, `bin_membership.tsv` | Final bin sequences, metrics and membership |
-| `final/binarena/binarena_input.tsv` | Final contig metrics and ordinations |
-| `final/checkm.tsv` | Saved quality results when CheckM was run |
-| `final/annotation/<rank>/` | Bakta outputs, normalized features, cache/status records |
-| `final/pathways/<rank>/` | PathwayGenie HMM results, component evidence and manifests |
-| `inspection/inspection.json` | Coverage/junction inspection and optional tree outcomes |
-| `assembly_graphs.final.json` | Graph catalogue when generated separately or during report generation |
-| `metahopper_report.html` | Interactive Bins, BinaRena and Annotation report |
-| `report_support/run_info.json`, `report_support/full_run.log` | Downloadable provenance and saved execution logs |
-
-Some files exist only when their stage was requested and completed. An empty or
-missing module is not a biological zero. A `completed` run may include optional
-stage warnings; read `pipeline_status.json` and the module manifests.
+`run.json` saves settings and status. `pipeline_status.json` records per-stage outcomes. A phyloFlash warning can coexist with a completed main analysis; its tab and `phyloflash/status.json` retain the failure.
 
 ## Taxonomy and bins
 
-Classification uses a bitscore-weighted vote over a configurable subset of
-Prodigal ORFs. Default partitions are phylum through species. A bin may be named
-after a higher called rank when a narrower assignment is missing or its total
-sequence is too small. Domain-only catch-all bins can contain mixed lineages.
-Taxonomic partitions are not automatically refined into strain-pure MAGs.
-
-Composition (GC, k-mers and coverage) aids manual review. Plot proximity alone
-does not prove shared organism origin. Missing ordination coordinates may reflect
-length/point limits, not missing sequences in the assembly.
-
-## Reassembly and retained assembly size
-
-A candidate is accepted only if it meets sequence retention, length and
-contiguity gates described in [usage](usage.md#workflow-and-defaults).
-Rejected or failed candidates leave the original contigs in the final result.
-The Bins table summarizes the recorded outcome and actual before/final contig
-counts and sequence-size changes. It does not substitute a rejected candidate
-assembly's metrics for the retained final-bin result.
-A more attractive candidate graph is not evidence that its rejected sequence
-should replace the original.
-
-**Retained assembly** in the viewer excludes removed host/other filtered contigs
-and includes accepted reassemblies. It is not the input host-inclusive assembly
-size or relative read abundance. The partition figure accounts for the displayed
-assembly once at the selected rank, including unbinned sequence; a name search
-does not shrink that total. Nested ranks must not be summed together.
+SprayNPray generates genus-level taxonomic partitions, with fallback names when a narrower call is missing. Fully Unclassified and domain-only groups may contain mixed lineages. MetaBAT2 presets are alternative partitions of the same assembly and can overlap across sets. They should not be combined into one genome set.
 
 ## Quality and functions
 
-### Why some ranks have CheckM scores and others do not
+CheckM and QUAST run by default on eligible prokaryotic candidates. Viral/eukaryotic and catch-all taxonomic groups are outside CheckM scope. The 104-HMM completeness/redundancy estimates are separate bacterial marker measurements; naturally reduced genomes can lack expected markers.
 
-| Entry point | Default CheckM behavior |
-| --- | --- |
-| `MetaHopper-unsupervised.py` | Off. `--checkm` assesses final bins at every rank in `--ranks`; default phylum, class, order, family, genus and species |
-| `bin/metahopper_batch.py` | Forwards explicitly requested `--checkm`; no extra analysis defaults |
-| `bin/metahopper_postprocess.py` | Assesses saved final genus bins, reusing valid quality results where possible; preserves existing scores at other ranks |
+Mean coverage in Bin Summary is weighted by contig length. Missing coverage remains unknown; a partial-data mean is labeled. Circularity is copied from supported assembler calls. Missing calls, including ordinary MEGAHIT FASTA headers, are unknown rather than confirmed linear.
 
-The plain unbinned/catch-all `Unclassified` bin is excluded by the main CheckM
-runner. Other bins can lack scores if their assessment failed or was never run.
-Mixing full analyses with genus-only postprocessing can therefore produce all-rank
-scores for some samples and genus-only scores for others. Check saved `run.json`,
-`postprocess_status.json`, `final/checkm.tsv` and logs to establish a particular
-sample's history. Refreshing HTML does not calculate missing CheckM estimates.
+## Reassembly and retained assembly size
 
-A higher-rank taxonomic partition can contain several genomes: its marker-based
-quality estimates are not the quality of an individual MAG. Compare equivalent
-ranks and interpret reduced symbionts in their lineage context.
+Without `--add-unicycler`, the initial retained contigs are binned. With it, one pooled second assembly replaces the selected seed fraction when successful; other retained contigs remain. This is separate from manual expansion, which compares per-bin Unicycler versions against the original seed using sequence-retention, size, QUAST and CheckM safeguards.
 
+Expansion writes its own named report, fresh coverage/PCA/marker profiles and `bins/curated/` under the supplied `-o` directory. [Downstream commands](manual/downstream.md) describe export, expansion and pathway analysis.
 
-CheckM completeness, contamination and strain heterogeneity describe the assessed
-rank/bin. Genus quality scores do not establish phylum or family quality. Missing
-scores remain `NA`; missing contamination is not zero. For highly reduced
-symbionts, interpret marker-based estimates in their lineage context.
+## Existing outputs
 
-[Bakta](annotation.md) reports gene features for supported bacterial bins;
-[PathwayGenie](pathways.md) reports evidence for a configured HMM panel.
-Detected homologs do not establish expression, flux, activity or metabolite
-exchange. Missing evidence does not prove absence. Failed, stale and unassessed
-bins must remain distinct from analyzed bins with no accepted hits.
-
-[Comparative matrices](gene-content.md) generated from Bakta use exact gene
-symbols rather than newly inferred orthology. Their "Not detected" cells are
-annotation results, not proof of evolutionary gene loss.
-
-## Explore and export
-
-Use the [viewer guide](viewer.md) for rank search, reset/back navigation, gene
-filters and run downloads; use the [graph guide](graphs.md) for node selection,
-source coverage and TSV/FASTA export. Share the [portable ZIP](sharing.md) to include the companion assets.
+Earlier curation runs keep `v2_run.json`, `initial/` and `binning/`; resume reads their saved layout. Do not manually move their internal files to imitate the new layout. HTML refresh changes presentation and does not migrate data or rerun scientific stages.
