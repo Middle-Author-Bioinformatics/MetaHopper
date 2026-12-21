@@ -1,3 +1,10 @@
+## Annotation helper name and dependency errors
+
+- Rename the public helper to `helper_scripts/metahopper_annotate.py`. Its normal run performs Bakta annotation followed by PathwayGenie; the former name is retained under `deprecated/`.
+- Describe the analyses directly in command help and startup output. Keep verified-result reuse for interrupted runs.
+- Identify the selected Python interpreter and how to install Biopython when the PathwayGenie dependency check fails, before starting Bakta.
+- Update helper commands and explain recovery of older expansion runs that stopped during annotation.
+
 ## Bakta pathway reports and workshop helper cleanup
 
 - Keep export, expansion, pathways and summary commands in helper_scripts; move implementation modules to bin and retired QC/Bakta commands to deprecated.

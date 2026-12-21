@@ -28,35 +28,23 @@ conda environment, merge this entry into `tools`:
 ## Annotate an existing run
 
 ```bash
-python /path/to/MetaHopper/bin/metahopper_annotate.py \
+python helper_scripts/metahopper_annotate.py run \
   -i /data/project/Sample01 -c /path/to/config.json \
-  --rank genus --bin-set final -t 24
+  --rank genus --bin-set final -t 24 -j 3
 ```
 
-This requires only Bakta and its prepared database, not a repeat of the upstream
-analysis. It also refreshes the HTML report. `--bins Sodalis,Symbiopectobacterium`
-limits the requested bins; valid existing annotations of other bins are retained.
-Changed unselected inputs are labelled stale. `--force` reannotates requested
-bins regardless of the successful cache. A six-hour per-bin timeout is the
-default; `--timeout-h 0` disables it.
+This runs Bakta followed by PathwayGenie on the saved bins. It writes a separate
+pathway report and preserves the main dashboard. For expanded bins, use
+`--rank curated`. To analyze a standalone FASTA folder, add `-o RESULTS` and use
+that folder as `-i`.
 
-## Annotate during a new analysis
-
-```bash
-python MetaHopper.py \
-  -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
-  -c config.json -o sample_metahopper -t 24 --memory 128 \
-  --annotate bakta --annotation-rank genus
-```
-
-Only one rank is annotated, avoiding duplicate annotation across nested taxonomic
-partitions. Bins run sequentially using the requested threads. A failed bin is
-recorded and later bins continue. The standalone command exits nonzero if a
-requested annotation fails; the main pipeline records annotation warnings.
+The main pipeline stops for curation. Run annotation after exporting or expanding
+the chosen bins. Repeat the annotation command to continue after a failure;
+valid completed results are reused. `--force-overwrite` reruns the requested
+annotation and HMM searches.
 
 Bakta uses metagenome CDS prediction by default (`--meta`), preserves contig
-headers, and does not mark all contigs complete or circular. Use standalone
-`--mode single` or main `--annotation-mode single` for single-genome training.
+headers, and does not mark all contigs complete or circular.
 The default translation table is 11, including for Vidania. Nasuia, Zinderia and
 Spiroplasma labels provide code-4 hints. Conflicting code hints require explicit metadata.
 Verify code choices for your genomes; taxon hints do not prove the genetic code.
@@ -73,8 +61,7 @@ genus	Sodalis	11
 Create this as a tab-delimited file.
 The bin value is the filename stem, without `.fasta`. An optional `domain`
 column can explicitly establish a bin as `Bacteria` when its taxonomy is unresolved.
-Codes 4, 11 and 25 are supported. The standalone `--translation-table` or main
-`--annotation-translation-table` sets the general default. Managed parameters
+Codes 4, 11 and 25 are supported; the general default is 11. Managed parameters
 cannot be replaced through `bakta_args`; other Bakta options can be supplied as
 an array. The standard Bakta database is required now; additional specialist
 databases are not required by this integration.
@@ -92,19 +79,20 @@ For final bins, outputs are under `final/annotation/<rank>/`:
 | `<bin>/result.json` | Input/configuration fingerprint and completed/failed/skipped state |
 | `<bin>/modules.json` | Per-bin entry points and status for downstream modules |
 
-The report's **Annotation** tab summarizes actual completed results and links to
-files when the full run folder is available. Download links will not work if
-only the HTML has been uploaded to a report hosting service.
+The helper writes a separate HTML pathway report. Raw Bakta outputs and
+normalized features remain under `final/annotation/<rank>/`. See
+[pathway analysis](https://metahopper.readthedocs.io/en/latest/pathways/) for the
+heatmap, pseudogene states and evidence downloads.
 
 The cache considers input bytes, Bakta version, command prefix, database version
 metadata, selected code, mode and extra options. Database content is not hashed
-in full; use standalone `--force` (or main-pipeline `--force-overwrite`) if a database was changed in place without updating its
+in full; use `--force-overwrite` if a database was changed in place without updating its
 version metadata. Previous successful outputs remain available until a new
 annotation completes, while a failed rerun is marked failed rather than current.
 
-Bakta alone does not run PathwayGenie, BGC detection or a dedicated virulence
-screen. Unrun modules remain `not_run`, with no fabricated zero counts.
-[PathwayGenie](https://metahopper.readthedocs.io/en/latest/pathways/) is available as a separate optional analysis. Future modules can consume the same
+The annotation helper runs both Bakta and PathwayGenie. Dedicated BGC and
+virulence screens are separate analyses. Unrun modules remain `not_run`.
+[PathwayGenie](https://metahopper.readthedocs.io/en/latest/pathways/) provides the HMM pathway evidence. Future modules can consume the same
 `.faa`, `.gbff`, coordinates and locus IDs through `modules.json`. Bakta's own
 expert annotations are retained in its raw output; they are separate from a
 future dedicated screening workflow.
@@ -117,12 +105,11 @@ HMM download is needed. The base environment supplies the required executables.
 
 ## Run on a new or existing analysis
 
-Add `--pathways pathwaygenie --pathway-rank genus --pathway-jobs 3` to the main
-pipeline, or run on saved final bins:
+Run the annotation helper on saved final bins:
 
 ```bash
-python helper_scripts/metahopper_pathways.py check
-python helper_scripts/metahopper_pathways.py run \
+python helper_scripts/metahopper_annotate.py check -c /data/config/metahopper.json
+python helper_scripts/metahopper_annotate.py run \
   -i /data/project/Sample01 -c /data/config/metahopper.json \
   --rank genus --bin-set final -t 24 -j 3
 python bin/metahopper_report.py -i /data/project/Sample01 --pathways-rank genus
@@ -132,7 +119,7 @@ With 24 worker threads and three concurrent bins, each HMMER job receives eight
 worker CPUs. Prodigal is single-threaded; minor coordinator overhead is extra.
 The wrapper writes `final/pathways/genus/`. Repeating the command reuses compatible
 ORF and search outputs. To import an existing extracted output directory, see
-`python helper_scripts/metahopper_pathways.py import --help` and specify `--results-dir`.
+`python helper_scripts/metahopper_annotate.py import --help` and specify `--results-dir`.
 
 ## Read the results
 

@@ -4,25 +4,28 @@ A standalone, Genie-style workflow based on the supplied GasGenie example:
 
 **Nucleotide bins → Prodigal → HMMER → enzyme/activity evidence → pathway CSVs → flexible neighborhoods and reference-operon support.**
 
-The original 114-profile HMM collection and its metadata are included. No further HMM download is needed. The supplied GasGenie.py is an example only; this implementation does not require MagicLamp environment variables, DIAMOND, R, pandas, or Biopython.
+The original 114-profile HMM collection and its metadata are included. No further HMM download is needed. The supplied GasGenie.py is an example only. MetaHopper's annotation helper uses Bakta proteins and requires Biopython; direct legacy Prodigal mode remains available below.
 
 ## Install and run
 
 When this folder is nested under **MetaHopper**, the script, rules and complete
-HMM panel stay together here. Use MetaHopper's existing environment; no separate
-checkout, environment or HMM download is needed:
+HMM panel stay together here. Use MetaHopper's existing environment, with
+Biopython and openpyxl installed. No separate checkout or HMM download is needed:
 
 ```bash
 conda run --no-capture-output -n metahopper-lean \
-  python ~/bin/MetaHopper/metahopper_pathways.py check
+  python ~/bin/MetaHopper/helper_scripts/metahopper_annotate.py check -c /path/to/config.json
 
 conda run --no-capture-output -n metahopper-lean \
-  python ~/bin/MetaHopper/metahopper_pathways.py run \
-  -i /path/to/MetaHopper_sample --rank genus --bin-set final -t 24 -j 3
+  python ~/bin/MetaHopper/helper_scripts/metahopper_annotate.py run \
+  -i /path/to/MetaHopper_sample -c /path/to/config.json \
+  --rank genus --bin-set final -t 24 -j 3
 ```
 
 The wrapper resolves the script, `Pathway_Gene_HMMs/` and configuration relative
-to its own installation and uses the active Python. Its results are written to
+to its own installation. The helper runs Bakta by default, then searches its
+proteins with HMMER. It uses the active Python unless the config selects another
+PathwayGenie launcher/environment. Its results are written to
 `final/pathways/genus/` and discovered automatically by the report generator.
 Add `--panel-only` to `check` to validate the resources without external tools.
 
@@ -35,7 +38,14 @@ mamba install -n metahopper-lean --override-channels \
 ```
 
 Install these executables only if missing. This adds them to the existing
-environment; no Python package is required by this module. The specification
+environment. For the MetaHopper Bakta workflow, also install its Python dependencies:
+
+```bash
+conda install -n metahopper-lean -c conda-forge biopython openpyxl
+```
+
+If the config selects a separate PathwayGenie Python, install Biopython there.
+`Bio` is the import name for Biopython. The executable specification
 records the Prodigal 2.6.3/HMMER 3.4 versions used by the supplied successful run.
 
 To use the nested program directly on an arbitrary bin folder, run from this

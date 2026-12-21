@@ -6,7 +6,7 @@ The public `helper_scripts/` directory contains four commands:
 | --- | --- | --- |
 | `metahopper_export.py` | Bin TSV or graph-path TSV plus its saved run | Bin FASTA directory or graph-path FASTA |
 | `metahopper_expand.py` | Completed run and selected bin FASTAs/TSV | Per-bin recruitment, Unicycler, automatic CheckM/QUAST and final report |
-| `metahopper_pathways.py` | Folder of bin FASTAs | Bakta, pathway HMM evidence, pseudogene-aware heatmap and tables |
+| `metahopper_annotate.py` | Folder of bin FASTAs | Bakta, pathway HMM evidence, pseudogene-aware heatmap and tables |
 | `metahopper_summary.py` | Parent of pathway-analysis output folders | Master spreadsheet and interactive cross-sample heatmap |
 
 ## Export FASTAs
@@ -27,20 +27,24 @@ python helper_scripts/metahopper_expand.py \
   -o /data/Sample01_expanded -c /data/config.json -t 24 --memory 128
 ```
 
-Expansion still recruits reads competitively against the full preliminary
-assembly, then assembles each bin's pool with Unicycler. Original seeds and eligible
-versions receive automatic CheckM/QUAST. Retention, size, contiguity and marker
-safeguards select the final bin. Bakta and PathwayGenie run on chosen bins unless
-`--skip-annotation` is used. Repeat the same command to retry a failure.
+Expansion maps retained reads independently to each selected bin, keeping both
+mates when either maps. It runs Unicycler once per bin in normal mode; use
+`--mode conservative` or `--mode bold` to choose another mode. Original and
+expanded bins receive automatic CheckM/QUAST, with before/after results in
+`bin_comparison.tsv`. The output contains the expanded assemblies; quality
+scores do not automatically restore the original bin. Repeat the same command
+to continue an interrupted expansion.
+
+Run `metahopper_annotate.py` separately for Bakta and PathwayGenie annotation.
 
 The optional main-workflow `--add-unicycler` step is separate: it recruits one pool
 with standard BWA sensitivity, then performs one pooled Unicycler assembly and fresh
-binning. Coverage mapping and manual expansion retain their stringent settings.
+binning. Coverage mapping uses its own stringent settings.
 
 ## Analyze pathways and compare samples
 
 ```bash
-python helper_scripts/metahopper_pathways.py \
+python helper_scripts/metahopper_annotate.py \
   -i /data/Sample01_bins/bins -o /data/pathways/Sample01 \
   -c /data/config.json -t 24 -j 3
 
@@ -57,8 +61,10 @@ in `bin/_internal/`. Wrappers and imports use these locations. They include
 binning, reports, graph handling, packaging, diagnostics, configuration, annotation,
 provenance, batch operations and comparative gene content.
 
-The standalone QC, Bakta and combined assessment commands are retired to
-`deprecated/`; their backend functions remain available internally.
+The standalone QC, Bakta-only and combined assessment commands are retired to
+`deprecated/`; their backend functions remain available internally. The former
+`metahopper_pathways.py` command is also there; its public name is now
+`metahopper_annotate.py` because it runs both Bakta and PathwayGenie.
 The main workflow runs CheckM/QUAST by default after bin creation, and manual
 expansion assesses original seeds and eligible assembly versions automatically.
 The bacterial marker-panel estimates remain separate from CheckM.

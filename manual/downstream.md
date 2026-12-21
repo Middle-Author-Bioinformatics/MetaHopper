@@ -32,31 +32,31 @@ python /mnt/storage/users/symbio/software/MetaHopper/helper_scripts/metahopper_e
   -i Sample01 --bins Sample01_bins/bins \
   -o Sample01_expanded \
   -c /mnt/storage/users/symbio/software/metahopper-config/config.json \
-  -t 24 --memory 128 --skip-annotation
+  -t 24 --memory 128
 ```
 
-Expansion recruits reads competitively against the matching full assembly, then assembles each selected bin's read pool with Unicycler. Conservative, normal and bold assemblies are evaluated against the original bin. Candidates must retain at least 95% of the seed sequence, stay within the permitted size range, and improve assembly contiguity without materially worsening CheckM scores. The original bin is retained if none passes.
+Expansion maps retained reads independently to each selected bin and keeps both mates when either maps. Unicycler runs once per bin in normal mode. Use `--mode conservative` or `--mode bold` to choose another mode.
 
-CheckM and QUAST run automatically. The `--skip-annotation` flag stops after expansion and quality assessment; omitting it also runs the configured Bakta and PathwayGenie analyses.
+CheckM and QUAST assess the original and expanded bins automatically. `bin_comparison.tsv` records before/after length, contig count, N50, L50, completeness and contamination. The output contains the expanded assemblies; quality scores do not automatically restore the original bin. Bakta and PathwayGenie run separately through `metahopper_annotate.py`.
 
 | Output | Contents |
 | --- | --- |
-| `Sample01_expanded/Sample01_expanded.html` | New interactive report for the chosen assemblies |
-| `Sample01_expanded/bins/curated/` | Chosen bin FASTAs |
+| `Sample01_expanded/Sample01_expanded.html` | New interactive report for the expanded assemblies |
+| `Sample01_expanded/bins/curated/` | Expanded bin FASTAs |
 | `Sample01_expanded/quality/` | CheckM and QUAST results for assessed versions |
-| `Sample01_expanded/chosen_bins.json` | Selected version for each bin |
+| `Sample01_expanded/chosen_bins.json` | Expanded version and metrics for each bin |
 | `Sample01_expanded/final/` | Chosen assembly, taxonomy, contig metrics, new PCA coordinates and freshly calculated marker estimates |
 
 The expanded report uses the chosen sequences and recalculated coverage, composition and marker profiles. Keep its exported selections with the expanded run; contig identifiers may differ from the original run.
 
 Use a separate expansion output directory, such as Sample01_expanded alongside Sample01. Repeat the same command to continue an interrupted expansion. No separate quality-assessment helper is needed.
 
-## Metabolic reconstruction with PathwayGenie
+## Genome annotation with Bakta and PathwayGenie
 
-Provide a directory of bin FASTAs. This analysis uses Bakta annotations, searches the predicted proteins against the pathway HMMs, uses GenBank coordinates for gene proximity, and retains Bakta pseudogene flags.
+Provide a directory of bin FASTAs. The annotation helper runs Bakta by default, then searches its predicted proteins against the pathway HMMs. It uses GenBank coordinates for gene proximity and retains Bakta pseudogene flags.
 
 ```bash
-python /mnt/storage/users/symbio/software/MetaHopper/helper_scripts/metahopper_pathways.py \
+python /mnt/storage/users/symbio/software/MetaHopper/helper_scripts/metahopper_annotate.py \
   -i Sample01_expanded/bins/curated -o pathways/Sample01 \
   -c /mnt/storage/users/symbio/software/metahopper-config/config.json \
   -t 24 -j 3

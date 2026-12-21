@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run or import PathwayGenie for one MetaHopper rank, preserving verified caches."""
+"""Annotate genome bins with Bakta and PathwayGenie."""
 from __future__ import annotations
 
 # Allow direct execution from any working directory.
@@ -115,8 +115,19 @@ def preflight_runtime(config, threads=16, jobs=3):
                 name = token.split('=', 1)[0]
                 if name == '--hmmsearch':
                     tools[name[2:]] = token.split('=', 1)[1] if '=' in token else extra[i + 1]
-            probe = ('import shutil,sys; from Bio import SeqIO; names=' + repr(tools) + '; missing=[k+": "+v for k,v in names.items() if not shutil.which(v)]; '
-                     'print("Missing PathwayGenie tools: "+", ".join(missing)) if missing else None; sys.exit(bool(missing))')
+            probe = (
+                'import shlex,shutil,sys\n'
+                'print("PathwayGenie Python: "+sys.executable)\n'
+                'try:\n'
+                '    from Bio import SeqIO\n'
+                'except ImportError as exc:\n'
+                '    print("Biopython (Bio) could not be imported: "+str(exc))\n'
+                '    print("Install it in this Python environment: "+shlex.join([sys.executable,"-m","pip","install","biopython"]))\n'
+                '    sys.exit(1)\n'
+                'names=' + repr(tools) + '\n'
+                'missing=[k+": "+v for k,v in names.items() if not shutil.which(v)]\n'
+                'if missing: print("Missing PathwayGenie tools: "+", ".join(missing))\n'
+                'sys.exit(bool(missing))\n')
             subprocess.run(prefix[:-1] + ['-c', probe], text=True, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=60, check=True)
     except (subprocess.SubprocessError, OSError, IndexError) as exc:
@@ -198,7 +209,7 @@ def run_pathways(root, config=None, rank='genus', stage='final', threads=16, job
     started = time.monotonic()
     with result_lock(output):
         atomic_json(statusfile, record)
-        log('PathwayGenie: ' + rank + ' bins; verified Bakta/HMMER caches will be reused. Log: ' + str(logfile))
+        log('PathwayGenie: ' + rank + ' bins. Log: ' + str(logfile))
         try:
             bakta_inputs(root,config,rank,stage,threads,force,log)
             with logfile.open('a') as handle:

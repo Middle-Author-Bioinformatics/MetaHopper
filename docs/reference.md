@@ -64,7 +64,7 @@ Run `python MetaHopper.py --help_all` for the installed option reference. The ta
 | `helper_scripts/metahopper_export.py -i RUN --bins FILE.tsv -o OUT` | Exact bin FASTA directory |
 | `helper_scripts/metahopper_export.py -i RUN --path FILE.tsv -o OUT.fasta` | Graph-path sequence |
 | `helper_scripts/metahopper_expand.py -i RUN --bins FASTA_DIR -o OUT` | Per-bin Unicycler expansion, automatic QC and new report |
-| `helper_scripts/metahopper_pathways.py -i FASTA_DIR -o OUT -c CONFIG` | Bakta, pathway evidence and interactive heatmap |
+| `helper_scripts/metahopper_annotate.py -i FASTA_DIR -o OUT -c CONFIG` | Bakta, pathway evidence and interactive heatmap |
 | `helper_scripts/metahopper_summary.py -i PATHWAY_PARENT -o OUT` | Cross-sample workbook and interactive heatmap |
 | `MetaHopper.py --refresh-report RUN` | Refresh a completed candidate HTML without rerunning analysis |
 

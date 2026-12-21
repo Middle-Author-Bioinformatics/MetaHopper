@@ -225,7 +225,7 @@ def collect(args, report):
     report.command('MetaHopper version', python + [str(HERE / 'MetaHopper.py'), '--version'])
     report.command('Core Python dependencies and tool paths', python + ['-c', MAIN_PROBE])
     panel_args = ['-c', str(args.config)] if config else []
-    report.command('PathwayGenie panel and dependencies', python + [str(HERE / 'helper_scripts/metahopper_pathways.py'), 'check'] + panel_args)
+    report.command('PathwayGenie panel and dependencies', python + [str(HERE / 'helper_scripts/metahopper_annotate.py'), 'check'] + panel_args)
     report.command('DIAMOND version', tool_prefix('diamond') + ['version'])
     if 'diamond_db' in paths:
         report.command('NR DIAMOND database opens', tool_prefix('diamond') + ['dbinfo', '--db', str(paths['diamond_db'])])

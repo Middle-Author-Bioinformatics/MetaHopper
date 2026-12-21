@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -167,6 +168,35 @@ class PathwayTests(unittest.TestCase):
         with patch.object(backend,'validate_panel',return_value={}),patch.object(backend.subprocess,'run',side_effect=error):
             with self.assertRaisesRegex(ValueError,'environment/dependency.*hmmsearch'):
                 backend.preflight_runtime(config)
+
+    def test_missing_biopython_identifies_selected_python_before_bakta(self):
+        environment = Path(self.tmp.name) / 'selected-env'
+        (environment / 'bin').mkdir(parents=True)
+        python = environment / 'bin/python'
+        python.symlink_to(sys.executable)
+        script = environment / 'PathwayGenie.py'
+        script.write_text('print("synthetic version probe")\n')
+        (environment / 'Bio.py').write_text('raise ModuleNotFoundError("No module named Bio")\n')
+        hmm = environment / 'HMMs'
+        hmm.mkdir()
+        (hmm / 'download_manifest.json').write_text('{}')
+        rules = environment / 'rules.json'
+        rules.write_text('{}')
+        config = dict(pathwaygenie_script=str(script), pathwaygenie_hmm_dir=str(hmm),
+                      pathwaygenie_config=str(rules), tools={'pathwaygenie': [str(python), str(script)]})
+        before = (self.output / 'run_manifest.json').read_bytes()
+        with patch.dict(os.environ, {'PYTHONPATH': str(environment)}), \
+             patch.object(backend, 'validate_panel', return_value={}), \
+             patch.object(backend, 'bakta_inputs') as bakta:
+            with self.assertRaises(ValueError) as failure:
+                backend.run_pathways(self.root, config=config, threads=4, jobs=2)
+        message = str(failure.exception)
+        self.assertIn('Biopython (Bio)', message)
+        self.assertIn('PathwayGenie Python: ' + str(python), message)
+        self.assertIn(str(python) + ' -m pip install biopython', message)
+        self.assertNotIn('Traceback', message)
+        bakta.assert_not_called()
+        self.assertEqual((self.output / 'run_manifest.json').read_bytes(), before)
 
     def test_default_install_uses_nested_resources_and_active_python(self):
         home=Path(self.tmp.name)/'relocated-repo';nested=home/'pathwaygenie';nested.mkdir(parents=True)
