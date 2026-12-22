@@ -69,6 +69,23 @@ with marker.open('rb') as handle: handle.read(1)
 print('CheckM database registration and marker-library checks passed')
 '''
 
+PATHWAY_PROBE = r'''
+import sys
+sys.path.insert(0, sys.argv[1])
+from bin.metahopper_pathways import resolve_config, preflight_runtime
+from bin.metahopper_annotate import validate_config
+try:
+    config = resolve_config(sys.argv[2], bundled=True)
+    prefix, hmm, rules, _ = preflight_runtime(config)
+    validate_config(config)
+except (ValueError, OSError) as error:
+    raise SystemExit(str(error))
+print('Python/launcher:', ' '.join(prefix))
+print('Bundled HMMs:', hmm)
+print('Bundled rules:', rules)
+print('PathwayGenie, Biopython, HMMER and Bakta configuration checks passed.')
+'''
+
 
 def new_log(directory, name):
     slug = re.sub(r'[^\w.-]+', '_', name.strip()).strip('._')[:100]
@@ -224,8 +241,8 @@ def collect(args, report):
 
     report.command('MetaHopper version', python + [str(HERE / 'MetaHopper.py'), '--version'])
     report.command('Core Python dependencies and tool paths', python + ['-c', MAIN_PROBE])
-    panel_args = ['-c', str(args.config)] if config else []
-    report.command('PathwayGenie panel and dependencies', python + [str(HERE / 'helper_scripts/metahopper_annotate.py'), 'check'] + panel_args)
+    report.command('PathwayGenie panel and dependencies',
+                   python + ['-c', PATHWAY_PROBE, str(HERE), str(args.config)])
     report.command('DIAMOND version', tool_prefix('diamond') + ['version'])
     if 'diamond_db' in paths:
         report.command('NR DIAMOND database opens', tool_prefix('diamond') + ['dbinfo', '--db', str(paths['diamond_db'])])

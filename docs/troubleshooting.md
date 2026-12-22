@@ -42,7 +42,7 @@ invalid lengths produce an explicit error instead of an incomplete FASTA.
 A report refresh imports saved annotations; it cannot create missing Bakta output.
 Check `final/annotation/<rank>/summary.tsv` and per-bin `result.json`, confirm the
 annotated rank and bacterial eligibility, then run the
-[standalone annotation command](annotation.md#annotate-an-existing-run).
+[standalone annotation command](annotation.md#annotate-a-folder-of-genomes).
 Changed bin FASTAs invalidate earlier annotations. Failed or stale entries are
 not current gene calls. Changing the viewer's rank does not annotate another rank.
 

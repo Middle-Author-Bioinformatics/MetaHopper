@@ -45,9 +45,19 @@ def utc():
     return datetime.now(timezone.utc).isoformat()
 
 
-def resolve_config(path):
+def resolve_config(path, *, bundled=False):
     path = Path(path).expanduser().resolve()
     config = json.loads(path.read_text())
+    if not isinstance(config, dict):
+        raise ValueError('The configuration must be a JSON object')
+    if not isinstance(config.get('tools', {}), dict):
+        raise ValueError('Configuration tools must be a JSON object')
+    if bundled:
+        # The public annotation command always uses this installation and Python.
+        for key in ('pathwaygenie_script', 'pathwaygenie_hmm_dir', 'pathwaygenie_config',
+                    'pathwaygenie_env', 'pathwaygenie_args'):
+            config.pop(key, None)
+        config.get('tools', {}).pop('pathwaygenie', None)
     for key in ('pathwaygenie_script','pathwaygenie_hmm_dir','pathwaygenie_config','bakta_db','annotation_metadata'):
         if config.get(key):
             value = Path(os.path.expandvars(config[key])).expanduser()
@@ -290,78 +300,39 @@ def import_results(root, source, rank='genus', stage='final', force=False):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',nargs='?',default='run',choices=['run','import','check'])
-    source = parser.add_mutually_exclusive_group()
-    source.add_argument('-i', '--input', type=Path, help='Folder of bin FASTAs (with -o), or saved MetaHopper run')
-    source.add_argument('--bins-dir', type=Path)
-    parser.add_argument('-o', '--out', type=Path)
-    parser.add_argument('-c', '--config', type=Path, help='Config with bakta_db and tools.bakta')
-    parser.add_argument('--rank', default='genus')
-    parser.add_argument('--bin-set', choices=['final', 'preliminary'], default='final')
-    parser.add_argument('--results-dir', type=Path, help='Existing extracted PathwayGenie output folder to import')
-    parser.add_argument('--pathwaygenie-dir', type=Path, help='Existing installation with PathwayGenie.py, rules and Pathway_Gene_HMMs')
-    parser.add_argument('--hmm-dir', type=Path)
-    parser.add_argument('--pathway-config', type=Path)
-    parser.add_argument('--conda-env', help='Optional separate environment; omitted uses the active Python environment')
-    parser.add_argument('--panel-only', action='store_true', help='With check: validate bundled HMMs/rules without checking external tools')
-    parser.add_argument('-t', '--threads', type=int, default=16)
-    parser.add_argument('-j', '--jobs', type=int, default=3)
-    parser.add_argument('--force-overwrite', action='store_true', help='Run: rerun external stages. Import: retain a backup and replace existing results.')
+    parser = argparse.ArgumentParser(
+        description=__doc__, allow_abbrev=False,
+        epilog='Uses bundled PathwayGenie, HMMs and rules in the active Python environment. '
+               'Repeat the same command to continue an interrupted analysis.')
+    parser.add_argument('-i', dest='input', type=Path, required=True, metavar='BINS',
+                        help='Folder containing one .fasta, .fa or .fna file per bacterial genome')
+    parser.add_argument('-o', dest='out', type=Path, required=True, metavar='OUT',
+                        help='Output folder; valid completed results are reused automatically')
+    parser.add_argument('-c', dest='config', type=Path, required=True, metavar='CONFIG',
+                        help='MetaHopper JSON configuration with bakta_db and optional tools.bakta')
+    parser.add_argument('-t', dest='threads', type=int, default=16, metavar='THREADS',
+                        help='Total worker threads (default: 16)')
+    parser.add_argument('-j', dest='jobs', type=int, metavar='JOBS',
+                        help='Concurrent PathwayGenie bins (default: up to 3, limited by -t)')
     args = parser.parse_args(argv)
-    if args.bins_dir and (args.action != 'run' or not args.out):
-        parser.error('--bins-dir requires run and -o')
-    if args.out and args.input:
-        if args.action != 'run': parser.error('-o is for a new pathway analysis from bin FASTAs')
-        args.bins_dir,args.input=args.input,None
-    if args.out and not args.bins_dir: parser.error('-o requires an input FASTA folder')
-    if args.action != 'check' and args.input is None and args.bins_dir is None:
-        parser.error('run/import requires -i pointing to a MetaHopper sample directory')
-    if args.panel_only and args.action != 'check':
-        parser.error('--panel-only is only valid with check')
+    if args.threads < 1:
+        parser.error('-t must be at least 1')
+    if args.jobs is None:
+        args.jobs = min(3, args.threads)
+    if not 1 <= args.jobs <= args.threads:
+        parser.error('-j must be between 1 and -t')
     try:
-        if args.action == 'import':
-            if args.results_dir is None:
-                raise ValueError('import requires --results-dir')
-            data = import_results(args.input, args.results_dir, args.rank, args.bin_set, args.force_overwrite)
-            print('Imported ' + str(len(data['bins'])) + ' bins into ' + data['directory'])
-            return 1 if any(b['status'] == 'failed' for b in data['bins']) else 0
-        config = resolve_config(args.config) if args.config else {}
-        if args.pathwaygenie_dir:
-            directory = args.pathwaygenie_dir.expanduser().resolve()
-            config.update(pathwaygenie_script=str(directory / 'PathwayGenie.py'),
-                          pathwaygenie_hmm_dir=str(directory / 'Pathway_Gene_HMMs'),
-                          pathwaygenie_config=str(directory / 'pathwaygenie_config.json'))
-        if args.hmm_dir:
-            config['pathwaygenie_hmm_dir'] = str(args.hmm_dir.expanduser().resolve())
-        if args.pathway_config:
-            config['pathwaygenie_config'] = str(args.pathway_config.expanduser().resolve())
-        if args.conda_env is not None:
-            config['pathwaygenie_env'] = args.conda_env
-        if args.action == 'check':
-            prefix, hmm, rules, extra = runtime_config(config, args.threads, args.jobs)
-            script = Path(config.get('pathwaygenie_script') or HERE / 'pathwaygenie/PathwayGenie.py').expanduser().resolve()
-            info = validate_panel(script, hmm, rules, extra)
-            print(str(info['profiles']) + ' HMM profiles in ' + str(info['libraries']) + ' libraries: metadata, model bodies and checksums verified.')
-            print('HMM directory: ' + str(hmm))
-            print('Python/launcher: ' + ' '.join(prefix))
-            if not args.panel_only:
-                preflight_runtime(config, args.threads, args.jobs)
-                from bin.metahopper_annotate import validate_config
-                validate_config(config)
-                print('PathwayGenie, Biopython, HMMER and Bakta configuration checks passed.')
-            return 0
-        if args.bins_dir:
-            from bin._internal.metahopper_standalone import standalone
-            with standalone(args.bins_dir,args.out) as root:
-                from bin._internal.metahopper_pathway_reports import labels_from
-                source_dir=args.bins_dir.resolve()
-                labels=labels_from(source_dir.parent);labels.update(labels_from(source_dir))
-                atomic_json(root/'input_labels.json',labels)
-                result = run_pathways(root, config, 'curated', 'final', args.threads,args.jobs,args.force_overwrite,report_directory=root)
-                return 1 if result['status'] != 'completed' else 0
-        result = run_pathways(args.input, config, args.rank, args.bin_set, args.threads, args.jobs, args.force_overwrite)
-        return 1 if result['status'] != 'completed' else 0
+        config = resolve_config(args.config, bundled=True)
+        from bin._internal.metahopper_standalone import standalone
+        from bin._internal.metahopper_pathway_reports import labels_from
+        with standalone(args.input, args.out) as root:
+            source_dir = args.input.resolve()
+            labels = labels_from(source_dir.parent)
+            labels.update(labels_from(source_dir))
+            atomic_json(root / 'input_labels.json', labels)
+            result = run_pathways(root, config, 'curated', 'final', args.threads, args.jobs,
+                                  report_directory=root)
+            return 1 if result['status'] != 'completed' else 0
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         parser.exit(1, 'ERROR: ' + str(exc) + '\n')
 
