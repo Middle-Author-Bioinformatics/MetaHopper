@@ -204,6 +204,7 @@ def expand_versions(root, out, selected, config, args, context):
             else:
                 legacy.note('Expand ' + seed['label'] + ' / Unicycler ' + mode)
                 runner.run('unicycler', read_args + ['-o', native, '-t', args.threads, '--mode', mode, '--keep', '0',
+                           '--verbosity', '2',
                            '--spades_options', '-m ' + str(args.memory)], bid + '_' + mode, timeout=None)
                 native_records = [(cid, s) for cid, s in b.fasta(native / 'assembly.fasta') if len(s) >= args.min_contig_len]
                 records = [(Path(seed['filename']).stem + '__' + mode + f'_{n:06d}', s.upper()) for n, (_, s) in enumerate(native_records, 1)]
@@ -219,9 +220,15 @@ def expand_versions(root, out, selected, config, args, context):
             record.update(status='completed', candidate=candidate, files={p.name: b.sha(p) for p in files})
             all_rows.append(candidate)
         except BaseException as exc:
-            record.update(status='failed', error=str(exc)); raise
+            record.update(status='failed', error=str(exc))
+            if native.is_dir():
+                record['failed_work_directory'] = native.relative_to(out).as_posix()
+                legacy.note('Unicycler working files retained at: ' + str(native))
+            raise
         finally:
-            shutil.rmtree(native, ignore_errors=True); b.atomic_json(directory / 'result.json', record)
+            if record['status'] == 'completed':
+                shutil.rmtree(native, ignore_errors=True)
+            b.atomic_json(directory / 'result.json', record)
     b.atomic_json(out / 'recruitment.json', dict(reference_basis='independent_bins', retain_mates=True, bins=recruitment))
     shutil.rmtree(pooldir, ignore_errors=True)
     return all_rows

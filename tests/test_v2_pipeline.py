@@ -1039,6 +1039,7 @@ elif name=='comebin':
             def assembly_commands():
                 return [json.loads(r)['command'] for r in (out/'intermediate_files/logs/commands.jsonl').read_text().splitlines() if 'unicycler' in json.loads(r)['command'] and 'label' not in json.loads(r)]
             self.assertEqual(len(assembly_commands()),1);self.assertIn('normal',assembly_commands()[0])
+            self.assertEqual(assembly_commands()[0][assembly_commands()[0].index('--verbosity')+1], '2')
             self.assertEqual(sum(call.kwargs.get('pools') is not None for call in mapping.call_args_list),1)
             expansion.cli(argv)
             self.assertEqual(len(assembly_commands()),1)
@@ -1058,6 +1059,64 @@ elif name=='comebin':
             self.assertIn('bin_comparison.tsv',archive.namelist());self.assertNotIn('final/annotation/curated/summary.tsv',archive.namelist())
         self.assertFalse((out/'final/annotation').exists());self.assertFalse((out/'final/pathways').exists())
         self.assertEqual(json.loads((out/'expansion_run.json').read_text())['status'],'completed')
+        self.assertFalse(list((out/'intermediate_files/versions').glob('*/normal/native')))
+
+    def test_expansion_preserves_failed_spades_logs_and_archives_them_on_retry(self):
+        registry = self.prepare_v2(['none'])
+        source = self.selection_text(registry, self.root/'selection.tsv')
+        out = self.root/'expanded_failure'
+        argv = ['-i', str(self.output), '--bins', str(source), '-o', str(out), '-c', str(self.config)]
+        original = self.qtool.read_text()
+        successful = " d=Path(val('-o'));d.mkdir(parents=True);(d/'assembly.fasta').write_text('>native\\n'+'ACGT'*15000+'\\n')"
+        failed = """ d=Path(val('-o'));(d/'spades_assembly').mkdir(parents=True)
+ (d/'unicycler.log').write_text('Unicycler detailed log\\n')
+ (d/'spades_assembly/spades.log').write_text('== Error == synthetic SPAdes failure\\n')
+ print('Error: SPAdes encountered an error:')
+ raise SystemExit(1)"""
+        self.assertIn(successful, original)
+        self.qtool.write_text(original.replace(successful, failed))
+        with patch.object(expansion, 'stream_mapping', side_effect=self.expansion_mapping):
+            output = StringIO()
+            with redirect_stdout(output), self.assertRaisesRegex(SystemExit, 'unicycler exited 1'):
+                expansion.cli(argv)
+            stages = list((out/'intermediate_files/versions').glob('*/normal/result.json'))
+            self.assertEqual(len(stages), 1)
+            stage = stages[0].parent
+            state = json.loads(stages[0].read_text())
+            native = out/state['failed_work_directory']
+            self.assertEqual(state['status'], 'failed')
+            self.assertEqual(native, stage/'native')
+            spades_log = native/'spades_assembly/spades.log'
+            self.assertIn('synthetic SPAdes failure', spades_log.read_text())
+            self.assertTrue((native/'unicycler.log').is_file())
+            self.assertIn('working files retained at: '+str(native), output.getvalue())
+            self.assertTrue(list((out/'intermediate_files/work/read_pools').glob('*.fq.gz')))
+            self.assertEqual(json.loads((out/'expansion_run.json').read_text())['status'], 'failed')
+            self.assertFalse((out/(out.name+'.html')).exists())
+            self.qtool.write_text(original)
+            expansion.cli(argv)
+        archived = list(stage.parent.glob('normal.previous-*'))
+        self.assertEqual(len(archived), 1)
+        self.assertIn('synthetic SPAdes failure', (archived[0]/'native/spades_assembly/spades.log').read_text())
+        completed = json.loads((stage/'result.json').read_text())
+        self.assertEqual(completed['status'], 'completed')
+        self.assertNotIn('failed_work_directory', completed)
+        self.assertFalse((stage/'native').exists())
+        self.assertEqual(json.loads((out/'expansion_run.json').read_text())['status'], 'completed')
+
+    def test_expansion_preserves_native_assembly_if_result_processing_fails(self):
+        registry = self.prepare_v2(['none'])
+        source = self.selection_text(registry, self.root/'selection.tsv')
+        out = self.root/'expanded_no_eligible_contigs'
+        with patch.object(expansion, 'stream_mapping', side_effect=self.expansion_mapping), \
+             self.assertRaisesRegex(SystemExit, 'Unicycler emitted no contigs above minimum length'):
+            expansion.cli(['-i', str(self.output), '--bins', str(source), '-o', str(out),
+                           '-c', str(self.config), '--min-contig-len', '70000'])
+        stages = list((out/'intermediate_files/versions').glob('*/normal/result.json'))
+        self.assertEqual(len(stages), 1)
+        state = json.loads(stages[0].read_text())
+        self.assertEqual(state['status'], 'failed')
+        self.assertTrue((out/state['failed_work_directory']/'assembly.fasta').is_file())
 
     def test_expansion_mode_choices_run_once_and_recruit_shared_templates_independently(self):
         registry=self.prepare_v2(['none'])

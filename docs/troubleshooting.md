@@ -73,6 +73,24 @@ as warnings. Read `pipeline_status.json`, tool logs, annotation summaries and
 pathway `bin_qc.csv`; inspect the actual affected bins. Retry the failed module,
 then regenerate the report and ZIP. Missing quality/function values are not zeros.
 
+## Unicycler expansion reports a SPAdes error
+
+`unicycler exited 1` is a wrapper error; inspect the underlying SPAdes log to
+identify the cause. The memory setting alone does not establish a memory failure.
+Expansion captures verbose Unicycler/SPAdes output in
+`intermediate_files/logs/<bin-id>_<mode>.log`.
+
+Failed assembly working files are retained under
+`intermediate_files/versions/<bin-id>/<mode>/native/`. Check `unicycler.log` and
+`spades_assembly/spades.log` there. The stage's `result.json` records the failure
+and retained directory. If SPAdes fails before creating its log, inspect the
+outer log for startup errors. Earlier MetaHopper versions deleted the native
+directory on failure, so those logs may no longer be available.
+
+After fixing the reported cause, repeat the same expansion command. Completed
+compatible bins are reused, failed attempts are archived, and the failed bin is
+retried. Successful assemblies still have their native temporary directory removed.
+
 ## Missing executables in a scheduled job
 
 Confirm the job uses `metahopper-lean` and sees `conda` and required executables.

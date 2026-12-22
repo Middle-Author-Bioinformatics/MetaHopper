@@ -1,3 +1,8 @@
+## Expansion failure diagnostics
+
+- Retain failed Unicycler working files, including its SPAdes logs, and report their directory. Remove native temporary files only after successful assembly processing.
+- Capture verbose Unicycler/SPAdes output in the expansion log. Failed attempts remain available when the same command retries them; completed compatible bins are reused.
+
 ## Simplified genome annotation command
 
 - Keep only `-i`, `-o`, `-c`, `-t` and `-j` as analysis options in `metahopper_annotate.py`. Supply a bacterial genome FASTA folder, an output folder and the existing Bakta configuration.
