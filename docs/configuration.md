@@ -97,10 +97,10 @@ or translation codes. See [Bakta](annotation.md) for precedence and supported
 codes. Vidania defaults to table 11. Nasuia, Zinderia and Spiroplasma provide
 code-4 hints; verify the code for the actual lineage.
 
-The bundled PathwayGenie defaults need no path overrides. Advanced configuration
-keys are `pathwaygenie_script`, `pathwaygenie_hmm_dir`, `pathwaygenie_config`,
-`pathwaygenie_env`, `pathwaygenie_args`, or a complete `tools.pathwaygenie`
-launcher. See [PathwayGenie](pathways.md) before editing the assay definitions.
+The annotation helper always uses bundled PathwayGenie, HMMs and rules in the
+active Python environment. Legacy `pathwaygenie_*` settings and `tools.pathwaygenie`
+do not override these choices. Keep `bakta_db`, `tools.bakta` and any Bakta options
+in the existing shared configuration. See [PathwayGenie](pathways.md).
 
 Keep database paths, server credentials and client data out of documentation
 examples committed to Git. The saved run configuration is part of provenance;

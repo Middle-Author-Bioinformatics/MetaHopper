@@ -104,6 +104,28 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertLess(calls[0].index('-dbhome'), calls[0].index('-check_env'))
 
+    def test_pathway_probe_uses_bundled_runtime_without_annotation_cli_actions(self):
+        from types import SimpleNamespace
+        from bin import metahopper_pathways, metahopper_annotate
+        args = SimpleNamespace(name='Test', config=self.root / 'config.json', main_env='metahopper-lean')
+        args.config.write_text(json.dumps({'bakta_db': 'database', 'pathwaygenie_env': 'old',
+                                          'tools': {'pathwaygenie': ['old'], 'bakta': ['bakta']}}))
+        with patch.object(diagnostics, 'read_config', return_value={}), \
+             patch.object(diagnostics, 'check_paths', return_value={}), \
+             patch.object(self.report, 'command') as command:
+            diagnostics.collect(args, self.report)
+        calls = [c.args[1] for c in command.call_args_list if c.args[0] == 'PathwayGenie panel and dependencies']
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][-4:], ['-c', diagnostics.PATHWAY_PROBE, str(diagnostics.HERE), str(args.config)])
+        with patch.object(sys, 'argv', ['-c', str(diagnostics.HERE), str(args.config)]), \
+             patch.object(metahopper_pathways, 'preflight_runtime', return_value=(['python', 'bundled.py'], 'hmms', 'rules', [])) as preflight, \
+             patch.object(metahopper_annotate, 'validate_config') as bakta:
+            exec(diagnostics.PATHWAY_PROBE, {})
+        config = preflight.call_args.args[0]
+        self.assertNotIn('pathwaygenie_env', config)
+        self.assertEqual(config['tools'], {'bakta': ['bakta']})
+        bakta.assert_called_once_with(config)
+
     def test_v2_adds_interface_and_cpu_probes_without_running_analysis(self):
         from types import SimpleNamespace
         args = SimpleNamespace(name='Test', config=self.root/'config.json', main_env='metahopper-lean', v2=True)

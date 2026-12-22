@@ -1,3 +1,9 @@
+## Simplified genome annotation command
+
+- Keep only `-i`, `-o`, `-c`, `-t` and `-j` as analysis options in `metahopper_annotate.py`. Supply a bacterial genome FASTA folder, an output folder and the existing Bakta configuration.
+- Always use bundled PathwayGenie, HMMs and rules with the active Python environment, including when a shared JSON contains older PathwayGenie overrides.
+- Continue interrupted annotation automatically. Keep installation diagnostics working without the removed `check` action and update documentation examples.
+
 ## Annotation helper name and dependency errors
 
 - Rename the public helper to `helper_scripts/metahopper_annotate.py`. Its normal run performs Bakta annotation followed by PathwayGenie; the former name is retained under `deprecated/`.

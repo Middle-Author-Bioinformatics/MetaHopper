@@ -28,36 +28,43 @@ Repeat the same command after a failure. Exact-input Bakta outputs and verified
 HMM searches are reused. Changed standalone FASTA inputs require a new output
 folder; existing scientific results are preserved.
 
+The command accepts only these analysis options, plus standard `-h`/`--help`:
+
+| Option | Meaning |
+| --- | --- |
+| `-i BINS` | Required folder of bacterial genome FASTAs |
+| `-o OUT` | Required annotation output folder |
+| `-c CONFIG` | Required MetaHopper JSON configuration for Bakta and its database |
+| `-t THREADS` | Total worker threads; default 16 |
+| `-j JOBS` | Concurrent PathwayGenie bins; default three, or fewer if `-t` is smaller |
+
+PathwayGenie, its HMMs and its rules always come from this MetaHopper installation.
+PathwayGenie runs in the active Python environment. Legacy PathwayGenie paths,
+launchers, environment names and extra arguments in the JSON do not override these
+choices. Bakta still uses its existing database and `tools.bakta` configuration.
+Dependencies and bundled resources are checked automatically before annotation.
+
 ## Missing Biopython
 
 `No module named 'Bio'` means Biopython is missing from the Python environment
-running PathwayGenie. Activating Conda alone does not install it. Check the
-configured runtime before starting annotation:
-
-```bash
-python helper_scripts/metahopper_annotate.py check -c /data/config.json
-```
-
-The error identifies the Python interpreter and an installation command. For the
-standard installation, install the Python dependencies in `metahopper-lean`:
+running PathwayGenie. Activating Conda alone does not install it. The startup
+check identifies the active interpreter and an installation command. For the
+standard installation, install these dependencies in `metahopper-lean`:
 
 ```bash
 conda install -n metahopper-lean -c conda-forge biopython openpyxl
 ```
 
-If the config sets `tools.pathwaygenie` or `pathwaygenie_env`, install Biopython in
-that environment instead. A `tools.pathwaygenie` launcher takes precedence over
-`pathwaygenie_env` and the active Python environment. Keep the existing shared
-configuration and databases.
-
 Older expansion versions ran annotation after writing the expanded HTML report.
 A PathwayGenie failure therefore leaves useful assembly and Bakta results, while
 the overall expansion status remains failed and the final ZIP may be missing.
-Finish annotation on those saved expanded bins without repeating assembly:
+Finish annotation on those saved expanded bins without repeating assembly
+(older output layouts store these bins under `final/bins/curated/`):
 
 ```bash
-python helper_scripts/metahopper_annotate.py run \
-  -i /data/Sample01_expanded --rank curated -c /data/config.json -t 24 -j 3
+python helper_scripts/metahopper_annotate.py \
+  -i /data/Sample01_expanded/final/bins/curated -o /data/pathways/Sample01 \
+  -c /data/config.json -t 24 -j 3
 ```
 
 This finishes the separate annotation analysis; it does not rewrite the older
@@ -115,15 +122,14 @@ interface for folders without pathway profiles.
 
 ## Saved MetaHopper bins
 
-```bash
-python helper_scripts/metahopper_annotate.py run \
-  -i /data/Sample01 -c /data/config.json --rank genus -t 24 -j 3
-```
+Point `-i` directly at the FASTA folder you want to annotate, such as
+`Sample01/bins/curated/` or an exported bin folder. For older layouts, use the
+corresponding folder under `final/bins/`. Always supply `-o` for the separate
+annotation analysis; the saved run's dashboard is preserved.
 
-This form writes results and the standalone heatmap under `final/pathways/genus/`.
-It preserves the main dashboard. Existing `import` and `check --panel-only`
-interfaces remain available. Native HMMER files, accepted/review hits, coordinates,
-component definitions, per-bin status and checksums remain available.
+Native HMMER files, accepted/review hits, coordinates, component definitions,
+per-bin status and checksums remain available under `OUT/pathways/curated/`.
+Raw Bakta annotations are under `OUT/annotation/curated/`.
 
 Neighborhoods use physical distance and the number of intervening **all CDSs**,
 with defaults of 20,000 bp and five intervening CDSs. Windows do not cross contigs.

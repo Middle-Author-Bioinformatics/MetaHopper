@@ -322,7 +322,7 @@ cd "$HOME/bin/MetaHopper"
 
 python MetaHopper.py --version
 python MetaHopper.py --version
-python helper_scripts/metahopper_annotate.py check -c "$HOME/.config/metahopper/config.json"
+python helper_scripts/metahopper_annotate.py --help
 
 diamond dbinfo --db "$HOME/databases/metahopper/nr/nr.dmnd"
 
@@ -338,7 +338,10 @@ conda run -n mh-quast quast --version
 conda run -n mh-taxvamb python -m pip check
 ```
 
-These are basic software checks. Follow with a representative sample run.
+These are basic software checks; annotation help only checks that the command
+loads. Annotation validates its dependencies and bundled resources when it starts.
+The diagnostic log below also checks them without running annotation. Follow
+with a representative sample run.
 
 ### Save a diagnostic log
 

@@ -309,7 +309,7 @@ Use a dedicated expansion directory, such as Sample01/curated_bins_expanded. It 
 
 ### Genome annotation with Bakta and PathwayGenie
 
-Provide a directory of bin FASTAs. The annotation helper runs Bakta by default, then searches its predicted proteins against the pathway HMMs. It uses GenBank coordinates for gene proximity and retains Bakta pseudogene flags.
+Provide a directory of bacterial genome FASTAs. The annotation helper runs Bakta, then uses bundled PathwayGenie, HMMs and rules in the active Python environment. It uses GenBank coordinates for gene proximity and retains Bakta pseudogene flags. Its only analysis options are -i, -o, -c, -t and -j. Repeat the same command to continue an interrupted annotation.
 
 ```bash
 python /mnt/storage/users/symbio/software/MetaHopper/helper_scripts/metahopper_annotate.py \

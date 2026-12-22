@@ -2,11 +2,10 @@
 
 ## Bakta annotation
 
-Bakta targets bacterial genomes and plasmids. This module processes bacterial bins
-at one rank, skips literal Unclassified and domain-only catch-all bins, and skips
-bins with conflicting or non-bacterial domain calls. Unresolved contigs may remain
-within a bacterial taxonomic group; inspect the recorded bacterial fraction and
-bin composition before interpreting functions as one organism's capabilities.
+Bakta targets bacterial genomes and plasmids. Supply a folder containing one
+FASTA file per bacterial genome. Select the bins before running annotation;
+the helper processes all supplied FASTAs. An explicit non-bacterial `domain` in
+annotation metadata causes that bin to be skipped.
 
 Add the standard prepared Bakta database to your existing configuration:
 
@@ -25,23 +24,22 @@ conda environment, merge this entry into `tools`:
 "bakta": ["conda", "run", "--no-capture-output", "-n", "bakta_env", "bakta"]
 ```
 
-## Annotate an existing run
+## Annotate a folder of genomes
 
 ```bash
-python helper_scripts/metahopper_annotate.py run \
-  -i /data/project/Sample01 -c /path/to/config.json \
-  --rank genus --bin-set final -t 24 -j 3
+python helper_scripts/metahopper_annotate.py \
+  -i /data/project/Sample01/bins/curated -o /data/pathways/Sample01 \
+  -c /path/to/config.json -t 24 -j 3
 ```
 
-This runs Bakta followed by PathwayGenie on the saved bins. It writes a separate
-pathway report and preserves the main dashboard. For expanded bins, use
-`--rank curated`. To analyze a standalone FASTA folder, add `-o RESULTS` and use
-that folder as `-i`.
+This runs Bakta followed by bundled PathwayGenie on every supplied genome. It
+writes a separate pathway report and preserves the main dashboard. PathwayGenie
+uses the active Python environment and bundled HMMs and rules automatically.
+The only analysis options are `-i`, `-o`, `-c`, `-t` and `-j`.
 
 The main pipeline stops for curation. Run annotation after exporting or expanding
-the chosen bins. Repeat the annotation command to continue after a failure;
-valid completed results are reused. `--force-overwrite` reruns the requested
-annotation and HMM searches.
+the chosen bins. Repeat the same command to continue after a failure; valid
+completed results are reused. Choose a new output folder to start a fresh analysis.
 
 Bakta uses metagenome CDS prediction by default (`--meta`), preserves contig
 headers, and does not mark all contigs complete or circular.
@@ -54,13 +52,14 @@ to the config. Relative database and metadata paths resolve from that config.
 
 ```tsv
 rank	bin	translation_table
-genus	Spiroplasma	4
-genus	Sodalis	11
+curated	Spiroplasma	4
+curated	Sodalis	11
 ```
 
 Create this as a tab-delimited file.
-The bin value is the filename stem, without `.fasta`. An optional `domain`
-column can explicitly establish a bin as `Bacteria` when its taxonomy is unresolved.
+The bin value is the input filename stem. The helper uses the internal partition
+name `curated`; use that value in `rank`, or leave `rank` blank. An optional
+`domain` column can override the assumption that supplied genomes are bacterial.
 Codes 4, 11 and 25 are supported; the general default is 11. Managed parameters
 cannot be replaced through `bakta_args`; other Bakta options can be supplied as
 an array. The standard Bakta database is required now; additional specialist
@@ -68,7 +67,7 @@ databases are not required by this integration.
 
 ## Outputs and later modules
 
-For final bins, outputs are under `final/annotation/<rank>/`:
+Bakta outputs are under `OUT/annotation/curated/`:
 
 | Output | Contents |
 | --- | --- |
@@ -80,14 +79,14 @@ For final bins, outputs are under `final/annotation/<rank>/`:
 | `<bin>/modules.json` | Per-bin entry points and status for downstream modules |
 
 The helper writes a separate HTML pathway report. Raw Bakta outputs and
-normalized features remain under `final/annotation/<rank>/`. See
+normalized features remain under `OUT/annotation/curated/`. See
 [pathway analysis](https://metahopper.readthedocs.io/en/latest/pathways/) for the
 heatmap, pseudogene states and evidence downloads.
 
 The cache considers input bytes, Bakta version, command prefix, database version
 metadata, selected code, mode and extra options. Database content is not hashed
-in full; use `--force-overwrite` if a database was changed in place without updating its
-version metadata. Previous successful outputs remain available until a new
+in full; choose a new output folder if a database was changed in place without
+updating its version metadata. Previous successful outputs remain available until a new
 annotation completes, while a failed rerun is marked failed rather than current.
 
 The annotation helper runs both Bakta and PathwayGenie. Dedicated BGC and
@@ -103,23 +102,23 @@ PathwayGenie is bundled under `pathwaygenie/`, including its 114-profile source
 collection, model provenance, pathway rules and HMM libraries. It searches Bakta proteins with HMMER and uses GenBank CDS coordinates and pseudogene flags. No separate checkout or
 HMM download is needed. The base environment supplies the required executables.
 
-## Run on a new or existing analysis
-
-Run the annotation helper on saved final bins:
+## Run on a folder of genomes
 
 ```bash
-python helper_scripts/metahopper_annotate.py check -c /data/config/metahopper.json
-python helper_scripts/metahopper_annotate.py run \
-  -i /data/project/Sample01 -c /data/config/metahopper.json \
-  --rank genus --bin-set final -t 24 -j 3
-python bin/metahopper_report.py -i /data/project/Sample01 --pathways-rank genus
+python helper_scripts/metahopper_annotate.py \
+  -i /data/project/Sample01/bins/curated -o /data/pathways/Sample01 \
+  -c /data/config/metahopper.json -t 24 -j 3
 ```
 
 With 24 worker threads and three concurrent bins, each HMMER job receives eight
-worker CPUs. Prodigal is single-threaded; minor coordinator overhead is extra.
-The wrapper writes `final/pathways/genus/`. Repeating the command reuses compatible
-ORF and search outputs. To import an existing extracted output directory, see
-`python helper_scripts/metahopper_annotate.py import --help` and specify `--results-dir`.
+worker CPUs. PathwayGenie runs in the active Python environment and uses the
+bundled HMMs and rules. Existing JSON PathwayGenie overrides are ignored.
+Bakta still uses its configured launcher and database. Dependencies are checked
+automatically before annotation.
+
+The report is `/data/pathways/Sample01/Sample01.html`, and the detailed pathway
+outputs are under `pathways/curated/` within that output folder. Repeat the same
+command to continue an interrupted analysis using compatible completed results.
 
 ## Read the results
 
@@ -139,8 +138,8 @@ may still prevent a complete route. Failed bins are `NA`, not all-zero rows.
 No accepted hit differs from an unassayed component or a fusion-only assay with
 no fusion hit. Neighborhoods do not bridge contigs or prove transcription.
 
-The report's **Annotation → Pathways** view includes summary coverage, panel
-genes, accepted/missing/review evidence, protein details and filtered TSV exports.
+The standalone pathway report includes summary coverage, panel genes,
+accepted/missing/review evidence, protein details and filtered TSV exports.
 Stale or failed bins do not supply negative biological calls. Regenerating a
 report reads saved results; it does not launch HMM searches.
 

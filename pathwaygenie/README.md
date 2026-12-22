@@ -13,21 +13,20 @@ HMM panel stay together here. Use MetaHopper's existing environment, with
 Biopython and openpyxl installed. No separate checkout or HMM download is needed:
 
 ```bash
-conda run --no-capture-output -n metahopper-lean \
-  python ~/bin/MetaHopper/helper_scripts/metahopper_annotate.py check -c /path/to/config.json
-
-conda run --no-capture-output -n metahopper-lean \
-  python ~/bin/MetaHopper/helper_scripts/metahopper_annotate.py run \
-  -i /path/to/MetaHopper_sample -c /path/to/config.json \
-  --rank genus --bin-set final -t 24 -j 3
+conda activate metahopper-lean
+python ~/bin/MetaHopper/helper_scripts/metahopper_annotate.py \
+  -i /path/to/bins -o /path/to/annotation \
+  -c /path/to/config.json -t 24 -j 3
 ```
 
-The wrapper resolves the script, `Pathway_Gene_HMMs/` and configuration relative
-to its own installation. The helper runs Bakta by default, then searches its
-proteins with HMMER. It uses the active Python unless the config selects another
-PathwayGenie launcher/environment. Its results are written to
-`final/pathways/genus/` and discovered automatically by the report generator.
-Add `--panel-only` to `check` to validate the resources without external tools.
+The helper accepts only `-i`, `-o`, `-c`, `-t` and `-j`, plus standard help.
+It always resolves PathwayGenie, `Pathway_Gene_HMMs/` and the rules relative to its
+own installation and runs PathwayGenie in the active Python environment. Existing
+JSON PathwayGenie overrides are ignored. Bakta uses its configured launcher and
+database. The helper checks dependencies automatically, runs Bakta, then searches
+its proteins with HMMER. The output folder contains the standalone HTML report,
+with detailed pathway evidence under `pathways/curated/` and Bakta annotations
+under `annotation/curated/`. Repeat the command to continue an interrupted run.
 
 Requires Python 3.9+, Prodigal 2.6.x, and HMMER 3.x. For example:
 
@@ -44,7 +43,6 @@ environment. For the MetaHopper Bakta workflow, also install its Python dependen
 conda install -n metahopper-lean -c conda-forge biopython openpyxl
 ```
 
-If the config selects a separate PathwayGenie Python, install Biopython there.
 `Bio` is the import name for Biopython. The executable specification
 records the Prodigal 2.6.3/HMMER 3.4 versions used by the supplied successful run.
 
