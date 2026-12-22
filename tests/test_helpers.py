@@ -42,7 +42,7 @@ class LocalCLITests(unittest.TestCase):
                         'sample\trun\tread1\nA\tOne\tmissing.fq\n'):
             self.path.write_text(content)
             with self.assertRaises(ValueError): cli.manifest_rows(self.path, 'run')
-        with self.assertRaises(ValueError): cli.batch_command(dict(run='One'), 'resume', ['--resume', 'Other'])
+        with self.assertRaises(ValueError): cli.batch_command(dict(run='One'), 'resume', ['-o', 'Other'])
         for flag in ('--output', '--outp', '--inp'):
             with self.assertRaises(ValueError): cli.batch_command(dict(run='One'), 'report', [flag, 'Shared'])
 

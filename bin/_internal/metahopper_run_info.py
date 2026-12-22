@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 
 
+from bin._internal.metahopper_layout import run_path
 def file_sha256(path):
     result = hashlib.sha256()
     with Path(path).open('rb') as handle:
@@ -27,10 +28,10 @@ def run_files(root, stage):
 
     records = set()
     for name in ('run.json', 'run_manifest.json', 'pipeline_status.json', 'postprocess_status.json', 'host_filter/summary.json', 'kraken_filter/summary.json'):
-        if (root / name).is_file():
-            records.add(root / name)
+        if run_path(root,name).is_file():
+            records.add(run_path(root,name))
     records.update(root.glob('pathwaygenie.*.status.json'))
-    for base in (root, root / 'final'):
+    for base in (root, run_path(root, 'final')):
         for pattern in ('pathways/*/run_manifest.json', 'pathways/*/config_used.json',
                         'annotation/*/annotation_manifest.json'):
             records.update(base.glob(pattern))
@@ -47,13 +48,13 @@ def run_files(root, stage):
 
     logs = set()
     for pattern in ('pipeline.log*', 'postprocess.log*', 'pathwaygenie.*.log'):
-        logs.update(path for path in root.glob(pattern) if path.is_file())
+        logs.update(path for folder in (root,run_path(root,'preliminary')) for path in folder.glob(pattern) if path.is_file())
     for directory in ('logs', 'reassembly', 'annotation', 'final/annotation', 'pathways', 'final/pathways'):
-        base = root / directory
+        base = run_path(root,directory)
         if base.is_dir():
             logs.update(path for path in base.rglob('*.log') if path.is_file())
-    if (root / 'logs/commands.jsonl').is_file():
-        logs.add(root / 'logs/commands.jsonl')
+    if (run_path(root, 'logs/commands.jsonl')).is_file():
+        logs.add(run_path(root, 'logs/commands.jsonl'))
     catalog = []
     temporary = None
     try:

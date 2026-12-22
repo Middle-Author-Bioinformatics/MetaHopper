@@ -185,8 +185,8 @@ MetaHopper.py -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
 
 ```bash
 MetaHopper.py  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
-  --assembly Sample01/assembly/assembly.fasta \
-  --diamond-hits Sample01/diamond/hits.tsv \
+  --assembly /data/existing_assembly.fasta \
+  --diamond-hits /data/existing_hits.tsv \
   -o Sample01 -t 24 --memory 128 \
   -c /mnt/storage/users/symbio/software/metahopper-config/config.json
 ```
@@ -197,7 +197,7 @@ MetaHopper.py  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
 To continue an interrupted analysis, supply the previous run directory. The original analysis remains intact. Compatible completed stages are reused. No need to provide other parameters - those are automatically extracted from files already present in the output directory
 
 ```bash
-MetaHopper.py  --resume -o Sample01  -t 24 --memory 128 \
+MetaHopper.py  -o Sample01  -t 24 --memory 128 \
   -c /mnt/storage/users/symbio/software/metahopper-config/config.json
 ```
 
@@ -220,11 +220,11 @@ For an output directory called Sample01, the main report is Sample01/Sample01.ht
 | `megahit/` or `assembly/` | Initial assembly and available assembly graph |
 | `classification/`, `diamond/` | Initial contig taxonomy, protein predictions and DIAMOND results |
 | `reassembly/` | Optional pooled Unicycler assembly, if `--add-unicycler` was supplied |
-| `final/assembly/consolidated_contigs.fasta` | The exact assembly represented in the report |
-| `final/assembly/contig_metrics.tsv` | Recorded circularity and assembler depth |
-| `final/classification/` | Taxonomy and predicted proteins for the retained assembly |
-| `final/binarena/` | Contig metrics and composition-based PCA coordinates |
-| `final/scg/` | Per-contig hits to the bacterial marker HMMs |
+| `assembly.fasta` | The exact assembly represented in the report |
+| `contig_metrics.tsv` | Recorded circularity and assembler depth |
+| `classification/` | Taxonomy and predicted proteins for the retained assembly |
+| `binarena/` | Contig metrics and composition-based PCA coordinates |
+| `scg/` | Per-contig hits to the bacterial marker HMMs |
 | `bins/spraynpray/genus/` | SprayNPray taxonomic bin FASTAs |
 | `bins/metabat2_sensitive/`, `bins/metabat2_standard/`, `bins/metabat2_specific/` | Three MetaBAT2 bin sets |
 | `bins/comebin/`, `bins/taxvamb/` | Additional bin sets, if requested |
@@ -247,7 +247,7 @@ In BinaRena, select contigs, provide a bin name and save the selection. The save
 
 Export the saved bins as a TSV file to retain your selections after closing the report. The HTML does not automatically write edited bin FASTAs to the server.
 
-If PhyloFlash fails, MetaHopper records the failure and continues with the remaining analysis. Its report tab shows the error and the path to logs/phyloflash.log.
+If PhyloFlash fails, MetaHopper records the failure and continues with the remaining analysis. Its report tab shows the error and the path to intermediate_files/logs/phyloflash.log.
 
 Existing runs with an `initial/` directory can still be resumed; their saved layout is retained.
 
@@ -298,11 +298,11 @@ CheckM and QUAST assess the original and expanded bins automatically. `bin_compa
 | `Sample01_expanded/bins/curated/` | Expanded bin FASTAs |
 | `Sample01_expanded/quality/` | CheckM and QUAST results for assessed versions |
 | `Sample01_expanded/chosen_bins.json` | Expanded version and metrics for each bin |
-| `Sample01_expanded/final/` | Chosen assembly, taxonomy, contig metrics, new PCA coordinates and freshly calculated marker estimates |
+| `Sample01_expanded/` | Chosen assembly, taxonomy, contig metrics, new PCA coordinates and freshly calculated marker estimates |
 
 The expanded report uses the chosen sequences and recalculated coverage, composition and marker profiles. Keep its exported selections with the expanded run; contig identifiers may differ from the original run.
 
-Use a separate expansion output directory, such as Sample01_expanded alongside Sample01. Repeat the same command to continue an interrupted expansion. No separate quality-assessment helper is needed.
+Use a dedicated expansion directory, such as Sample01/curated_bins_expanded. It may be inside the original run, but must not overlap source files or curated input FASTAs. Repeat the same command to continue an interrupted expansion. No separate quality-assessment helper is needed.
 
 ### Genome annotation with Bakta and PathwayGenie
 

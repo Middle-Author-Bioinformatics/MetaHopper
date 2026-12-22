@@ -10,11 +10,10 @@ Run `python MetaHopper.py --help_all` for the installed option reference. The ta
 | --- | --- | --- |
 | `-h`, `--help`, `--help_all`, `--help-all` | `—` | Show all supported options and exit |
 | `--version` | `—` | show program's version number and exit |
-| `-1`, `--read1` | `—` | Forward reads; ignored with --resume, which reuses saved reads |
-| `-2`, `--read2` | `—` | Reverse reads; ignored with --resume, which reuses saved reads |
+| `-1`, `--read1` | `—` | Forward reads; existing output folders reuse saved reads |
+| `-2`, `--read2` | `—` | Reverse reads; existing output folders reuse saved reads |
 | `-o`, `--out` | `—` |  |
 | `-c`, `--config` | `—` |  |
-| `--resume` | `—` | Continue a saved run; use -o RUN_DIR with bare --resume |
 | `-t`, `--threads` | `16` | Worker threads; resume keeps the saved value unless supplied |
 | `--memory` | `64` | Memory in GB; resume keeps the saved value unless supplied |
 | `--diamond-hits` | `—` | Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings |

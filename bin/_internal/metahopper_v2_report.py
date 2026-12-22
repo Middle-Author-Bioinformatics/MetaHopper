@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
 from bin import metahopper_binning as b
+from bin._internal.metahopper_layout import run_path
 from bin._internal.metahopper_report_theme import THEME_CSS, THEME_SCRIPT
 from bin._internal.metahopper_profiles import survey_reports
 from bin._internal.metahopper_scg import report_markers
@@ -23,7 +24,7 @@ def saved_assembly_graph(root, contig_ids, stage='final'):
         return None
     source = read_source(root) if (root / 'v2_run.json').is_file() else initial
     extra = [path for folder in ('megahit', 'assembly') for pattern in ('*.gfa', '*.gfa.gz')
-             for path in (source / folder).glob(pattern)] if source != initial else []
+             for path in run_path(source,folder).glob(pattern)] if source != initial else []
     catalogue = build_catalog(initial, stage=stage, contig_ids=contig_ids, graph_paths=extra, compact=False)
     relevant = {mapping['graph'] for mappings in catalogue['contigs'].values() for mapping in mappings}
     graphs = [g for g in catalogue['graphs'] if g['id'] in relevant]
@@ -61,9 +62,9 @@ def report_data(root, registry, metrics, features=None):
     catalogue = Path(registry['catalogue'])
     if b.sha(catalogue) != registry['catalogue_sha256']: raise ValueError('Report catalogue changed')
     from bin._internal.metahopper_layout import analysis_root
-    rows=features if features is not None else b.read_table(analysis_root(root)/'final/binarena/binarena_input.tsv',['ID'])
+    rows=features if features is not None else b.read_table(run_path(analysis_root(root), 'final/binarena/binarena_input.tsv'),['ID'])
     from bin._internal.metahopper_contigs import load_metrics
-    contig_metrics=load_metrics(analysis_root(root)/'final/assembly/contig_metrics.tsv')
+    contig_metrics=load_metrics(run_path(analysis_root(root), 'final/assembly/contig_metrics.tsv'))
     feature_map = {r['ID']: r for r in rows}
     points = []
     for cid, sequence in b.fasta(catalogue):
@@ -165,7 +166,7 @@ def save_html(output, text):
         legacy = output.parent / 'metahopper_report.html'
         if legacy != output and legacy.is_file():
             import time
-            backup = output.parent / 'logs'
+            backup = run_path(output.parent,'logs')
             backup.mkdir(exist_ok=True)
             legacy.rename(backup / ('metahopper_report.' + str(time.time_ns()) + '.html.bak'))
     return output

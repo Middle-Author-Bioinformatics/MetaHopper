@@ -14,6 +14,7 @@ import re
 import tempfile
 import zipfile
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal.metahopper_state import atomic_json, report_path
 
 
@@ -142,12 +143,12 @@ def create_package(root, report=None, output=None, log=print, graph_max_nodes=40
         graph_name = f'assembly_graphs.{stage}.json'
         for graph in catalogue.get('graphs', []):
             required.add(graph['id'])
-        for path in (root / 'reassembly').glob('*/bounded_walk.json'):
+        for path in (run_path(root, 'reassembly')).glob('*/bounded_walk.json'):
             required.add(path.relative_to(root).as_posix())
         for name in ('run.json', 'run_manifest.json', 'pipeline_status.json', 'postprocess_status.json',
                      'qc/fastp.html', 'qc/fastp.json', 'qc/read_manifest.json', 'host_filter/summary.json', 'kraken_filter/summary.json', 'final/quast.tsv',
                      'report_support/run_info.json', 'report_support/full_run.log'):
-            if (root / name).is_file(): required.add(name)
+            if run_path(root,name).is_file(): required.add(run_path(root,name).relative_to(root).as_posix())
         for directory in (layout.base / 'annotation', layout.base / 'pathways', layout.base / 'quast', root / 'inspection'):
             for path in directory.rglob('*') if directory.is_dir() else ():
                 if path.is_file() and path.suffix.lower() in {'.json', '.tsv', '.csv', '.txt', '.log', '.html', '.svg', '.png', '.pdf', '.faa', '.ffn', '.fna', '.gff', '.gff3', '.gbk', '.gbff', '.nwk', '.treefile'}:

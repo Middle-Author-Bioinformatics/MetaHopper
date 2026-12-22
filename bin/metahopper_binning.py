@@ -22,6 +22,7 @@ import subprocess
 import tempfile
 import zipfile
 
+from bin._internal.metahopper_layout import run_path
 from bin.metahopper_graph import fasta
 
 RANKS = ('domain', 'phylum', 'class', 'order', 'family', 'genus', 'species')
@@ -148,10 +149,10 @@ def taxvamb_taxonomy(output):
 def prepare(root, output, minimum=2500, include_unclassified=False):
     completed_run(root)
     root, output = Path(root).resolve(), Path(output).resolve()
-    assembly = root / 'final/assembly/consolidated_contigs.fasta'
-    if not assembly.is_file(): assembly = root / 'final/assembly/contigs.fasta'
-    classification = root / 'final/classification/contig_classification.tsv'
-    provenance = root / 'final/assembly/contig_provenance.tsv'
+    assembly = run_path(root, 'final/assembly/consolidated_contigs.fasta')
+    if not assembly.is_file(): assembly = run_path(root, 'final/assembly/contigs.fasta')
+    classification = run_path(root, 'final/classification/contig_classification.tsv')
+    provenance = run_path(root, 'final/assembly/contig_provenance.tsv')
     for path in (assembly, classification): within(path, root)
     context = dict(run=str(root), assembly_sha256=sha(assembly), classification_sha256=sha(classification),
                    provenance_sha256=sha(within(provenance, root)) if provenance.is_file() else None,
@@ -213,13 +214,13 @@ def load_inputs(output):
         if sha(within(output / name, output)) != checksum: raise ValueError('Prepared file changed: ' + name)
     root = Path(data['context']['run'])
     completed_run(root)
-    assembly = root / 'final/assembly/consolidated_contigs.fasta'
-    if not assembly.is_file(): assembly = root / 'final/assembly/contigs.fasta'
+    assembly = run_path(root, 'final/assembly/consolidated_contigs.fasta')
+    if not assembly.is_file(): assembly = run_path(root, 'final/assembly/contigs.fasta')
     if (sha(assembly) != data['context']['assembly_sha256'] or
-            sha(root / 'final/classification/contig_classification.tsv') != data['context']['classification_sha256']):
+            sha(run_path(root, 'final/classification/contig_classification.tsv')) != data['context']['classification_sha256']):
         raise ValueError('Main run changed since preparation; use a new output directory')
     expected = data['context'].get('provenance_sha256')
-    if expected and sha(root / 'final/assembly/contig_provenance.tsv') != expected:
+    if expected and sha(run_path(root, 'final/assembly/contig_provenance.tsv')) != expected:
         raise ValueError('Main run source provenance changed since preparation')
     return data
 
@@ -276,7 +277,7 @@ def read_libraries(roots):
         kraken = manifest.get('arguments', {}).get('kraken2_db')
         arguments = manifest.get('arguments', {})
         assembly_only = bool(arguments.get('assembly') and 'read1' in arguments and not arguments['read1'])
-        legacy_qc = not assembly_only and not host and not kraken and not (root / 'qc/read_manifest.json').exists()
+        legacy_qc = not assembly_only and not host and not kraken and not (run_path(root, 'qc/read_manifest.json')).exists()
         if assembly_only:
             reads = ReadSet()
         elif kraken:
@@ -299,7 +300,7 @@ def read_libraries(roots):
             metadata = within(root / 'kraken_filter/summary.json', root)
             library['kraken_metadata'] = dict(path=str(metadata), sha256=sha(metadata))
         if legacy_qc:
-            metadata = within(root / 'qc/fastp.json', root)
+            metadata = within(run_path(root, 'qc/fastp.json'), root)
             library['legacy_qc_metadata'] = dict(path=str(metadata), sha256=sha(metadata))
         result.append(library)
     return result

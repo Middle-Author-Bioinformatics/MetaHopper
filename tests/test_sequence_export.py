@@ -16,7 +16,7 @@ class SequenceExportTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.assembly = self.root / 'assembly.fa'
+        self.assembly = self.root / 'assembly.fasta'
         self.assembly.write_text('>a\nACGTT\n>b\nTTAAA\n')
         self.sequences = {'a': 'ACGTT', 'b': 'TTAAA'}
         self.identities = {cid: dict(length=len(seq), sha256=export.fingerprint(seq)) for cid, seq in self.sequences.items()}
@@ -38,8 +38,10 @@ class SequenceExportTests(unittest.TestCase):
     def test_bins_use_hashes_not_fasta_wrapping_and_preserve_source(self):
         with gzip.open(self.root / 'same.fa.gz', 'wt') as handle:
             handle.write('>b description\nTTA\nAA\n>a description\nAC\nGTT\n')
+        gzip_export=self.root/'gzip_export';gzip_export.mkdir()
+        export.bin_directory(self.tsv,self.root/'same.fa.gz',gzip_export)
         out = self.root / 'bin_fastas'
-        export.cli(['--bins', str(self.tsv), '--assembly', str(self.root / 'same.fa.gz'), '-o', str(out)])
+        export.cli(['--bins', str(self.tsv), '-i', str(self.root), '-o', str(out)])
         self.assertTrue(out.is_dir())
         manifest = json.loads((out / 'selection.json').read_text())
         self.assertEqual(manifest['assignments'], {'a': 'Host A', 'b': 'Host B'})
@@ -49,14 +51,14 @@ class SequenceExportTests(unittest.TestCase):
         self.assertFalse(list(out.glob('*.zip')))
         before = {p.name: p.read_bytes() for p in out.iterdir()}
         with self.assertRaises(SystemExit):
-            export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(out)])
+            export.cli(['--bins', str(self.tsv), '-i', str(self.root), '-o', str(out)])
         self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
         self.assertEqual(self.assembly.read_text(), '>a\nACGTT\n>b\nTTAAA\n')
 
     def test_exported_directory_expands_with_original_labels_and_curated_viral_or_unknown_contigs(self):
         from bin._internal.metahopper_v2_expand import import_selection
         out = self.root / 'curated_fastas'
-        export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(out)])
+        export.cli(['--bins', str(self.tsv), '-i', str(self.root), '-o', str(out)])
         registry = dict(catalogue=str(self.assembly), catalogue_sha256=export.sha(self.assembly),
                         signature='signature', bins=[])
         calls = {'a': dict(domain='Viruses', tiara_class='unknown'),
@@ -70,7 +72,7 @@ class SequenceExportTests(unittest.TestCase):
     def test_exported_directory_checks_identity_sequence_and_manifest_membership(self):
         from bin._internal.metahopper_v2_expand import import_selection
         out = self.root / 'curated_fastas'
-        export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(out)])
+        export.cli(['--bins', str(self.tsv), '-i', str(self.root), '-o', str(out)])
         registry = dict(catalogue=str(self.assembly), catalogue_sha256=export.sha(self.assembly),
                         signature='signature', bins=[])
         manifest_path = out / 'selection.json'; original = manifest_path.read_text()
@@ -102,7 +104,7 @@ class SequenceExportTests(unittest.TestCase):
             self.assembly.write_text(text)
             output = self.root / f'bad{i}.zip'
             with self.assertRaises(SystemExit):
-                export.cli(['--bins', str(self.tsv), '--assembly', str(self.assembly), '-o', str(output)])
+                export.cli(['--bins', str(self.tsv), '-i', str(self.root), '-o', str(output)])
             self.assertFalse(output.exists())
         self.assertFalse(list(self.root.glob('.bad*')))
 

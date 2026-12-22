@@ -71,6 +71,7 @@ import re
 import sys
 import hashlib
 from urllib.parse import quote
+from bin._internal.metahopper_layout import run_path
 from bin.metahopper_graph import build_catalog, VIEWER_HTML, VIEWER_JS
 from bin._internal.metahopper_annotation_view import bin_button, collect_features, render_browser
 from bin._internal.metahopper_report_figures import DOWNLOAD_LAYOUT_CSS, render_bin_figures, json_script, assembly_context
@@ -171,29 +172,29 @@ class RunLayout:
 
     def __init__(self, root: Path, prefer: str = "auto"):
         self.root = root.resolve()
-        self.has_final = ((self.root / "final" / "bins").is_dir() or
-                          (self.root / "final/assembly/consolidated_contigs.fasta").is_file())
-        self.has_reassembly = (self.root / "reassembly").is_dir()
+        self.has_final = ((run_path(self.root, 'final/bins')).is_dir() or
+                          (run_path(self.root, 'final/assembly/consolidated_contigs.fasta')).is_file())
+        self.has_reassembly = (run_path(self.root, 'reassembly')).is_dir()
         if prefer == "final" and not self.has_final:
             raise SystemExit(
-                f"--bin-set final was requested but {self.root/'final'/'bins'} does not "
+                f"--bin-set final was requested but {run_path(self.root, 'final/bins')} does not "
                 "exist. Use --bin-set preliminary for preliminary outputs."
             )
         self.stage = "final" if (prefer == "auto" and self.has_final) or prefer == "final" \
             else "preliminary"
-        base = self.root / "final" if self.stage == "final" else self.root
+        base = run_path(self.root, 'final') if self.stage == "final" else run_path(self.root,"preliminary")
         self.base = base
         from bin._internal.metahopper_layout import bins_directory
-        self.bins_dir = bins_directory(self.root, 'curated' if (self.root/'expansion_run.json').is_file() else 'genus', self.stage).parent
+        self.bins_dir = bins_directory(self.root, 'curated' if any((self.root/name).is_file() for name in ('expansion_run.json','standalone_inputs.json')) else 'genus', self.stage).parent
         self.binarena = self._first(base / "binarena" / "binarena_input.tsv")
         self.classification = self._first(
             base / "classification" / "contig_classification.tsv")
         self.refinement = self._first(base / "classification" / "bin_refinement.tsv")
-        self.provenance = self._first(self.root / "final" / "assembly" / "contig_provenance.tsv")
+        self.provenance = self._first(run_path(self.root, 'final/assembly/contig_provenance.tsv'))
         self.consolidated = self._first(
-            self.root / "final" / "assembly" / "consolidated_contigs.fasta") or self._first(
-            self.root / "final" / "assembly" / "contigs.fasta")
-        self.megahit = self._first(self.root / "megahit" / "final.contigs.fa")
+            run_path(self.root, 'final/assembly/consolidated_contigs.fasta')) or self._first(
+            run_path(self.root, 'final/assembly/contigs.fasta'))
+        self.megahit = self._first(run_path(self.root, 'megahit/final.contigs.fa'))
 
     @staticmethod
     def _first(path: Path):
@@ -209,7 +210,7 @@ class RunLayout:
     def default_contigs(self):
         if self.stage == 'final':
             return self.consolidated or self.megahit
-        return self._first(self.root / 'assembly' / 'preliminary_contigs.fasta') or self.megahit
+        return self._first(run_path(self.root, 'assembly/preliminary_contigs.fasta')) or self.megahit
 
     def bin_fasta_partition(self):
         """One rank's bin FASTAs, which together contain every binned contig once.
@@ -1662,8 +1663,8 @@ def render_expansion(layout):
     for path in tables:
         rank = path.parent.name
         before = {r.get('bin'): r for r in read_tsv(path.parent / 'summary.tsv')}
-        after = {r.get('bin'): r for r in read_tsv(root / 'final' / 'bins' / rank / 'summary.tsv')}
-        timing = root / 'reassembly' / rank / 'rank_timing.json'
+        after = {r.get('bin'): r for r in read_tsv(run_path(root, 'final/bins') / rank / 'summary.tsv')}
+        timing = run_path(root, 'reassembly') / rank / 'rank_timing.json'
         if timing.is_file():
             try:
                 t = json.loads(timing.read_text())

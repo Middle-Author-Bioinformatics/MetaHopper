@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
+from bin._internal.metahopper_layout import run_path
 def fingerprint(path, recursive=False):
     """Fast file identity: path, size and nanosecond mtime; no scan of large reads/DBs."""
     if not path:
@@ -66,7 +67,7 @@ def write_if_changed(path, text):
 def output_lock(out):
     """Prevent two pipeline processes from writing the same output directory."""
     import fcntl
-    with (Path(out) / 'pipeline.lock').open('a+') as handle:
+    with run_path(out,'pipeline.lock').open('a+') as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -102,11 +103,11 @@ class Checkpoints:
                                       not namespace.replace('_', '').replace('-', '').isalnum()):
             raise ValueError('Invalid checkpoint namespace')
         self.out = Path(out).resolve()
-        self.dir = self.out / 'work/checkpoints'
+        self.dir = run_path(self.out, 'work/checkpoints')
         if namespace:
             self.dir = self.dir / namespace
-        self.status_path = self.out / ((namespace + '_status.json') if namespace else 'pipeline_status.json')
-        self.timeline = self.out / ((namespace + '.log') if namespace else 'pipeline.log')
+        self.status_path = run_path(self.out, (namespace + '_status.json') if namespace else 'pipeline_status.json')
+        self.timeline = run_path(self.out, (namespace + '.log') if namespace else 'pipeline.log')
 
     def __init__(self, out, enabled=True, force=False, contexts=None, previous_contexts=None, log=print, namespace=None):
         self._locations(out, namespace)

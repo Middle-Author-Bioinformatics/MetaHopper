@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal import metahopper_pipeline as legacy
 from bin import metahopper_binning as b
 from bin._internal.metahopper_state import digest, output_lock, report_path
@@ -85,10 +86,10 @@ def candidate_registry(root):
     flat=state.get('workflow')=='curation'
     methods = legacy.saved_binning(state)
     tax_ranks = state.get('taxonomy_ranks', b.RANKS[1:] if state.get('binning_schema', 1) < 2 else RANKS)
-    initial=analysis_root(root)/'final'
-    catalogue = initial / 'assembly/consolidated_contigs.fasta'
+    initial=run_path(analysis_root(root), 'final')
+    catalogue = run_path(analysis_root(root),'final/assembly/consolidated_contigs.fasta')
     seqs = dict(b.fasta(catalogue))
-    calls = {r['contig']: r for r in b.read_table(initial / 'classification/contig_classification.tsv', ['contig'])}
+    calls = {r['contig']: r for r in b.read_table(initial/'classification/contig_classification.tsv', ['contig'])}
     bins = []
     folders = [(f'taxonomy_{rank}', rank, (root/'bins/spraynpray' if flat else initial/'bins')/rank) for rank in tax_ranks] if 'spraynpray' in methods else []
     work=binning_work(root)
@@ -118,8 +119,8 @@ def candidate_registry(root):
             if key in seen: raise ValueError('Overlapping bins within candidate set: ' + row['set'])
             seen.add(key)
     record = dict(schema=1, catalogue=str(catalogue.resolve()), catalogue_sha256=b.sha(catalogue), bins=bins,
-                  classification=str((initial / 'classification/contig_classification.tsv').resolve()),
-                  classification_sha256=b.sha(initial / 'classification/contig_classification.tsv'),
+                  classification=str((initial/'classification/contig_classification.tsv').resolve()),
+                  classification_sha256=b.sha(initial/'classification/contig_classification.tsv'),
                   sets=[name for name, _, _ in folders])
     if state.get('skipped_binning'): record['backend_status'] = state['skipped_binning']
     skipped=read_skip(work) if 'comebin' in methods else None
@@ -138,11 +139,11 @@ def completed_initial(initial, ranks):
     """Resume downstream work from saved results, without reopening original inputs."""
     try:
         b.completed_run(initial)
-        required = [initial / 'final' / name for name in (
+        required = [run_path(initial, 'final') / name for name in (
             'assembly/consolidated_contigs.fasta', 'classification/contig_classification.tsv',
             'binarena/binarena_input.tsv')]
         if not all(path.is_file() and path.stat().st_size for path in required): return False
-        if any(not any((initial / 'final/bins' / rank).glob('*.fasta')) for rank in ranks): return False
+        if any(not any((run_path(initial, 'final/bins') / rank).glob('*.fasta')) for rank in ranks): return False
         b.read_libraries([initial])  # Validate the retained QC/host-filtered reads used by binning.
         return True
     except (OSError, ValueError, KeyError, TypeError):
@@ -191,7 +192,7 @@ def run(args, supplied):
         initial_args = None
         if not source_run:
             if (root / 'initial/run.json').is_file():
-                initial_args = legacy.parse_args(['--resume', str(root / 'initial'), '-c', config_path])
+                initial_args = legacy.parse_args(['-o', str(root / 'initial'), '-c', config_path])
             elif saved.get('initial_arguments'):
                 initial_args = legacy.argument_parser().parse_args([])
                 vars(initial_args).update(saved['initial_arguments'])
@@ -383,8 +384,10 @@ def cli(argv=None):
     p = parser()
     tokens = list(sys.argv[1:] if argv is None else argv)
     args=p.parse_args(tokens)
-    if args.resume=='__OUTPUT__':
-        if not args.out:p.error('--resume without a directory requires -o RUN_DIR')
-        args.resume=args.out
+    if args.out and (Path(args.out)/'v2_run.json').is_file():
+        try:saved=json.loads((Path(args.out)/'v2_run.json').read_text())
+        except ValueError:saved={}
+        startup_retry=retryable_initial(Path(args.out)) and not saved.get('initial_arguments') and (args.read1 or args.assembly)
+        if not startup_retry:args.resume=str(Path(args.out).resolve())
     try: run(args, legacy.supplied_options(p, tokens))
     except (ValueError, OSError, RuntimeError, KeyError, subprocess.SubprocessError) as exc: raise SystemExit('ERROR: ' + str(exc)) from None

@@ -12,6 +12,7 @@ import sys
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
+from bin._internal.metahopper_layout import run_path
 def provenance(argv):
     from bin.metahopper_graph import fasta, table
     parser = argparse.ArgumentParser(description='Audit the ORIGINAL/REASSEMBLED sources in the consolidated final assembly')
@@ -19,9 +20,9 @@ def provenance(argv):
     parser.add_argument('-o', '--output', type=Path, help='Optional TSV; otherwise print to the terminal')
     args = parser.parse_args(argv)
     root = args.input.resolve()
-    rows = table(root / 'final/assembly/contig_provenance.tsv')
-    assembly = root / 'final/assembly/consolidated_contigs.fasta'
-    if not assembly.is_file(): assembly = root / 'final/assembly/contigs.fasta'
+    rows = table(run_path(root, 'final/assembly/contig_provenance.tsv'))
+    assembly = run_path(root, 'final/assembly/consolidated_contigs.fasta')
+    if not assembly.is_file(): assembly = run_path(root, 'final/assembly/contigs.fasta')
     lengths = {}
     for cid, sequence in fasta(assembly):
         if cid in lengths: raise ValueError('Duplicate final assembly identifier: ' + cid)
@@ -37,7 +38,7 @@ def provenance(argv):
         if sum(k[:2] == (item['rank'], item['bin']) for k in grouped) > 1:
             raise ValueError('Both original and reassembled sources occur for the same source bin: ' + item['bin'])
         safe = ''.join(c if c.isalnum() or c in '-._' else '_' for c in item['bin']).strip('_') or 'Unclassified'
-        result = root / 'reassembly' / item['rank'] / safe / 'result.json'
+        result = run_path(root, 'reassembly') / item['rank'] / safe / 'result.json'
         if result.is_file():
             record = json.loads(result.read_text())
             item.update(reassembly_outcome=record.get('outcome', ''), reason=record.get('reason', ''))

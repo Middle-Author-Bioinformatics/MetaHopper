@@ -24,6 +24,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from bin._internal.metahopper_layout import run_path
 from bin.metahopper_graph import fasta, table
 
 SUMMARY_FIELDS = ['rank', 'bin', 'status', 'reason', 'length_bp', 'num_contigs', 'translation_table',
@@ -161,12 +162,12 @@ def summarize_json(path, output, rank, bin_name, valid_contigs):
     return {k: counts[k] for k in ('cds', 'sorf', 'hypothetical_proteins', 'named_proteins','trna','rrna','pseudogenes','partial_cds')}, data.get('version', {})
 
 
-def annotate_run(root, config, rank='genus', stage='final', threads=16, mode='meta', timeout_h=6,
+def annotate_run(root, config, rank='genus', stage='final', threads=16, mode='meta', timeout_h=0,
                  force=False, translation_table=11, selected_bins=None, runner=None, log=print, assume_bacterial=False):
     root = Path(root).resolve()
     if rank in ('.', '..') or Path(rank).name != rank:
         raise ValueError('Annotation rank must be a single bin-folder name')
-    base = root / 'final' if stage == 'final' else root
+    base = run_path(root, 'final') if stage == 'final' else run_path(root,'preliminary')
     from bin._internal.metahopper_layout import bins_directory
     bindir=bins_directory(root,rank,stage)
     if not bindir.is_dir():
@@ -355,7 +356,7 @@ def main():
     p.add_argument('-t', '--threads', type=int, default=16)
     p.add_argument('--mode', choices=['meta', 'single'], default='meta')
     p.add_argument('--translation-table', type=int, choices=[4, 11, 25], default=11)
-    p.add_argument('--timeout-h', type=float, default=6)
+    p.set_defaults(timeout_h=0)
     p.add_argument('--bins', help='Comma-separated bin filename stems to annotate')
     p.add_argument('--force', action='store_true', help='Reannotate, ignoring successful cache entries')
     a = p.parse_args()
@@ -370,7 +371,7 @@ def main():
             return sys_exit_if_failed(data)
     if a.out or a.assume_bacterial:
         p.error('-o and --assume-bacterial are standalone options')
-    stage = 'final' if a.bin_set == 'auto' and ((a.input / 'final/bins').is_dir() or (a.input / 'final/assembly/consolidated_contigs.fasta').is_file()) else a.bin_set
+    stage = 'final' if a.bin_set == 'auto' and ((run_path(a.input, 'final/bins')).is_dir() or (run_path(a.input, 'final/assembly/consolidated_contigs.fasta')).is_file()) else a.bin_set
     if stage == 'auto':
         stage = 'preliminary'
     try:

@@ -207,11 +207,11 @@ segments it does not contain. To resolve a TSV on the backend:
 ```bash
 python "$HOME/bin/MetaHopper/helper_scripts/metahopper_export.py" \
   --path /data/curation/metahopper_graph_path.tsv \
-  --gfa /data/project/Sample01/initial/megahit/assembly.gfa \
+  -i /data/project/Sample01 \
   -o /data/curation/selected_path.fasta
 ```
 
-Add `--assembly /data/assembly/segments.fasta` for sequence-free GFA segments.
+The helper automatically finds the saved assembly, source graph and matching segment sequences.
 The helper checks the specified oriented GFA links, fingerprints and overlaps;
 it refuses partial exports and existing output filenames.
 
@@ -226,9 +226,9 @@ Click **Download saved bins (.zip)** to get one FASTA per saved bin, plus
 `assignments.tsv` and `selection.json`. **Complete bin set** also offers a ZIP
 including untouched baseline bins. ZIPs can be given directly to `metahopper_expand.py`
 with the original run directory. Browser ZIPs use uncompressed entries to work
-offline without extra libraries; the backend helper compresses its ZIP output.
+offline without extra libraries; the backend helper writes a directory of FASTAs.
 
-Use `initial/final/assembly/consolidated_contigs.fasta` for both fresh and imported
+Use `assembly.fasta` for both fresh and imported
 candidate runs. This is the exact catalogue named in `candidate_bins.json`.
 Equivalent FASTA wrapping/order and extra contigs are accepted; any matching ID
 with changed sequence is rejected. If a requested bin member is missing, no partial
@@ -239,8 +239,8 @@ When sequences are only on the server, export the saved-bin TSV and run:
 ```bash
 python "$HOME/bin/MetaHopper/helper_scripts/metahopper_export.py" \
   --bins /data/curation/metahopper_saved_bins.tsv \
-  --assembly /data/project/Sample01/initial/final/assembly/consolidated_contigs.fasta \
-  -o /data/curation/saved_bins.zip
+  -i /data/project/Sample01 \
+  -o /data/curation/saved_bins
 ```
 
 This only extracts FASTAs. It does not recruit reads, reassemble, or run annotation.

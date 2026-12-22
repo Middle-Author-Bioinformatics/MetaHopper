@@ -42,6 +42,7 @@ PANEL = {
 FASTA_SUFFIXES = ('.fa', '.fna', '.fasta', '.fas', '.fa.gz', '.fna.gz', '.fasta.gz')
 
 
+from bin._internal.metahopper_layout import run_path
 def fasta(path):
     records = {}
     op = gzip.open if str(path).endswith('.gz') else open
@@ -456,10 +457,12 @@ def inspect_run(root, mode='endosymbionts', references=None, threads=8, rank=Non
                 assembly=None, r1=None, r2=None, bam=None, assembly_sequences=None,
                 min_completeness=10.0, coverage_window=100, force=False, single_reads=()):
     started=time.monotonic();root=Path(root).resolve();out=root/'inspection';out.mkdir(parents=True,exist_ok=True)
-    base=root/'final' if (root/'final/bins').is_dir() else root
-    ranks=[p.name for p in (base/'bins').iterdir() if p.is_dir()] if (base/'bins').is_dir() else []
+    stage='final' if run_path(root,'final/bins').is_dir() or run_path(root,'final/assembly/consolidated_contigs.fasta').is_file() else 'preliminary'
+    base=run_path(root,'final' if stage=='final' else 'preliminary')
+    binroot=run_path(root,'final/bins') if stage=='final' else base/'bins'
+    ranks=[p.name for p in binroot.iterdir() if p.is_dir()] if binroot.is_dir() else []
     rank=rank or next((r for r in ('genus','species','family') if r in ranks),next(iter(ranks),None))
-    if not rank or not (base/'bins'/rank).is_dir():raise ValueError('No usable bin rank found')
+    if not rank or not (binroot/rank).is_dir():raise ValueError('No usable bin rank found')
     result=dict(version=1,rank=rank,mode=mode,bins=[],coverage=[],windows=[],junctions=[],trees=[],errors=[],
         notes=['Taxon labels are screening evidence, not proof of host association or absence.',
                'Depth uses MAPQ >=20, base quality >=20 and samtools overlap suppression; ambiguous repeats can look undercovered.',
@@ -475,9 +478,9 @@ def inspect_run(root, mode='endosymbionts', references=None, threads=8, rank=Non
     # other classified bin with CheckM completeness >= min_completeness. This broadens
     # inspection to substantial insect-associated microbial genomes without wasting the
     # expensive read/junction checks on the long tail of tiny taxonomic bins.
-    summary_rows={row.get('bin'):row for row in tsv(base/'bins'/rank/'summary.tsv') if row.get('bin')}
+    summary_rows={row.get('bin'):row for row in tsv(binroot/rank/'summary.tsv') if row.get('bin')}
     bins=[];used=set()
-    for path in sorted((base/'bins'/rank).glob('*.fasta')):
+    for path in sorted((binroot/rank).glob('*.fasta')):
         entry=binmeta.get(path.stem,{})
         group=entry.get('group') or group_name(path.stem) or next((g for g in custom if safe(g).lower()==path.stem.lower()),None)
         if path.stem.lower()=='unclassified':
@@ -495,18 +498,18 @@ def inspect_run(root, mode='endosymbionts', references=None, threads=8, rank=Non
         if code not in (4,11):raise ValueError('Bin translation table must be 4 or 11')
         seqs=fasta(path);used.update(seqs)
         bins.append(dict(path=path,label=path.stem,group=group or path.stem,
-                         translation_table=code,kind='bin',source='final_bin' if base!=root else 'preliminary_bin',
+                         translation_table=code,kind='bin',source='final_bin' if stage=='final' else 'preliminary_bin',
                          length_bp=sum(map(len,seqs.values())),seqs=seqs,
                          completeness_percent=completeness))
     if assembly is None:
-        assembly=next((p for p in [base/'assembly/consolidated_contigs.fasta',root/'megahit/final.contigs.fa'] if p.is_file()),None)
+        assembly=next((p for p in [run_path(root,'final/assembly/consolidated_contigs.fasta'),run_path(root, 'megahit/final.contigs.fa')] if p.is_file()),None)
     manifest={}
     if (root/'run_manifest.json').is_file():manifest=json.loads((root/'run_manifest.json').read_text())
     if assembly is None and manifest.get('input') and Path(manifest['input']).is_file():assembly=Path(manifest['input'])
     # Use a whole-assembly competitor reference, not just selected symbiont sequences.
     if assembly is None:
         allseqs={}
-        for path in sorted((base/'bins'/rank).glob('*.fasta')):
+        for path in sorted((binroot/rank).glob('*.fasta')):
             for cid,seq in fasta(path).items():
                 if cid in allseqs:raise ValueError(f'Duplicate original contig ID {cid} across bins')
                 allseqs[cid]=seq

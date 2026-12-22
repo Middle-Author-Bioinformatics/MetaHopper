@@ -4,8 +4,10 @@ import hashlib
 import json
 import shutil
 import fcntl
+from bin._internal.metahopper_layout import initialize,bins_directory
 from contextlib import contextmanager
 
+from bin._internal.metahopper_layout import run_path
 def checksum(path):
     with path.open('rb') as handle:
         h = hashlib.sha256()
@@ -35,19 +37,21 @@ def standalone(directory, output):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         manifest = root / 'standalone_inputs.json'
         expected = {p.stem + '.fasta': checksum(p) for p in files}
-        bindir = root / 'final/bins/curated'
+        if not manifest.exists():
+            if any(p.name != '.standalone.lock' for p in root.iterdir()):
+                raise ValueError('Choose a new empty standalone output directory')
+            initialize(root)
+        bindir = bins_directory(root,'curated')
         if manifest.exists():
             if json.loads(manifest.read_text()) != expected or not bindir.is_dir() or {p.name: checksum(p) for p in bindir.iterdir() if p.is_file()} != expected:
                 raise ValueError('Genome inputs changed; choose a new output directory')
         else:
-            if any(p.name != '.standalone.lock' for p in root.iterdir()):
-                raise ValueError('Choose a new empty standalone output directory')
             bindir.mkdir(parents=True)
             for p in files:
                 shutil.copyfile(p, bindir / (p.stem + '.fasta'))
             if {p.name: checksum(p) for p in bindir.iterdir()} != expected:
                 raise ValueError('Input changed during copying')
-            classification = root / 'final/classification'
+            classification = run_path(root, 'final/classification')
             classification.mkdir()
             (classification / 'contig_classification.tsv').write_text('contig\tdomain\tgenus\n')
             manifest.write_text(json.dumps(expected, indent=2) + '\n')

@@ -45,11 +45,11 @@ CheckM and QUAST assess the original and expanded bins automatically. `bin_compa
 | `Sample01_expanded/bins/curated/` | Expanded bin FASTAs |
 | `Sample01_expanded/quality/` | CheckM and QUAST results for assessed versions |
 | `Sample01_expanded/chosen_bins.json` | Expanded version and metrics for each bin |
-| `Sample01_expanded/final/` | Chosen assembly, taxonomy, contig metrics, new PCA coordinates and freshly calculated marker estimates |
+| `Sample01_expanded/` | Chosen assembly, taxonomy, contig metrics, new PCA coordinates and freshly calculated marker estimates |
 
 The expanded report uses the chosen sequences and recalculated coverage, composition and marker profiles. Keep its exported selections with the expanded run; contig identifiers may differ from the original run.
 
-Use a separate expansion output directory, such as Sample01_expanded alongside Sample01. Repeat the same command to continue an interrupted expansion. No separate quality-assessment helper is needed.
+Use a dedicated expansion directory, such as Sample01/curated_bins_expanded. It may be inside the original run, but must not overlap source files or curated input FASTAs. Repeat the same command to continue an interrupted expansion. No separate quality-assessment helper is needed.
 
 ## Genome annotation with Bakta and PathwayGenie
 

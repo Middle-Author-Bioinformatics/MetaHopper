@@ -62,15 +62,15 @@ Kraken2 profiling does not remove reads. Host subtraction removes reads matching
 ## Continue or refresh
 
 ```bash
-python /path/to/MetaHopper/MetaHopper.py --resume Sample01
-python /path/to/MetaHopper/MetaHopper.py --resume -o Sample01 -t 24 --memory 128
+python /path/to/MetaHopper/MetaHopper.py -o Sample01
+python /path/to/MetaHopper/MetaHopper.py -o Sample01 -t 24 --memory 128
 python /path/to/MetaHopper/MetaHopper.py --refresh-report Sample01
 ```
 
-Resume restores saved settings; repeated read flags are ignored. It reuses verified completed stages and retries unfinished work. An early failed run with no completed analysis can also be retried with its original command. A completed run needs `--resume`.
+Existing output folders restore saved settings; repeated read flags are ignored. It reuses verified completed stages and retries unfinished work. An early failed run with no completed analysis can also be retried with its original command. Existing output folders continue automatically.
 
 Old curation outputs containing `v2_run.json` and `initial/` remain resumable with their recorded layout. See [reuse details](resume.md) and [reviewing bins](v2.md#2-review-and-save-bins).
 
 ## phyloFlash failures
 
-phyloFlash still requests its rich SPAdes/EMIRGE survey. If it fails, MetaHopper records the error, continues with QC/assembly, and shows the failure plus `logs/phyloflash.log` in the PhyloFlash tab. This does not mark the SSU survey as successful.
+phyloFlash still requests its rich SPAdes/EMIRGE survey. If it fails, MetaHopper records the error, continues with QC/assembly, and shows the failure plus `intermediate_files/logs/phyloflash.log` in the PhyloFlash tab. This does not mark the SSU survey as successful.

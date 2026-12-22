@@ -1,38 +1,42 @@
-# Resume and reuse
+# Continue and reuse saved runs
 
-## Continue a run
+Repeat the original command, or supply only the existing output folder:
 
 ```bash
-python MetaHopper.py --resume /data/Sample01
-python MetaHopper.py --resume -o /data/Sample01 -t 24 --memory 128
+python MetaHopper.py -o /data/Sample01
+python MetaHopper.py -o /data/Sample01 -t 24 --memory 128
 ```
 
-Both forms restore saved input paths and analysis settings. Repeated `-1`/`-2` flags are ignored. Explicit resource options override saved values. Resume continues the same directory; use a new `-o` for a new analysis.
+Saved inputs, settings and verified completion records determine which stages
+need work. Unfinished, missing or invalid stages retry automatically. Explicit
+resource options override saved values. Repeated read flags reuse saved inputs.
+A new output folder starts a new analysis and requires inputs and configuration.
+There is no `--resume` flag.
 
-Completed stages are reused only when their input/settings/output records match. A failed stage retries. If scientific analysis is complete, candidate binning and quality assessment can resume from saved canonical results and retained reads, even if the original raw inputs have moved.
+When the scientific analysis is complete, candidate binning and quality assessment
+can continue from saved contigs and retained reads even if raw inputs have moved.
+Keep `intermediate_files/` for continuation and expansion. Files alone are not
+proof that a stage finished.
 
-An early failed run can be retried using its original command without deleting its output directory. Once analysis has completed, use `--resume`.
-
-## Refresh only the report
+## Refresh the report
 
 ```bash
 python MetaHopper.py --refresh-report /data/Sample01
 ```
 
-This verifies the completed candidate catalogue and saved quality results, then changes only the HTML. It does not rerun assembly, taxonomy or quality assessment. Exported assignments remain tied to their matching catalogue.
+This verifies the catalogue and saved quality results, then updates the HTML.
+Exported assignments remain tied to their matching catalogue.
 
-## Saved state and logs
+## Saved state
 
-| File | Contents |
+| Path | Contents |
 | --- | --- |
-| `run.json` | Saved settings, workflow and completion state |
-| `pipeline.log` | Stage timeline |
-| `pipeline_status.json` | Overall and per-stage status |
-| `work/checkpoints/` | Verified completion records |
-| `logs/` | Tool diagnostics |
+| `run.json` | Saved settings and completion state |
+| `intermediate_files/pipeline.log` | Stage timeline |
+| `intermediate_files/pipeline_status.json` | Per-stage status |
+| `intermediate_files/work/checkpoints/` | Verified completion records |
+| `intermediate_files/logs/` | Tool diagnostics |
 
-phyloFlash failure is recorded separately and does not block the rest of the workflow. A failed survey has no successful checkpoint; rerunning the scientific stages can retry it.
-
-## Earlier runs
-
-The single command can continue earlier curation runs with `v2_run.json` and `initial/`. They retain their saved layout. The old entry points are under `deprecated/`. The public unsupervised workflow has been retired; use the curation command and the separate expansion helper for new work.
+Earlier runs keep their original layout and continue with the same `-o RUN`
+command. Their files are not moved automatically. All helpers recognize the
+current and older layouts.

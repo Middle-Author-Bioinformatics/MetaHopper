@@ -4,9 +4,12 @@ For the current directory layout, see [Output directories and files](manual/resu
 
 ## Curation run layout
 
-The main report is `<output-directory-name>.html`, directly inside the directory supplied with `-o`. New runs keep assembly, QC, classification and phyloFlash at this level. Public FASTAs share `bins/`, grouped by method; private mapping/training files remain under `work/binning/`.
-
-`run.json` saves settings and status. `pipeline_status.json` records per-stage outcomes. A phyloFlash warning can coexist with a completed main analysis; its tab and `phyloflash/status.json` retain the failure.
+The report, `assembly.fasta`, `raw_assembly.fasta`, available graphs, bin FASTAs
+and final quality results are directly inside the directory supplied with `-o`.
+Working data and logs are under `intermediate_files/`. See the
+[output table](manual/results.md) for paths and graph identifier conventions.
+`run.json` records settings and status. Repeating the command continues
+unfinished stages automatically. Older run directories keep their saved layout.
 
 ## Taxonomy and bins
 
@@ -20,7 +23,7 @@ Mean coverage in Bin Summary is weighted by contig length. Missing coverage rema
 
 ## Reassembly and retained assembly size
 
-Without `--add-unicycler`, the initial retained contigs are binned. With it, one pooled second assembly replaces the selected seed fraction when successful; other retained contigs remain. This is separate from manual expansion, which compares per-bin Unicycler versions against the original seed using sequence-retention, size, QUAST and CheckM safeguards.
+Without `--add-unicycler`, the initial retained contigs are binned. With it, one pooled second assembly replaces the selected seed fraction when successful; other retained contigs remain. This is separate from manual expansion, which runs Unicycler once per chosen bin and reports before/after CheckM and QUAST metrics.
 
 Expansion writes its own named report, fresh coverage/PCA/marker profiles and `bins/curated/` under the supplied `-o` directory. [Downstream commands](manual/downstream.md) describe export, expansion and pathway analysis.
 

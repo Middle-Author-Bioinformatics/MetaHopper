@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 import re
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal.metahopper_report_figures import json_script
 
 SCHEMA = 'metahopper-pathways-1'
@@ -117,7 +118,7 @@ def read_results(directory, sample_root, stage='final', rank='genus', verify_inp
             finally:
                 fcntl.flock(handle, fcntl.LOCK_UN)
     rank = safe_name(rank)
-    base=root/'final' if stage=='final' else root
+    base=run_path(root, 'final') if stage=='final' else root
     from bin._internal.metahopper_layout import bins_directory
     bindir=bins_directory(root,rank,stage)
     if (directory / '.pathwaygenie.lock').exists():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import hashlib
 import json
@@ -43,7 +44,7 @@ def read_table(path, kind, header):
     return metadata, [line.split('\t') for line in lines[3:] if line]
 
 
-def fasta_subset(path, wanted):
+def fasta_subset(path,wanted,aliases=None):
     found, seen, name, parts = {}, set(), None, []
 
     def finish():
@@ -67,6 +68,7 @@ def fasta_subset(path, wanted):
             if line.startswith('>'):
                 finish()
                 name = line[1:].split()[0] if line[1:].strip() else ''
+                if aliases:name=aliases.get(name,name)
                 if not name or name in seen:
                     raise ValueError('Empty or duplicate FASTA identifier: ' + name)
                 seen.add(name)
@@ -184,9 +186,13 @@ def graph_path(tsv, gfa, assembly, temporary):
         raise ValueError('GFA does not contain the requested oriented path links/overlaps')
     missing = {cid: identity for cid, identity in wanted.items() if cid not in sequences}
     if missing and assembly:
-        sequences.update(fasta_subset(assembly, missing))
+        aliases={};alias_file=Path(gfa).parent/'contig_graph_aliases.tsv'
+        if alias_file.is_file():
+            with alias_file.open() as handle:
+                for row in csv.DictReader(handle,delimiter='\t'):aliases[row['contig']]=row['gfa_record']
+        sequences.update(fasta_subset(assembly,missing,aliases))
     if set(wanted) - sequences.keys():
-        raise ValueError('GFA has sequence-free segments. Supply --assembly with a matching segment FASTA.')
+        raise ValueError('GFA has sequence-free segments and the saved run has no matching segment FASTA.')
     for cid, sequence in sequences.items():
         identity = wanted[cid]
         if not re.fullmatch('[ACGTRYSWKMBDHVN]+', sequence) or identity['length'] is not None and len(sequence) != identity['length']:
@@ -218,7 +224,7 @@ def saved_sources(root, metadata, *, graph=False):
     from bin.metahopper_graph import saved_graph_sources
     root = Path(root).expanduser().resolve()
     if not root.is_dir(): raise ValueError('Saved sample directory does not exist: ' + str(root))
-    candidates = [root / name for name in ('initial/final/assembly/consolidated_contigs.fasta',
+    candidates = [root / name for name in ('assembly.fasta','assembly.fasta.gz','raw_assembly.fasta','intermediate_files/assembly/preliminary_contigs.fasta','intermediate_files/megahit/final.contigs.fa','initial/final/assembly/consolidated_contigs.fasta',
         'final/assembly/consolidated_contigs.fasta', 'assembly/preliminary_contigs.fasta', 'megahit/final.contigs.fa')]
     expected = metadata.get('catalogue_sha256')
     assembly = next((p for p in candidates if p.is_file() and (not expected or sha(p) == expected)), None)
@@ -240,23 +246,20 @@ def saved_sources(root, metadata, *, graph=False):
     # segment FASTA over a later renamed/partitioned catalogue.
     segment_assembly = next((p for p in (gfa.parent / 'assembly.fasta', gfa.parent / 'final.contigs.fa',
                             gfa.parent / 'preliminary_contigs.fasta') if p.is_file()), assembly)
-    return segment_assembly, gfa
+    if gfa.parent==root and gfa.name in ('assembly.gfa','raw_assembly.gfa') and (root/'raw_assembly.fasta').is_file():
+        segment_assembly=root/'raw_assembly.fasta'
+    return segment_assembly,gfa
 
 
 def cli(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Export sequences from a saved MetaHopper run. Choose exactly one of --bins or --path.',allow_abbrev=False)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--bins', type=Path, help='Saved-bin assignment TSV from the report; produces a directory of bin FASTAs')
     source.add_argument('--path', type=Path, help='Ordered graph-path TSV from the graph dialog; produces a path FASTA')
-    parser.add_argument('-i', '--input', type=Path, help='Saved sample directory; find the matching assembly and source graph on the server')
-    parser.add_argument('--assembly', type=Path, help='Matching assembly FASTA (.gz accepted); required for bins, optional for sequence-free graph segments')
-    parser.add_argument('--gfa', type=Path, help='Matching GFA1 graph (.gz accepted); required for graph paths')
+    parser.add_argument('-i','--input',type=Path,required=True,help='MetaHopper output directory; locate its matching saved assembly and graph automatically')
+    parser.add_argument('--gfa', type=Path, help='Optional matching GFA1 override (.gz accepted); otherwise use the saved graph')
     parser.add_argument('-o', '--output', type=Path, required=True, help='New FASTA directory (bins) or FASTA file (graph path); existing outputs are preserved')
     args = parser.parse_args(argv)
-    if args.bins and not (args.assembly or args.input):
-        parser.error('--bins requires -i RUN or --assembly')
-    if args.path and not (args.gfa or args.input):
-        parser.error('--path requires -i RUN or --gfa')
     output = args.output.expanduser().absolute()
     if output.exists() or output.is_symlink():
         parser.error('Output already exists; choose a new output path')
@@ -267,17 +270,17 @@ def cli(argv=None):
                 'metahopper-graph-path', 'step\tsegment\torientation\toverlap_from_previous\tlength_bp\tsequence_sha256')
             metadata, _ = read_table(args.bins or args.path, kind, header)
             saved_assembly, saved_gfa = saved_sources(args.input, metadata, graph=bool(args.path and not args.gfa))
-            if not args.assembly: args.assembly = saved_assembly
+            assembly=saved_assembly
             if not args.gfa and args.path: args.gfa = saved_gfa
         if args.bins:
             temporary = Path(tempfile.mkdtemp(prefix='.' + output.name + '.', dir=output.parent))
-            result = bin_directory(args.bins, args.assembly, temporary)
+            result = bin_directory(args.bins, assembly, temporary)
             temporary.rename(output)
             temporary = None
         else:
             with tempfile.NamedTemporaryFile(prefix='.' + output.name + '.', dir=output.parent, delete=False) as handle:
                 temporary = Path(handle.name)
-            result = graph_path(args.path, args.gfa, args.assembly, temporary)
+            result = graph_path(args.path, args.gfa, assembly, temporary)
             os.link(temporary, output)
         print(f'Exported {result}: {output}')
     except (OSError, ValueError, KeyError, TypeError) as error:

@@ -34,7 +34,7 @@ class SingleWorkflowTests(unittest.TestCase):
 
     def run_workflow(self,extra=(),resume=False):
         with contextlib.redirect_stdout(io.StringIO()):
-            curation.cli((['--resume','-o',str(self.f.out)] if resume else self.tokens)+list(extra))
+            curation.cli((['-o',str(self.f.out)] if resume else self.tokens)+list(extra))
         return json.loads((self.f.out/'run.json').read_text())
 
     def test_one_workflow_writes_public_bins_quality_report_and_resumes_without_raw_inputs(self):
@@ -45,6 +45,7 @@ class SingleWorkflowTests(unittest.TestCase):
         self.assertTrue((root/'quality/quality.tsv').is_file());self.assertTrue((root/(root.name+'.html')).is_file())
         first=self.f.counts.copy();self.f.raw.rename(self.f.raw.with_suffix('.moved'));self.f.assembly.rename(self.f.assembly.with_suffix('.moved'))
         self.run_workflow(resume=True);self.assertEqual(first,self.f.counts)
+        self.run_workflow();self.assertEqual(first,self.f.counts)
         curation.cli(['--refresh-report',str(root)])
 
     def test_pooled_unicycler_and_circularity_survive_final_contig_renaming(self):
@@ -67,7 +68,7 @@ class SingleWorkflowTests(unittest.TestCase):
         data=json.loads(self.f.config.read_text());data['phyloflash_db']=str(self.f.root);self.f.config.write_text(json.dumps(data))
         with patch.object(pipeline,'_run_phyloflash',side_effect=RuntimeError('synthetic EMIRGE failure')):state=self.run_workflow()
         self.assertEqual(state['status'],'completed');self.assertEqual(self.f.counts['fastp'],1)
-        self.assertIn('synthetic EMIRGE failure',(self.f.out/'logs/phyloflash.log').read_text())
+        self.assertIn('synthetic EMIRGE failure',(self.f.out/'intermediate_files/logs/phyloflash.log').read_text())
         html=(self.f.out/(self.f.out.name+'.html')).read_text();self.assertIn('phyloflash_failure',html)
         self.assertIn('logs/phyloflash.log',html)
 
@@ -160,8 +161,8 @@ class UnifiedNativeTests(unittest.TestCase):
             expansion.cli(['-i',str(self.root),'--bins',str(selected),'-o',str(out),'-c',str(self.f.config),'--mode','normal'])
         self.assertTrue(list((out/'bins/curated').glob('*.fasta')))
         self.assertFalse((out/'initial').exists());self.assertFalse((out/'final/bins').exists())
-        self.assertTrue((out/'final/binarena/binarena_input.tsv').is_file())
-        marker=json.loads((out/'final/scg/contig_scgs.json').read_text())
+        self.assertTrue((out/'binarena/binarena_input.tsv').is_file())
+        marker=json.loads((out/'scg/contig_scgs.json').read_text())
         self.assertEqual(marker['total_markers'],104)
         html=(out/(out.name+'.html')).read_text();self.assertIn('"phase":"expanded"',html)
         self.assertIn('"coverage":10',html);self.assertIn('"scg":{}',html);self.assertIn('"circular":true',html)

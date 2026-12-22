@@ -95,7 +95,7 @@ types are counted and reported. GFA2 is rejected. Source files are kept separate
 segment `1` in Sodalis is never confused with segment `1` in another source graph.
 
 For final reassembled contigs, the report reads
-`final/assembly/contig_provenance.tsv`, the source bin's `assembly.fasta`, and
+`contig_provenance.tsv`, the source bin's `assembly.fasta`, and
 `reassembly/<rank>/<bin>/assembly.gfa`. New runs also preserve
 `contig_graph_aliases.tsv`, recording original Unicycler identifiers before
 renaming. Older runs can be mapped by a unique exact segment sequence match on

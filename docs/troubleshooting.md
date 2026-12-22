@@ -19,7 +19,7 @@ For an existing run, supply the original matching GFA1:
 python bin/metahopper_report.py -i /data/project/Sample01 --graph /data/source/assembly.gfa
 ```
 
-New runs accept `--assembly assembly.fasta --assembly-graph assembly.gfa`.
+New runs accept `--assembly assembly.fasta`. MEGAHIT runs generate and retain a GFA automatically; a supplied FASTA alone has no native graph.
 MEGAHIT runs may recover an overlap graph from retained outputs without
 reassembling reads. Deleted intermediate segments/links are not fully recoverable.
 Duplicate exact matches, rotated circular sequences, GFA2 and unnamed paths can

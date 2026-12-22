@@ -27,6 +27,7 @@ COMPLEMENT = str.maketrans('ACGTRYSWKMBDHVN', 'TGCAYRSWMKVHDBN')
 MEGAHIT_GRAPH_SCHEMA = 2
 
 
+from bin._internal.metahopper_layout import run_path
 def copy_spades_graph(graph, contig_paths, destination, names):
     """Record SPAdes contig walks explicitly; GFA paths may describe scaffolds."""
     destination = Path(destination); names = list(names)
@@ -100,7 +101,7 @@ def export_megahit_graph(root, intermediate_dir=None, force=False, max_links=100
     are separate graphs within the GFA, with no invented cross-k links.
     """
     root = Path(root).resolve()
-    source = root / 'megahit/final.contigs.fa'
+    source = run_path(root, 'megahit/final.contigs.fa')
     if not source.is_file():
         raise ValueError(f'No retained MEGAHIT contigs: {source}')
     if max_links < 1:
@@ -124,7 +125,7 @@ def export_megahit_graph(root, intermediate_dir=None, force=False, max_links=100
             and dest.is_file() and previous.get('output') == stamp(dest)):
         return dict(previous, cached=True)
 
-    directory = Path(intermediate_dir) if intermediate_dir else root / 'work/megahit/intermediate_contigs'
+    directory = Path(intermediate_dir) if intermediate_dir else run_path(root, 'work/megahit/intermediate_contigs')
     candidates = []
     for path in directory.glob('k*.contigs.fa'):
         match = re.fullmatch(r'k(\d+)\.contigs\.fa', path.name)
@@ -222,9 +223,11 @@ def saved_graph_sources(root):
         state = json.loads((root / 'v2_run.json').read_text())
         if state.get('source_run'): sources.append(Path(state['source_run']).resolve())
     result = {}
+    for public in (root/'assembly.gfa',root/'raw_assembly.gfa',*sorted((root/'graphs').glob('*.gfa'))):
+        if public.is_file():result[graph_source_id(public,initial)]=public.resolve()
     for source in sources:
-        for folder in ('megahit', 'assembly', 'reassembly'):
-            for path in (source / folder).rglob('*.gfa*'):
+        for folder in ('megahit', 'assembly', 'reassembly', 'versions'):
+            for path in run_path(source,folder).rglob('*.gfa*'):
                 if path.is_file() and (path.name.endswith('.gfa') or path.name.endswith('.gfa.gz')):
                     result[graph_source_id(path, initial)] = path.resolve()
     return result
@@ -410,17 +413,17 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
     root = Path(root).resolve()
     if not root.is_dir() or stage not in ('final', 'preliminary'):
         raise ValueError('Graph input must be an existing run directory with a final or preliminary bin set')
-    base = root / 'final' if stage == 'final' else root
+    base = run_path(root, 'final') if stage == 'final' else run_path(root,'preliminary')
     result = dict(schema=SCHEMA, stage=stage, run_name=root.name, graphs=[], contigs={}, unmapped={}, warnings=[])
     # Completed older runs may have retained MEGAHIT intermediates after export
     # failed. Report regeneration retries only graph export, never read assembly.
-    if (root / 'megahit/final.contigs.fa').is_file() and not (root / 'megahit/assembly.gfa').is_file():
+    if (run_path(root, 'megahit/final.contigs.fa')).is_file() and not (run_path(root, 'megahit/assembly.gfa')).is_file():
         try:
             export_megahit_graph(root)
         except (OSError, ValueError) as exc:
             result['warnings'].append('MEGAHIT graph export failed: ' + str(exc))
     wanted = set(contig_ids) if contig_ids is not None else None
-    prov = table(root / 'final/assembly/contig_provenance.tsv') if stage == 'final' else []
+    prov = table(run_path(root, 'final/assembly/contig_provenance.tsv')) if stage == 'final' else []
     by_source = defaultdict(list)
     if prov:
         for row in prov:
@@ -429,8 +432,8 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
                 continue
             by_source[(row.get('source_type'), row.get('source_rank'), row.get('source_bin'))].append(row)
     else:
-        source = next((p for p in [base / 'assembly/consolidated_contigs.fasta', root / 'assembly/preliminary_contigs.fasta',
-                                   root / 'megahit/final.contigs.fa'] if p.is_file()), None)
+        source = next((p for p in [run_path(root,'final/assembly/consolidated_contigs.fasta'), run_path(root, 'assembly/preliminary_contigs.fasta'),
+                                   run_path(root, 'megahit/final.contigs.fa')] if p.is_file()), None)
         if source:
             for cid, _ in fasta(source):
                 if wanted is None or cid in wanted:
@@ -440,8 +443,8 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
     # Only report-sequence matches are queried. Retain every matching source
     # segment for those hashes (including duplicates and both orientations),
     # without building millions of unneeded sequence-index entries.
-    reference = next((p for p in (base / 'assembly/consolidated_contigs.fasta',
-                     base / 'assembly/preliminary_contigs.fasta', root / 'megahit/final.contigs.fa') if p.is_file()), None)
+    reference = next((p for p in (run_path(root,'final/assembly/consolidated_contigs.fasta'),
+                     run_path(root,'assembly/preliminary_contigs.fasta'), run_path(root, 'megahit/final.contigs.fa')) if p.is_file()), None)
     sequence_queries = {sequence_key(seq) for cid, seq in fasta(reference) if cid in wanted} if reference else None
     if not sequence_queries:
         sequence_queries = None
@@ -473,7 +476,7 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
         return data
 
     preliminary_graphs = list(map(Path, graph_paths))
-    for folder in (root / 'assembly', root / 'megahit'):
+    for folder in (run_path(root, 'assembly'), run_path(root, 'megahit')):
         if folder.is_dir():
             preliminary_graphs.extend(sorted(folder.glob('*.gfa')))
             preliminary_graphs.extend(sorted(folder.glob('*.gfa.gz')))
@@ -482,13 +485,13 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
     original_ids = {r.get('source_record') for (kind, _, _), rows in by_source.items() if kind == 'original' for r in rows}
     original_sequences = {}
     if preliminary_graphs and original_ids:
-        source = next((p for p in (root / 'assembly/preliminary_contigs.fasta', root / 'megahit/final.contigs.fa') if p.is_file()), None)
+        source = next((p for p in (run_path(root, 'assembly/preliminary_contigs.fasta'), run_path(root, 'megahit/final.contigs.fa')) if p.is_file()), None)
         if source:
             original_sequences = {c: s for c, s in fasta(source) if c in original_ids}
-        elif (root / 'final/assembly/consolidated_contigs.fasta').is_file():
+        elif (run_path(root, 'final/assembly/consolidated_contigs.fasta')).is_file():
             final_to_original = {r['final_contig']: r.get('source_record') for (kind, _, _), rows in by_source.items()
                                  if kind == 'original' for r in rows}
-            original_sequences = {final_to_original[c]: s for c, s in fasta(root / 'final/assembly/consolidated_contigs.fasta')
+            original_sequences = {final_to_original[c]: s for c, s in fasta(run_path(root, 'final/assembly/consolidated_contigs.fasta'))
                                   if c in final_to_original}
     # Older reports renamed contigs without keeping the original MEGAHIT ID.
     # Recover those mappings by exact sequence, including reverse complements.
@@ -520,7 +523,10 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
     for (kind, rank, bin_name), rows in by_source.items():
         if kind == 'reassembled':
             # Never associate original fallbacks with graphs of rejected candidates.
-            directory = root / 'reassembly' / str(rank) / str(bin_name)
+            directory = run_path(root, 'reassembly') / str(rank) / str(bin_name)
+            if rows[0].get('source_fasta'):
+                saved_source=Path(rows[0]['source_fasta']).resolve()
+                if saved_source.is_relative_to(root):directory=saved_source.parent
             gpath = next((p for p in [directory / 'assembly.gfa', directory / 'assembly.gfa.gz'] if p.is_file()), None)
             data = get_graph(gpath) if gpath else None
             seqs = dict(fasta(directory / 'assembly.fasta')) if data and (directory / 'assembly.fasta').is_file() else {}
@@ -610,10 +616,10 @@ def main():
             exported = export_megahit_graph(a.input, force=a.force_megahit_graph, max_links=a.megahit_max_links)
         except (OSError, ValueError) as exc:
             p.exit(1, f'ERROR: {exc}\n')
-        print(f'MEGAHIT GFA: {a.input / "megahit/assembly.gfa"}; '
+        print(f'MEGAHIT GFA: {run_path(a.input, "megahit/assembly.gfa")}; '
               f'{exported["segments"]:,} segments, {exported["links"]:,} links; '
               f'source scope: {exported["source_scope"]}; cached: {exported["cached"]}')
-    stage = 'final' if a.bin_set == 'auto' and (a.input / 'final/bins').is_dir() else a.bin_set
+    stage = 'final' if a.bin_set == 'auto' and (run_path(a.input, 'final/bins')).is_dir() else a.bin_set
     if stage == 'auto':
         stage = 'preliminary'
     data = build_catalog(a.input, stage, graph_paths=a.graph, max_nodes=a.max_nodes)

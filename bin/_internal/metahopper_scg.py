@@ -7,6 +7,7 @@ import gzip
 import json
 from pathlib import Path
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal.core import fasta, opn
 from bin._internal.metahopper_run_info import file_sha256
 from bin._internal.metahopper_state import atomic_json, digest, fingerprint, write_if_changed
@@ -134,7 +135,7 @@ def report_markers(root, points):
     profiles = []
     for source in roots:
         for relative in ('final/scg/contig_scgs.json', 'scg/contig_scgs.json'):
-            path = source / relative
+            path = run_path(source,relative)
             if path.is_file(): profiles.append(json.loads(path.read_text()))
     if not profiles: return None
     reference = profiles[0]

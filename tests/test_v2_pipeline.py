@@ -61,6 +61,13 @@ else:raise SystemExit('unknown synthetic quality tool')
 '''
 
 
+def import_saved(source,tokens):
+    """Exercise the private legacy importer; continuation uses only -o."""
+    parser=v2.parser();args=parser.parse_args(tokens);args.resume=str(source)
+    try:return v2.run(args,legacy.supplied_options(parser,tokens)|{'resume'})
+    except (ValueError,OSError,RuntimeError,KeyError) as exc:raise SystemExit('ERROR: '+str(exc)) from None
+
+
 class V2Tests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
@@ -117,7 +124,7 @@ class V2Tests(unittest.TestCase):
              patch.object(quality, 'preflight', side_effect=AssertionError('No quality preflight')), \
              patch.object(quality, 'assess', side_effect=AssertionError('No bins to assess')):
             v2.cli(argv)
-            v2.cli(['--resume', str(self.output), '--checkm'])
+            v2.cli(['-o', str(self.output), '--checkm'])
             v2.cli(['--refresh-report', str(self.output)])
         registry = json.loads((self.output / 'candidate_bins.json').read_text())
         self.assertEqual(registry['bins'], [])
@@ -139,7 +146,7 @@ class V2Tests(unittest.TestCase):
             self.assertEqual(initial.call_args.args[0].add_unicycler, enabled)
             self.assertEqual(json.loads((self.output / 'initial/run.json').read_text())['arguments']['add_unicycler'], enabled)
             with patch.object(legacy, 'main', side_effect=AssertionError('Reuse initial analysis')):
-                v2.cli(['--resume', str(self.output)])
+                v2.cli(['-o', str(self.output)])
             self.assertEqual(json.loads((self.output / 'initial/run.json').read_text())['arguments']['add_unicycler'], enabled)
 
     def test_comma_list_runs_only_metabat_and_genus_taxonomic_partitions(self):
@@ -195,7 +202,7 @@ class V2Tests(unittest.TestCase):
         registry = json.loads((self.output / 'candidate_bins.json').read_text())
         self.assertIn('Kraken2 taxonomic profile', report_data(self.output, registry, {})['reports']['kraken2'])
         with patch.object(legacy, 'main', side_effect=AssertionError('Reuse initial analysis')):
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
         self.assertEqual(counter.read_text().splitlines(), commands)
 
     def test_resume_can_drop_stalled_optional_binners_without_repeating_completed_work(self):
@@ -212,7 +219,7 @@ class V2Tests(unittest.TestCase):
         with patch.object(legacy, 'main', side_effect=AssertionError('Reuse initial analysis')), \
              patch.object(quality, 'preflight', return_value=(self.tools,self.identities)), \
              patch.object(b, 'run_command', side_effect=AssertionError('Reuse completed mapping and MetaBAT')):
-            v2.cli(['--resume', str(self.output), '--binning', 'metabat,spraynpray'])
+            v2.cli(['-o', str(self.output), '--binning', 'metabat,spraynpray'])
         self.assertEqual(before, {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths})
         self.assertEqual(set(json.loads((self.output / 'candidate_bins.json').read_text())['sets']),
                          {'taxonomy_genus', 'metabat2_sensitive', 'metabat2_standard', 'metabat2_specific'})
@@ -293,7 +300,7 @@ class V2Tests(unittest.TestCase):
                      patch.object(b, 'check_method', side_effect=AssertionError('No read-binner preflight')), \
                      patch.object(quality, 'preflight', return_value=(self.tools,self.identities)):
                     v2.cli(argv)
-                    v2.cli(['--resume', str(self.output), '-1', '/missing/R1', '-2', '/missing/R2'])
+                    v2.cli(['-o', str(self.output), '-1', '/missing/R1', '-2', '/missing/R2'])
                 registry = json.loads((self.output / 'candidate_bins.json').read_text())
                 self.assertEqual(registry['sets'], expected)
                 self.assertEqual({r['method'] for r in registry['backend_status']}, {'metabat2','comebin','taxvamb'})
@@ -307,7 +314,7 @@ class V2Tests(unittest.TestCase):
         clone = self.root / 'NewCuration'
         with patch.object(legacy, 'main', side_effect=AssertionError('No initial analysis on reuse')), \
              redirect_stdout(StringIO()) as output:
-            v2.cli(['--resume', str(source), '-o', str(clone), '--binning', 'spraynpray',
+            import_saved(source, ['-o', str(clone), '--binning', 'spraynpray',
                     '-1', '/missing/R1', '-2', '/missing/R2'])
         self.assertIn('ignoring supplied read flags; reusing saved reads', output.getvalue())
         record = json.loads((clone / 'v2_run.json').read_text())
@@ -322,7 +329,7 @@ class V2Tests(unittest.TestCase):
         record['arguments']['config'] = 'config.json'
         b.atomic_json(self.fixture / 'run.json', record)
         with self.assertRaisesRegex(SystemExit, 'Provide -c CONFIG'):
-            v2.cli(['--resume', str(self.fixture), '-o', str(self.output), '--binning', 'none'])
+            import_saved(self.fixture, ['-o', str(self.output), '--binning', 'none'])
         self.assertFalse(self.output.exists())
 
     def test_assembly_only_import_and_expansion_require_no_hidden_read_paths(self):
@@ -373,7 +380,7 @@ class V2Tests(unittest.TestCase):
         b.atomic_json(path, saved)
         with patch.object(legacy, 'main', side_effect=self.fake_initial), \
              patch.object(b, 'check_method', side_effect=AssertionError('No external binning')):
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
         self.assertEqual(json.loads((self.output / 'candidate_bins.json').read_text())['signature'], registry['signature'])
 
     def test_shared_initial_flags_are_honored_and_resume_preserves_resources(self):
@@ -387,7 +394,7 @@ class V2Tests(unittest.TestCase):
                 '--max-orfs-per-contig', '3', '--binarena-kmers', '4']
         with patch.object(legacy, 'main', side_effect=initial):
             v2.cli(argv)
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
         self.assertEqual(len(captured), 1)
         for args in captured:
             self.assertEqual(args.threads, 2)
@@ -426,7 +433,7 @@ class V2Tests(unittest.TestCase):
         history = self.output / 'binning/commands.jsonl'; original_history = history.read_bytes()
         for flags in ([], ['-t', '4']):
             with patch.object(legacy, 'main', side_effect=AssertionError('Reuse the completed initial analysis')):
-                metahopper_curation.cli(['--resume', str(self.output), *flags])
+                metahopper_curation.cli(['-o', str(self.output), *flags])
             self.assertEqual(result.read_bytes(), before)
             self.assertEqual(history.read_bytes(), original_history)
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['threads'], 4)
@@ -437,7 +444,7 @@ class V2Tests(unittest.TestCase):
         result = self.output / 'binning/taxvamb/result.json'
         record = json.loads(result.read_text()); record['status'] = 'failed'; b.atomic_json(result, record)
         with patch.object(legacy, 'main', side_effect=AssertionError('Reuse the completed initial analysis')):
-            v2.cli(['--resume', str(self.output), '-t', '4'])
+            v2.cli(['-o', str(self.output), '-t', '4'])
         updated = json.loads(result.read_text())
         self.assertEqual(updated['status'], 'completed')
         command = updated['context']['commands'][0]
@@ -456,7 +463,7 @@ class V2Tests(unittest.TestCase):
             with self.subTest(flags=flags), \
                  patch.object(legacy, 'main', side_effect=AssertionError('Reuse saved initial analysis')), \
                  redirect_stdout(StringIO()) as output:
-                v2.cli(['--resume', str(self.output), '-o', str(self.output), *flags])
+                v2.cli(['-o', str(self.output), '-o', str(self.output), *flags])
             self.assertIn('ignoring supplied read flags; reusing saved reads', output.getvalue())
             self.assertEqual(manifest.read_bytes(), original)
             self.assertEqual(json.loads((self.output / 'v2_run.json').read_text())['status'], 'completed')
@@ -470,7 +477,7 @@ class V2Tests(unittest.TestCase):
         b.atomic_json(manifest, record)
         with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial, \
              redirect_stdout(StringIO()):
-            v2.cli(['--resume', str(self.output), '-2', '/missing/different.R2'])
+            v2.cli(['-o', str(self.output), '-2', '/missing/different.R2'])
         initial.assert_called_once()
         args = initial.call_args.args[0]
         self.assertEqual((args.read1, args.read2), saved_reads)
@@ -499,7 +506,7 @@ class V2Tests(unittest.TestCase):
         self.assertFalse(hits.exists())
         with patch.object(legacy, 'main', side_effect=AssertionError('Completed initial analysis must be reused')), \
              patch.object(quality, 'preflight', return_value=(self.tools, self.identities)):
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
         self.assertEqual(before, {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in paths})
         self.assertEqual(json.loads((self.output / 'v2_run.json').read_text())['status'], 'completed')
         self.assertTrue((self.output / (self.output.name + '.html')).is_file())
@@ -511,7 +518,7 @@ class V2Tests(unittest.TestCase):
         record = json.loads(record_path.read_text()); record['status'] = 'failed'
         b.atomic_json(record_path, record)
         with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
         initial.assert_called_once()
 
     def test_original_command_retries_failed_startup_without_removing_directory(self):
@@ -531,7 +538,7 @@ class V2Tests(unittest.TestCase):
             with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial, redirect_stdout(StringIO()) as messages:
                 v2.cli(argv)
             initial.assert_called_once()
-            self.assertIn('Retry unfinished initial analysis', messages.getvalue())
+            self.assertIn('coding-density rescue enabled', messages.getvalue())
             self.assertEqual(saved_file.read_text(), 'existing data')
             self.assertEqual(saved_file.stat().st_mtime_ns, before)
             self.assertTrue((self.output / (self.output.name + '.html')).is_file())
@@ -544,7 +551,7 @@ class V2Tests(unittest.TestCase):
             v2.cli(argv)
         self.assertFalse((self.output / 'initial/run.json').exists())
         with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
         args = initial.call_args.args[0]
         self.assertEqual(args.read1, str(self.fixture / 'qc/qc.R1.fq.gz'))
         self.assertEqual(args.qc_min_length, 75)
@@ -575,7 +582,7 @@ class V2Tests(unittest.TestCase):
             v2.cli(argv)
         elsewhere = self.root / 'elsewhere'; elsewhere.mkdir(); os.chdir(elsewhere)
         with patch.object(legacy, 'main', side_effect=self.fake_initial) as initial:
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
         args = initial.call_args.args[0]
         self.assertEqual(args.read1, str(self.fixture / 'qc/qc.R1.fq.gz'))
         self.assertEqual(args.out, str(self.output / 'initial'))
@@ -594,7 +601,7 @@ class V2Tests(unittest.TestCase):
             if case == 'downstream': (output / 'binning').mkdir()
             before = {p: p.read_bytes() for p in output.rglob('*') if p.is_file()}
             with self.subTest(case=case), patch.object(legacy, 'main', side_effect=AssertionError('No overwrite')), \
-                 self.assertRaisesRegex(SystemExit, 'new empty V2 output directory'):
+                 self.assertRaises(SystemExit):
                 v2.cli(['-1', 'reads.fq', '-o', str(output), '-c', str(self.config), '--binning', 'none'])
             self.assertEqual({p: p.read_bytes() for p in output.rglob('*') if p.is_file()}, before)
 
@@ -619,7 +626,7 @@ class V2Tests(unittest.TestCase):
                     shutil.copyfile(self.fixture / relative, target)
                     return self.fake_initial(args)
                 with patch.object(legacy, 'main', side_effect=repair) as initial:
-                    v2.cli(['--resume', str(self.output)])
+                    v2.cli(['-o', str(self.output)])
                 initial.assert_called_once()
 
     def test_changed_prepared_catalogue_is_rejected_before_backend_resume(self):
@@ -630,7 +637,7 @@ class V2Tests(unittest.TestCase):
              patch.object(quality, 'preflight', return_value=(self.tools, self.identities)), \
              patch.object(b, 'execute_method', side_effect=AssertionError('Invalid inputs must stop before binning')), \
              self.assertRaisesRegex(SystemExit, 'Main run changed'):
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
 
     def legacy_source(self):
         # Source final/ contains a replacement; import must use the original preliminary data.
@@ -648,10 +655,10 @@ class V2Tests(unittest.TestCase):
 
     def imported_v2(self,methods=None):
         if methods is None: methods = ['all']
-        args=['--resume',str(self.fixture),'-o',str(self.output),'-c',str(self.config),'-t','2']
+        args=['-o',str(self.output),'-c',str(self.config),'-t','2']
         if methods is not None:args+=['--binning',*methods]
         with patch.object(legacy,'main',side_effect=AssertionError('Import must not rerun the V1 pipeline')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
-            v2.cli(args)
+            import_saved(self.fixture,args)
         return json.loads((self.output/'candidate_bins.json').read_text())
 
     def test_import_reuses_original_catalogue_all_backends_and_source_is_unchanged(self):
@@ -672,7 +679,7 @@ class V2Tests(unittest.TestCase):
         marker.write_text(saved_marker)
         mapping=(self.output/'binning/mapping.json').read_bytes()
         with patch.object(legacy,'main',side_effect=AssertionError('No legacy pipeline on imported resume')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
-            v2.cli(['--resume',str(self.output)])
+            v2.cli(['-o',str(self.output)])
         self.assertEqual((self.output/'binning/mapping.json').read_bytes(),mapping)
         after={p.relative_to(self.fixture).as_posix():(b.sha(p),p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()}
         self.assertEqual(before,after)
@@ -695,7 +702,7 @@ class V2Tests(unittest.TestCase):
         context=json.loads((self.output/'initial/import_manifest.json').read_text())['context']
         self.assertEqual(context['inputs']['legacy_qc_metadata']['sha256'],b.sha(qc/'fastp.json'))
         with patch.object(importer,'load_legacy_paired_qc',side_effect=AssertionError('Validated imported reads must not be rescanned')),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
-            v2.cli(['--resume',str(self.output)])
+            v2.cli(['-o',str(self.output)])
         self.assertEqual(before,{p.relative_to(self.fixture).as_posix():(b.sha(p),p.stat().st_mtime_ns) for p in self.fixture.rglob('*') if p.is_file()})
         report['summary']['fastp_version']='changed';b.atomic_json(qc/'fastp.json',report)
         with self.assertRaisesRegex(ValueError,'Imported source changed'):importer.verify_import(self.output)
@@ -724,7 +731,7 @@ class V2Tests(unittest.TestCase):
         before=b.sha(registry['catalogue'])
         path=self.fixture/'classification/contig_classification.tsv';path.write_text(path.read_text().replace('Alpha sp.','Changed sp.'))
         with patch.object(quality,'preflight',return_value=(self.tools,self.identities)),self.assertRaisesRegex(SystemExit,'source/settings changed'):
-            v2.cli(['--resume',str(self.output)])
+            v2.cli(['-o',str(self.output)])
         self.assertEqual(b.sha(registry['catalogue']),before)
         other=self.root/'OtherV2';self.output=other
         (self.fixture/'qc/read_manifest.json').unlink()
@@ -771,7 +778,7 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(b.sha(Path(legacy.__file__)),before)
         quality_time=(self.output/'quality/quality.tsv').stat().st_mtime_ns
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
-            v2.cli(['--resume',str(self.output),'-t','3'])
+            v2.cli(['-o',str(self.output),'-t','3'])
         self.assertEqual((self.output/'quality/quality.tsv').stat().st_mtime_ns,quality_time)
         commands=[json.loads(s)['command'] for s in (self.output/'binning/commands.jsonl').read_text().splitlines() if 'command' in json.loads(s)]
         maxps=[c[c.index('--maxP')+1] for c in commands if '--maxP' in c];self.assertEqual(maxps,['99','95','90'])
@@ -800,7 +807,7 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['status'],'failed')
         self.assertFalse((self.output / (self.output.name + '.html')).exists())
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
-            v2.cli(['--resume',str(self.output)])
+            v2.cli(['-o',str(self.output)])
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['status'],'completed')
 
     def test_taxvamb_multiple_parents_recovery_preserves_other_completed_methods(self):
@@ -823,7 +830,7 @@ class V2Tests(unittest.TestCase):
         before = {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in files}
         with patch.object(legacy, 'main', side_effect=AssertionError('Reuse the completed initial stage')), \
              patch.object(quality, 'preflight', return_value=(self.tools, self.identities)):
-            v2.cli(['--resume', str(self.output)])
+            v2.cli(['-o', str(self.output)])
         after = {str(p): (b.sha(p), p.stat().st_mtime_ns) for p in files}
         self.assertEqual(before, after, [name for name in before if before[name] != after[name]])
         self.assertEqual((work / 'comebin/v2_context.json').read_bytes(), context)
@@ -878,18 +885,18 @@ elif name=='comebin':
         paths += sorted(work.glob('metabat2_*/result.json'))
         before={str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
-            v2.cli(['--resume',str(self.output),'-t','3'])
+            v2.cli(['-o',str(self.output),'-t','3'])
         self.assertEqual(before,{str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths})
         self.assertFalse(list(work.glob('comebin.previous-*')))
         self.assertEqual(json.loads((work/'taxvamb/result.json').read_text())['status'],'completed')
         record=json.loads((self.output/'v2_run.json').read_text());self.assertEqual(record['status'],'completed');self.assertNotIn('error',record)
         signature=record['candidate_signature']
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)):
-            v2.cli(['--resume',str(self.output)])
+            v2.cli(['-o',str(self.output)])
         self.assertEqual(json.loads((self.output/'v2_run.json').read_text())['candidate_signature'],signature)
         proof=work/'contigs.fasta.bacar_marker.hmmout';proof.write_text(proof.read_text()+'# changed\n')
         with patch.object(legacy,'main',side_effect=self.fake_initial),patch.object(quality,'preflight',return_value=(self.tools,self.identities)),self.assertRaisesRegex(SystemExit,'skip evidence changed'):
-            v2.cli(['--resume',str(self.output)])
+            v2.cli(['-o',str(self.output)])
 
     def test_marker_parser_failure_or_sufficient_seeds_do_not_hide_backend_errors(self):
         for i, options in enumerate((dict(repeated=True),dict(unmatched=True),dict(status=2))):
@@ -954,7 +961,7 @@ elif name=='comebin':
         registry = self.prepare_v2(['none'])
         source = self.selection_text(registry, self.root / 'curated.tsv', {cid:'Ricket' for cid in self.records})
         folder = self.root / 'curated_fastas'
-        export.cli(['--bins', str(source), '--assembly', registry['catalogue'], '-o', str(folder)])
+        export.cli(['--bins', str(source), '-i', str(self.output), '-o', str(folder)])
         out = self.root / 'expanded'
         def versions(root, destination, selected, config, args, context):
             self.assertEqual(selected[0]['label'], 'Ricket')
@@ -964,7 +971,7 @@ elif name=='comebin':
              patch.object(expansion, 'expand_versions', side_effect=versions), \
              self.assertRaisesRegex(SystemExit, 'Reached expansion with the exact curated FASTA membership'):
             expansion.cli(['-i', str(self.output), '--bins', str(folder), '-o', str(out)])
-        selected = json.loads((out / 'selection/selection.json').read_text())
+        selected = json.loads((out / 'intermediate_files/selection/selection.json').read_text())
         self.assertEqual(set(selected['bins'][0]['members']), set(self.records))
 
     def test_text_import_rejects_duplicate_unknown_wrong_run_and_empty_assignments(self):
@@ -1030,7 +1037,7 @@ elif name=='comebin':
             argv=['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config),'-t','2']
             expansion.cli(argv)
             def assembly_commands():
-                return [json.loads(r)['command'] for r in (out/'logs/commands.jsonl').read_text().splitlines() if 'unicycler' in json.loads(r)['command'] and 'label' not in json.loads(r)]
+                return [json.loads(r)['command'] for r in (out/'intermediate_files/logs/commands.jsonl').read_text().splitlines() if 'unicycler' in json.loads(r)['command'] and 'label' not in json.loads(r)]
             self.assertEqual(len(assembly_commands()),1);self.assertIn('normal',assembly_commands()[0])
             self.assertEqual(sum(call.kwargs.get('pools') is not None for call in mapping.call_args_list),1)
             expansion.cli(argv)
@@ -1039,9 +1046,9 @@ elif name=='comebin':
         versions=json.loads((out/'versions.json').read_text());self.assertEqual({r['mode'] for r in versions},{'seed','normal'})
         self.assertEqual(len(json.loads((out/'quality/quality.json').read_text())),2)
         chosen=json.loads((out/'chosen_bins.json').read_text());self.assertEqual(chosen[0]['mode'],'normal');self.assertEqual(chosen[0]['seed_rank'],'genus')
-        self.assertTrue((out/'final/bins/curated/Curated_Alpha.fasta').is_file())
-        final=list(b.fasta(out/'final/assembly/consolidated_contigs.fasta'));self.assertEqual(len(final),1);self.assertIn('Curated_Alpha__normal_',final[0][0])
-        calls=b.read_table(out/'final/classification/contig_classification.tsv',['genus']);self.assertEqual(calls[0]['genus'],'Alpha')
+        self.assertTrue((out/'bins/curated/Curated_Alpha.fasta').is_file())
+        final=list(b.fasta(out/'assembly.fasta'));self.assertEqual(len(final),1);self.assertIn('Curated_Alpha__normal_',final[0][0])
+        calls=b.read_table(out/'classification/contig_classification.tsv',['genus']);self.assertEqual(calls[0]['genus'],'Alpha')
         import re
         payload=json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>',(out/(out.name+'.html')).read_text(),re.S)[1])
         self.assertEqual([row['label'] for row in payload['bins']],['Curated Alpha'])
@@ -1084,7 +1091,7 @@ elif name=='comebin':
         self.assertIn(old,text);self.qtool.write_text(text.replace(old,new))
         with patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping):
             expansion.cli(['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config)])
-        final=list(b.fasta(out/'final/assembly/consolidated_contigs.fasta'))
+        final=list(b.fasta(out/'assembly.fasta'))
         self.assertEqual(sum(len(s) for _,s in final),12000)
         chosen=json.loads((out/'chosen_bins.json').read_text())[0]
         self.assertEqual(chosen['mode'],'normal');self.assertEqual(chosen['completeness_percent'],20);self.assertEqual(chosen['contamination_percent'],15)

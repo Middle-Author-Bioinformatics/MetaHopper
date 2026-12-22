@@ -10,11 +10,11 @@ import sys
 from bin._internal import metahopper_pipeline as pipeline
 from bin._internal import metahopper_v2 as candidates
 from bin._internal import metahopper_v2_quality as quality
-from bin._internal.metahopper_layout import analysis_root,binning_work,state_path
+from bin._internal.metahopper_layout import analysis_root,binning_work,state_path,run_path
 from bin._internal.metahopper_state import output_lock,report_path
 from bin import metahopper_binning as b
 
-VERSION='3.0.0'
+VERSION='3.1.0'
 
 
 def publish_bins(root, work):
@@ -40,13 +40,15 @@ def publish_bins(root, work):
 def finish(root, args, config, manifest, ck=None):
     """Scientific analysis has finished; candidate methods and QC can retry alone."""
     root=Path(root);methods=args.binning;work=binning_work(root)
+    from bin._internal.metahopper_layout import publish_graphs
+    publish_graphs(root)
     manifest.update(version=VERSION,workflow='curation',analysis_complete=True,phase='candidate_binning',status='running',
                     binning=methods,binning_schema=2,taxonomy_ranks=pipeline.taxonomic_bin_ranks(args),
                     config_file=str(Path(args.config).resolve()))
     required=['final/assembly/consolidated_contigs.fasta','final/assembly/contig_provenance.tsv',
               'final/classification/contig_classification.tsv','final/binarena/binarena_input.tsv','final/scg/contig_scgs.json']
     if not manifest.get('analysis_files'):
-        manifest['analysis_files']={p:b.sha(root/p) for p in required}
+        manifest['analysis_files']={str(run_path(root,p).relative_to(root)):b.sha(run_path(root,p)) for p in required}
     b.atomic_json(root/'run.json',manifest)
     try:
         tools,identities=(quality.preflight(config) if (args.checkm and methods) or 'comebin' in methods else (config.get('tools',{}),{}))
@@ -104,7 +106,7 @@ def cli(argv=None):
     parser.epilog='Curate bins in the HTML report, export their assignments, then use helper_scripts/metahopper_export.py and metahopper_expand.py.'
     for group in parser._action_groups:group.title=group.title.replace(' (shared)','').replace('supervised workflow only','report and reproducibility')
     for action in parser._actions:
-        if action.help:action.help=action.help.replace('Both workflows default','Defaults').replace('in both workflows','in this workflow').replace('supervised: add -o NEW_DIR to reuse an existing analysis in a new curation run','use -o RUN_DIR with bare --resume')
+        if action.help:action.help=action.help.replace('Both workflows default','Defaults').replace('in both workflows','in this workflow')
         if action.dest=='version':action.version='MetaHopper '+VERSION
         if action.dest=='refresh_report':action.help='Refresh a completed curation report without running analyses'
     args=parser.parse_args(tokens)
@@ -112,17 +114,20 @@ def cli(argv=None):
         if args.refresh_report:
             from bin._internal.metahopper_v2_report import refresh_report
             return refresh_report(Path(args.refresh_report).resolve())
-        if args.resume=='__OUTPUT__':
-            if not args.out:parser.error('--resume without a directory requires -o RUN_DIR')
-            args.resume=args.out
+        if args.out and state_path(Path(args.out).expanduser()).is_file():
+            args.resume=str(Path(args.out).expanduser().resolve())
         if args.resume and (Path(args.resume)/'v2_run.json').is_file():
             return candidates.cli(tokens)  # Existing runs retain their recorded layout.
         explicit=pipeline.ignore_resume_reads(args,pipeline.supplied_options(parser,tokens))
         if args.resume:
             root=Path(args.resume).expanduser().resolve()
-            if args.out and Path(args.out).expanduser().resolve()!=root:
-                raise ValueError('--resume continues the same run; use -o RUN_DIR for that run')
             manifest=json.loads((root/'run.json').read_text())
+            # Identical repeated options are continuation, not analysis changes.
+            for key in list(explicit):
+                before,after=manifest['arguments'].get(key),getattr(args,key)
+                if key in {'assembly','host','trusted_contigs','scg_hmm','diamond_hits','config'} and before and after:
+                    before=str(Path(before).expanduser().resolve());after=str(Path(after).expanduser().resolve())
+                if before==after:explicit.remove(key)
             saved=dict(vars(parser.parse_args([])),**manifest['arguments'])
             saved.update({k:getattr(args,k) for k in explicit})
             saved.update(out=str(root),resume=str(root),curation_workflow=True)
@@ -131,9 +136,7 @@ def cli(argv=None):
         else:
             if not args.out or not args.config or not (args.read1 or args.assembly):parser.error('-o and -c plus either -1 or --assembly are required')
             root=Path(args.out).expanduser().resolve();manifest={}
-            if (root/'run.json').is_file():
-                old=json.loads((root/'run.json').read_text())
-                if old.get('analysis_complete'):raise ValueError('Output already contains an analysis; use --resume -o '+str(root))
+
         defaults=vars(pipeline.argument_parser().parse_args([]))
         args=argparse.Namespace(**dict(defaults,**vars(args)))
         args.ranks=['genus'];args.bounded_kmer_walk=False;args.supervised_no_expansion=True
