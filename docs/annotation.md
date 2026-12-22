@@ -49,15 +49,14 @@ For per-bin overrides, add `"annotation_metadata": "annotation_metadata.tsv"`
 to the config. Relative database and metadata paths resolve from that config.
 
 ```tsv
-rank	bin	translation_table
-curated	Spiroplasma	4
-curated	Sodalis	11
+bin	translation_table
+Spiroplasma	4
+Sodalis	11
 ```
 
 Create this as a tab-delimited file.
-The bin value is the input filename stem. The helper uses the internal partition
-name `curated`; use that value in `rank`, or leave `rank` blank. An optional
-`domain` column can override the assumption that supplied genomes are bacterial.
+The bin value is the input filename stem. An optional `domain` column can
+override the assumption that supplied genomes are bacterial.
 Codes 4, 11 and 25 are supported; the general default is 11. Managed parameters
 cannot be replaced through `bakta_args`; other Bakta options can be supplied as
 an array. The standard Bakta database is required now; additional specialist
