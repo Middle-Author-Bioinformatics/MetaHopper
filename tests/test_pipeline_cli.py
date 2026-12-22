@@ -177,14 +177,13 @@ class PipelineCLITests(unittest.TestCase):
         for flag in flags:
             self.assertIn(flag, output)
 
-    def test_resume_and_import_reject_initial_setting_overrides_explicitly(self):
-        with self.assertRaisesRegex(SystemExit, 'reuses saved initial-analysis settings'):
-            supervised.cli(['--resume', '/missing/run', '--qc-min-length', '75'])
-        with self.assertRaisesRegex(SystemExit, 'inherits saved QC/taxonomy settings'):
-            supervised.cli(['--resume', '/missing/source', '-o', '/missing/output',
-                            '-c', '/missing/config', '--no-merge-reads'])
-        with self.assertRaisesRegex(SystemExit, 'accepts only'):
-            supervised.cli(['--refresh-report', '/missing/run', '--memory', '50'])
+    def test_resume_flag_is_removed_and_refresh_rejects_analysis_options(self):
+        for parser in (pipeline.argument_parser(),supervised.parser()):
+            with redirect_stderr(StringIO()),self.assertRaises(SystemExit) as stopped:
+                parser.parse_args(['--resume','/missing/run'])
+            self.assertEqual(stopped.exception.code,2)
+        with self.assertRaisesRegex(SystemExit,'accepts only'):
+            supervised.cli(['--refresh-report','/missing/run','--memory','50'])
 
     def test_unsupervised_resume_ignores_all_read_flag_forms_and_keeps_saved_inputs(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -199,7 +198,7 @@ class PipelineCLITests(unittest.TestCase):
                           ['--read1=/missing/R1', '--read2=/missing/R2'],
                           ['-1/missing/R1', '-2/missing/R2']):
                 with self.subTest(flags=flags), redirect_stdout(StringIO()) as output:
-                    args = pipeline.parse_args(['--resume', folder, '-t', '4', *flags])
+                    args = pipeline.parse_args(['-o', folder, '-t', '4', *flags])
                 self.assertEqual((args.read1, args.read2), (saved['read1'], saved['read2']))
                 self.assertEqual(args.config, saved['config'])
                 self.assertEqual((args.threads, args.memory), (4, 8))
@@ -208,7 +207,7 @@ class PipelineCLITests(unittest.TestCase):
             saved.update(read1=None, read2=None, assembly='/saved/assembly.fasta')
             manifest.write_text(json.dumps({'arguments': saved}))
             with redirect_stdout(StringIO()):
-                args = pipeline.parse_args(['--resume', folder, '-2', '/missing/R2'])
+                args = pipeline.parse_args(['-o', folder, '-2', '/missing/R2'])
             self.assertIsNone(args.read1)
             self.assertIsNone(args.read2)
             self.assertEqual(args.assembly, saved['assembly'])

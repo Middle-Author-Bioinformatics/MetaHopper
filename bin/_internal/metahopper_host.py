@@ -13,6 +13,7 @@ import signal
 import subprocess
 import tempfile
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal.metahopper_reads import ReadSet, read_set
 from bin._internal.metahopper_run_info import file_sha256
 from bin._internal.metahopper_state import atomic_json, fingerprint
@@ -67,7 +68,7 @@ def host_index(runner, host, cache, threads):
 
 
 def host_outputs(out):
-    root = Path(out) / 'host_filter'
+    root = run_path(Path(out), 'host_filter')
     return [root / name for name in ('retained.R1.fq.gz', 'retained.R2.fq.gz', 'retained.single.fq.gz', 'summary.json')]
 
 
@@ -126,7 +127,7 @@ def route_host(records, paired, writers, counts, keep_orphans=False):
 
 def filter_host(runner, host, reads, out, threads, cache, keep_orphans=False):
     import pysam
-    out = Path(out); directory = out / 'host_filter'; directory.mkdir(parents=True, exist_ok=True)
+    out = Path(out); directory = run_path(out, 'host_filter'); directory.mkdir(parents=True, exist_ok=True)
     prefix, reference = host_index(runner, host, cache, threads)
     counts = Counter({name:0 for name in ('input_reads', 'input_pairs', 'input_singles', 'host_aligned_reads',
                                          'host_positive_pairs', 'retained_pairs', 'retained_singles',

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 
+from bin._internal.metahopper_layout import run_path
 @dataclass(frozen=True)
 class ReadSet(Sequence):
     paired: tuple = ()
@@ -51,7 +52,7 @@ def fastq(path):
 
 
 def qc_paths(out, paired):
-    root = Path(out) / 'qc'
+    root = run_path(Path(out), 'qc')
     names = ['qc.R1.fq.gz', 'fastp.json', 'fastp.html', 'read_manifest.json']
     if paired:
         names += ['qc.R2.fq.gz', 'qc.single.fq.gz', 'qc.merged.fq.gz',
@@ -61,7 +62,7 @@ def qc_paths(out, paired):
 
 def finish_qc(out, paired):
     """Count/validate retained streams and combine singles without duplicating pairs."""
-    root = Path(out) / 'qc'
+    root = run_path(Path(out), 'qc')
     counts, bases = {}, {}
     names = ['qc.R1.fq.gz'] + (['qc.R2.fq.gz', 'qc.merged.fq.gz', 'qc.orphan.R1.fq.gz', 'qc.orphan.R2.fq.gz'] if paired else [])
     for name in names:
@@ -104,7 +105,7 @@ def finish_qc(out, paired):
 
 
 def load_qc(out):
-    root = Path(out) / 'qc'
+    root = run_path(Path(out), 'qc')
     data = json.loads((root / 'read_manifest.json').read_text())
     if data.get('schema') != 'metahopper-reads-2':
         raise ValueError('Incompatible QC read manifest; regenerate QC')
@@ -138,7 +139,7 @@ def load_legacy_paired_qc(out, *, paired, validate=False):
     Metadata establishes the expected streams. V2 imports additionally scan both
     FASTQs once to check records, synchronized mates and fastp counts/base totals.
     """
-    root = Path(out) / 'qc'
+    root = run_path(Path(out), 'qc')
     error = 'QC read_manifest.json is missing; legacy paired-only QC requires '
     if not paired:
         raise ValueError(error + 'a recorded paired-end run')

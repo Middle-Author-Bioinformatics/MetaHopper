@@ -31,7 +31,7 @@ Use `--qc-min-length 75` to restore the previous length threshold. Use
 retained. Review fastp's adapter/quality profiles for each sequencing library.
 Ambiguous/unmapped reads can be retained through QC and contribute to assembly
 without qualifying for stringent bin-specific recruitment. Reassembly coverage
-downsampling remains separately controlled by `--target-coverage` (default 200×).
+recruitment is capped internally at 200× coverage.
 
 The design follows the disjoint paired/merged/orphan streams in Tortuga's
 [legacy Trimmomatic/FLASH QC script](https://github.com/Middle-Author-Bioinformatics/Tortuga/blob/main/legacy/QC_reads.sh).

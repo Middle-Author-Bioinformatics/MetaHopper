@@ -26,6 +26,7 @@ for key in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS', 'O
     os.environ.setdefault(key, '1')
 HERE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HERE))
+from bin._internal.metahopper_layout import run_path
 from bin._internal.core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mapping, opn  # noqa: E402
 from bin._internal import taxbin as tb  # noqa: E402
 from bin._internal.metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock, report_path  # noqa: E402
@@ -112,7 +113,7 @@ def note(message):
 # ---------------------------------------------------------------------------------------
 class Runner:
     def __init__(self, config, out, memory):
-        self.config, self.logdir = config, out / 'logs'
+        self.config, self.logdir = config, run_path(out, 'logs')
         self.logdir.mkdir(parents=True, exist_ok=True)
         self.env = dict(os.environ)
         self.env['JAVA_TOOL_OPTIONS'] = f'-Xms256m -Xmx{max(1, memory // 4)}g'
@@ -229,7 +230,7 @@ def audit_reuse(args, config, out):
             previous_contexts = None
     ck = Checkpoints.read_only(out, force=getattr(args, 'force_overwrite', False),
                                contexts=checkpoint_context(args, config), previous_contexts=previous_contexts)
-    qdir = out / 'qc'
+    qdir = run_path(out, 'qc')
     qc_outputs = qc_paths(out, bool(args.read2))
     reads = []
     if args.read1:
@@ -237,12 +238,12 @@ def audit_reuse(args, config, out):
         else:
             reads = [qdir / 'qc.R1.fq.gz']
             if args.read2: reads += [qdir / 'qc.R2.fq.gz', qdir / 'qc.single.fq.gz']
-    assembly = out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')
+    assembly = run_path(out, 'assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')
     assembly_outputs = [assembly]
     if getattr(args, 'assembly_graph', None):
         suffix = '.gfa.gz' if str(args.assembly_graph).endswith('.gz') else '.gfa'
-        assembly_outputs.append(out / 'assembly' / ('preliminary_graph' + suffix))
-    cdir = out / 'classification'
+        assembly_outputs.append(run_path(out, 'assembly') / ('preliminary_graph' + suffix))
+    cdir = run_path(out, 'classification')
     specs = [('qc', [args.read1, args.read2], qc_outputs, [])] if args.read1 else []
     host = getattr(args, 'host', None) if args.read1 else None
     if host:
@@ -260,7 +261,7 @@ def audit_reuse(args, config, out):
     if args.prefilter == 'tiara':
         specs.append(('tiara', [assembly], [cdir / 'tiara.tsv'], ['assembly']))
     specs.append(('preliminary_diamond', [cdir / 'orfs.faa'] + ([cdir / 'tiara.tsv'] if args.prefilter == 'tiara' else []),
-                  [out / 'diamond/hits.tsv'], ['preliminary_prodigal'] + (['tiara'] if args.prefilter == 'tiara' else [])))
+                  [run_path(out, 'diamond/hits.tsv')], ['preliminary_prodigal'] + (['tiara'] if args.prefilter == 'tiara' else [])))
     rows, statuses = [], {}
     for stage, inputs, outputs, dependencies in specs:
         missing = [str(path) for path in outputs if not path.is_file()]
@@ -595,14 +596,14 @@ def validate(args, config):
 def stage_phyloflash(runner,args,config,out,ck):
     if args.skip_phyloflash or not args.read1:
         ck.skip('phyloflash','No reads supplied or --skip-phyloflash');return None
-    status=out/'phyloflash/status.json'
+    status=run_path(out, 'phyloflash/status.json')
     try:
         if not config.get('phyloflash_db'):
             raise ValueError('phyloflash_db is missing or unavailable')
         _run_phyloflash(runner,args,config,out,ck)
-        record=dict(status='completed',log=str(out/'logs/phyloflash.log'))
+        record=dict(status='completed',log=str(run_path(out, 'logs/phyloflash.log')))
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
-        log=out/'logs/phyloflash.log';log.parent.mkdir(exist_ok=True)
+        log=run_path(out, 'logs/phyloflash.log');log.parent.mkdir(exist_ok=True)
         with log.open('a') as handle:handle.write('\nMetaHopper: '+str(exc)+'\n')
         record=dict(status='failed',error=str(exc),log=str(log),log_relative='logs/phyloflash.log')
         ck.fail('phyloflash',str(exc))
@@ -615,12 +616,12 @@ def stage_phyloflash(runner,args,config,out,ck):
 def _run_phyloflash(runner, args, config, out, ck):
     if args.skip_phyloflash or not args.read1:
         ck.skip('phyloflash', 'No reads supplied or --skip-phyloflash'); note('1    phyloFlash skipped'); return
-    completed = out / 'phyloflash' / 'phyloflash_all.tsv'
-    report = out / 'phyloflash' / 'sample.phyloFlash.html'
+    completed = run_path(out, 'phyloflash/phyloflash_all.tsv')
+    report = run_path(out, 'phyloflash/sample.phyloFlash.html')
     if ck.get('phyloflash', inputs=[args.read1, args.read2], options=PHYLOFLASH_ARGS,
               required=[completed, report]): return
     note('1    phyloFlash SSU survey: SPAdes, EMIRGE, positional coverage and interactive HTML')
-    directory = out / 'work' / 'phyloflash'
+    directory = run_path(out, 'work/phyloflash')
     if directory.exists(): shutil.rmtree(directory)
     directory.mkdir(parents=True)
     with opn(args.read1) as f:
@@ -635,7 +636,7 @@ def _run_phyloflash(runner, args, config, out, ck):
     html_report = directory / 'sample.phyloFlash.html'
     if not html_report.is_file() or not html_report.stat().st_size:
         raise RuntimeError('phyloFlash produced no HTML report; see logs/phyloflash.log')
-    destination = out / 'phyloflash'
+    destination = run_path(out, 'phyloflash')
     if destination.exists(): shutil.rmtree(destination)
     destination.mkdir()
     # phyloFlash has already removed its temporary mapping/assembly files. Preserve
@@ -643,17 +644,17 @@ def _run_phyloflash(runner, args, config, out, ck):
     for path in directory.iterdir():
         if path.is_file(): shutil.copy2(path, destination / path.name)
     shutil.copy(source, destination / 'NTUfull_abundance.csv')
-    tsv(out / 'phyloflash' / 'phyloflash_all.tsv', abundance,
+    tsv(run_path(out, 'phyloflash/phyloflash_all.tsv'), abundance,
         ['lineage', 'ssu_count', 'retained', 'reason', 'rank_retained', 'fraction_all_ssu', 'fraction_retained_ssu'])
     shutil.rmtree(directory)
     ck.done('phyloflash', sorted(destination.iterdir()))
 
 
 def stage_qc(runner, args, out, ck):
-    qdir = out / 'qc'; qc1, qc2 = qdir / 'qc.R1.fq.gz', qdir / 'qc.R2.fq.gz'
+    qdir = run_path(out, 'qc'); qc1, qc2 = qdir / 'qc.R1.fq.gz', qdir / 'qc.R2.fq.gz'
     outputs = qc_paths(out, bool(args.read2))
     if ck.get('qc', inputs=[args.read1, args.read2], required=outputs,
-              legacy_path=out / 'logs/previous_run.json'): return load_qc(out)
+              legacy_path=run_path(out, 'logs/previous_run.json')): return load_qc(out)
     note('2    Read QC (fastp): retain pairs, merged fragments and passing orphans')
     qdir.mkdir(exist_ok=True)
     cmd = ['-i', args.read1, '-o', qc1, '--thread', min(args.threads, 16), '--qualified_quality_phred', '20',
@@ -685,7 +686,7 @@ def stage_host_filter(runner, args, out, reads, ck):
     note('2b   Host read subtraction (Bowtie2); before assembly')
     cache = getattr(args, 'host_cache_dir', None) or (Path(os.environ.get('XDG_CACHE_HOME', str(Path.home() / '.cache'))) / 'metahopper/host-index')
     retained = filter_host(runner, host, reads, out, args.threads, cache, getattr(args, 'host_keep_orphans', False))
-    summary = json.loads((out / 'host_filter/summary.json').read_text())
+    summary = json.loads((run_path(out, 'host_filter/summary.json')).read_text())
     counts = summary['counts']
     note(f'     host subtraction removed {counts["removed_reads"]:,} / {counts["input_reads"]:,} post-QC records ({summary["removed_fraction"]:.1%})')
     ck.done('host_filter', host_outputs(out))
@@ -705,7 +706,7 @@ def stage_retained_reads(runner, args, out, ck):
     # Old runs may reuse their saved reads, but cannot rerun the retired filter.
     reads = load_legacy_kraken_reads(out)
     reusable = ck.peek('qc', inputs=[args.read1, args.read2], required=qc_paths(out, bool(args.read2)),
-                       legacy_path=out / 'logs/previous_run.json')
+                       legacy_path=run_path(out, 'logs/previous_run.json'))
     if reusable and getattr(args, 'host', None):
         from bin._internal.metahopper_host import host_outputs
         reusable = ck.peek('host_filter', inputs=[*load_qc(out), args.host], required=host_outputs(out))
@@ -719,7 +720,7 @@ def stage_retained_reads(runner, args, out, ck):
 def stage_megahit_graph(out, ck, force=False):
     """Save the default graph independently of the expensive assembly cache."""
     from bin.metahopper_graph import export_megahit_graph
-    directory = out / 'megahit'
+    directory = run_path(out, 'megahit')
     outputs = [directory / 'assembly.gfa', directory / 'assembly_graph.json']
     cached = ck.get('megahit_graph', inputs=[directory / 'final.contigs.fa'],
                     options={'export_schema': 2}, required=outputs)
@@ -740,24 +741,26 @@ def stage_megahit_graph(out, ck, force=False):
 
 
 def stage_assembly(runner, args, out, reads, ck):
-    if args.assembly: path = out / 'assembly' / 'preliminary_contigs.fasta'
-    else: path = out / 'megahit' / 'final.contigs.fa'
+    if args.assembly: path = run_path(out, 'assembly/preliminary_contigs.fasta')
+    else: path = run_path(out, 'megahit/final.contigs.fa')
     inputs = ([args.assembly] if args.assembly else list(reads)) + [getattr(args, 'assembly_graph', None)]
-    outputs = [path]
+    from bin._internal.metahopper_layout import modern,retain,publish_graphs
+    outputs = [path]+([Path(out)/'raw_assembly.fasta'] if modern(out) else [])
     if getattr(args, 'assembly_graph', None):
         suffix = '.gfa.gz' if str(args.assembly_graph).endswith('.gz') else '.gfa'
-        outputs.append(out / 'assembly' / ('preliminary_graph' + suffix))
-    if ck.get('assembly', inputs=inputs, required=outputs, legacy_path=out / 'logs/previous_run.json'):
+        outputs.append(run_path(out, 'assembly') / ('preliminary_graph' + suffix))
+    if ck.get('assembly', inputs=inputs, required=outputs, legacy_path=run_path(out, 'logs/previous_run.json')):
         # Backfill graphs for completed runs without assembling reads again.
         if not args.assembly and stage_megahit_graph(out, ck, getattr(args, 'force_overwrite', False)):
-            shutil.rmtree(out / 'work/megahit', ignore_errors=True)
+            shutil.rmtree(run_path(out, 'work/megahit'), ignore_errors=True)
+        publish_graphs(out)
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     if args.assembly:
         note('3    Preliminary assembly: supplied FASTA'); source = Path(args.assembly)
     else:
         note('3    Preliminary assembly (MEGAHIT)')
-        mdir = out / 'work' / 'megahit'
+        mdir = run_path(out, 'work/megahit')
         if mdir.exists(): shutil.rmtree(mdir)
         dataset = read_set(reads)
         cmd = (['-1', dataset.paired[0], '-2', dataset.paired[1]] if dataset.paired else [])
@@ -766,15 +769,16 @@ def stage_assembly(runner, args, out, reads, ck):
         runner.run('megahit', cmd + ['-o', mdir, '-t', args.threads, '-m', args.memory * 1024 ** 3,
                                      '--min-contig-len', args.min_contig_len], 'megahit')
         source = mdir / 'final.contigs.fa'
+    if modern(out):retain(source,Path(out)/'raw_assembly.fasta')
     from bin._internal.metahopper_contigs import assembler_metrics,write_metrics
-    write_metrics(out/'assembly/source_metrics.tsv',assembler_metrics(source))
+    write_metrics(run_path(out, 'assembly/source_metrics.tsv'),assembler_metrics(source))
     tmp = path.with_suffix('.tmp')
     stats = length_filter(source, tmp, args.min_contig_len)
     if not stats.get('kept'): raise RuntimeError(f'No preliminary contigs >= {args.min_contig_len} bp.')
     tmp.replace(path)
     graph = getattr(args, 'assembly_graph', None)
     if graph:
-        gdir = out / 'assembly'; gdir.mkdir(exist_ok=True)
+        gdir = run_path(out, 'assembly'); gdir.mkdir(exist_ok=True)
         suffix = '.gfa.gz' if str(graph).endswith('.gz') else '.gfa'
         shutil.copy2(graph, gdir / ('preliminary_graph' + suffix))
     (path.parent / 'length_filter.json').write_text(json.dumps(stats, indent=2) + '\n')
@@ -782,7 +786,8 @@ def stage_assembly(runner, args, out, reads, ck):
          f'({stats.get("kept_bp", 0) / 1e6:,.1f} Mbp), removed {stats.get("removed", 0):,} ({stats.get("removed_bp", 0) / 1e6:,.1f} Mbp)')
     ck.done('assembly', outputs)
     if not args.assembly and stage_megahit_graph(out, ck, getattr(args, 'force_overwrite', False)):
-        shutil.rmtree(out / 'work/megahit', ignore_errors=True)
+        shutil.rmtree(run_path(out, 'work/megahit'), ignore_errors=True)
+    publish_graphs(out)
     return path
 
 
@@ -792,12 +797,12 @@ def run_diamond(runner, args, config, query, hits, temp, label, *, reduced=False
     extra = config.get('diamond_args', DEFAULT_DIAMOND_ARGS)
     fields = ['qseqid', 'sseqid', 'pident', 'length', 'evalue', 'bitscore']
     if not reduced: fields += ['staxids', 'full_sseq']
-    database = nr_subset.reference_paths(hits.parents[2])[2] if reduced else config['diamond_db']
+    database = nr_subset.reference_paths(Path(getattr(args,'out',None) or hits.parents[2]))[2] if reduced else config['diamond_db']
     runner.run('diamond', ['blastp', '--db', database, '--query', query, '--out', tmp_hits,
                            '--threads', args.threads, *extra, '--tmpdir', temp,
                            '--outfmt', '6', *fields], label)
     if reduced:
-        nr_subset.restore_taxonomy(tmp_hits, hits, nr_subset.reference_paths(hits.parents[2])[1])
+        nr_subset.restore_taxonomy(tmp_hits, hits, nr_subset.reference_paths(Path(getattr(args,'out',None) or hits.parents[2]))[1])
     else:
         nr_subset.split_primary(tmp_hits, hits, hits.parent.parent)
     tmp_hits.unlink(missing_ok=True)
@@ -806,11 +811,11 @@ def run_diamond(runner, args, config, query, hits, temp, label, *, reduced=False
 
 def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnings, label='preliminary'):
     """Prodigal -> Tiara prefilter -> DIAMOND -> per-rank vote. Returns everything downstream needs."""
-    cdir = out / ('classification' if label == 'preliminary' else 'final/classification')
+    cdir = run_path(out, 'classification' if label == 'preliminary' else 'final/classification')
     cdir.mkdir(parents=True, exist_ok=True)
     faa = cdir / 'orfs.faa'
     if not ck.get(f'{label}_prodigal', inputs=[assembly], required=[faa, cdir / 'orfs.gff'],
-                  legacy_path=out / 'logs/previous_run.json'):
+                  legacy_path=run_path(out, 'logs/previous_run.json')):
         note(f'4    {label}: Prodigal ORFs')
         runner.run('prodigal', ['-i', assembly, '-a', faa, '-o', cdir / 'orfs.gff', '-f', 'gff', '-p', 'meta', '-q'],
                    f'{label}_prodigal')
@@ -819,7 +824,7 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
     pre, selected = {}, None
     if args.prefilter == 'tiara' and label == 'preliminary':
         tpath = cdir / 'tiara.tsv'
-        if not ck.get('tiara', inputs=[assembly], required=[tpath], legacy_path=out / 'logs/previous_run.json'):
+        if not ck.get('tiara', inputs=[assembly], required=[tpath], legacy_path=run_path(out, 'logs/previous_run.json')):
             note('4    Tiara domain prefilter')
             runner.run('tiara', ['-i', assembly, '-o', tpath, '-m', args.min_contig_len, '-t', args.threads, '--probabilities'],
                        'tiara')
@@ -831,13 +836,13 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
         for r in pre.values(): by[r['decision']][0] += 1; by[r['decision']][1] += r['length']
         for k, (n, bp) in sorted(by.items()): note(f'       {k}: {n:,} contigs, {bp / 1e6:,.2f} Mbp')
         note(f'       audit sample: {sum(r["audited"] for r in pre.values()):,} removed contigs searched anyway')
-    hits = (out / 'diamond' / 'hits.tsv') if label == 'preliminary' else (out / 'final' / 'diamond' / 'hits.tsv')
+    hits = (run_path(out, 'diamond/hits.tsv')) if label == 'preliminary' else (run_path(out, 'final/diamond/hits.tsv'))
     hits.parent.mkdir(parents=True, exist_ok=True)
     diamond_inputs = [faa] + ([cdir / 'tiara.tsv'] if args.prefilter == 'tiara' and label == 'preliminary' else [])
     imported = getattr(args, 'diamond_hits', None) if label == 'preliminary' else None
     if imported: diamond_inputs.append(Path(imported))
     if not ck.get(f'{label}_diamond', inputs=diamond_inputs, required=[hits],
-                  legacy_path=out / 'logs/previous_run.json'):
+                  legacy_path=run_path(out, 'logs/previous_run.json')):
         query = cdir / 'diamond_query.faa'
         cap = None if args.max_orfs_per_contig == 'all' else int(args.max_orfs_per_contig)
         total, sent = write_query(faa, query, selected, orfs, cap, args.orf_selection)
@@ -855,7 +860,7 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
                     dst.write(line)
             tmp.replace(hits)
             note(f'     Reused supplied DIAMOND hits: {imported}')
-        elif sent: run_diamond(runner, args, config, query, hits, out / 'work' / f'{label}_diamond_tmp', f'{label}_diamond')
+        elif sent: run_diamond(runner, args, config, query, hits, run_path(out, 'work') / f'{label}_diamond_tmp', f'{label}_diamond')
         else: hits.write_text('')
         query.unlink(missing_ok=True)
         ck.done(f'{label}_diamond', [hits], proteins_total=total, proteins_sent=sent)
@@ -916,6 +921,9 @@ def main(args):
     validate(args, config)
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    if getattr(args,'curation_workflow',False):
+        from bin._internal.metahopper_layout import initialize
+        initialize(out)
     with output_lock(out):
         return run_pipeline(args, config, out)
 
@@ -932,7 +940,7 @@ def run_pipeline(args, config, out):
         old = previous.get('arguments', {})
         old_ranks = old.get('ranks', list(tb.DEFAULT_BIN_RANKS)) if 'spraynpray' in saved_binning(old) else []
         inactive = []
-        if old_ranks != tax_ranks: inactive += [out / 'bins', out / 'final/bins']
+        if old_ranks != tax_ranks: inactive += [out / 'bins', run_path(out, 'final/bins')]
         if [m for m in saved_binning(old) if m != 'spraynpray'] != external_binning_methods(args):
             inactive.append(out / 'binning')
         for path in inactive:
@@ -947,7 +955,7 @@ def run_pipeline(args, config, out):
     runner = Runner(config, out, args.memory)
     # Preserve the previous manifest's timestamp: old completed runs can supply a
     # success proof for stages that had no individual checkpoint in older releases.
-    legacy_run = out / 'logs' / 'previous_run.json'
+    legacy_run = run_path(out, 'logs/previous_run.json')
     if previous:
         shutil.copy2(out / 'run.json', legacy_run)
     ck = Checkpoints(out, force=getattr(args, 'force_overwrite', False),
@@ -1000,10 +1008,10 @@ def run_pipeline(args, config, out):
                                        audit_genus=calls.get(c, {}).get('calls', tb.empty_calls())['genus'][0]))
         excluded = excluded_kingdom | prefilter_excluded
         if pre:
-            tsv(out / 'classification' / 'prefilter.tsv', list(pre.values()),
+            tsv(run_path(out, 'classification/prefilter.tsv'), list(pre.values()),
                 ['contig', 'length', 'tiara', 'tiara_stage2', 'orfs', 'coding_density', 'decision', 'audited'])
             if audit_rows:
-                tsv(out / 'classification' / 'prefilter_audit.tsv', audit_rows,
+                tsv(run_path(out, 'classification/prefilter_audit.tsv'), audit_rows,
                     ['contig', 'length', 'tiara', 'coding_density', 'decision', 'audit_domain', 'audit_genus'])
             removed = [r for r in pre.values() if r['decision'] in ('skip_eukarya', 'skip_organelle')]
             aud = [r for r in audit_rows if r['decision'] in ('skip_eukarya', 'skip_organelle')]
@@ -1017,16 +1025,16 @@ def run_pipeline(args, config, out):
                 note('     ' + msg)
                 if prok: warnings.append(msg + (' Coding-density rescue is enabled; consider --prefilter none for broader search.' if args.rescue_eukarya else ' Enable --rescue-eukarya or consider --prefilter none.'))
         if excluded:
-            write_fasta(out / 'classification' / 'excluded_animal_plant_contamination.fasta',
+            write_fasta(run_path(out, 'classification/excluded_animal_plant_contamination.fasta'),
                         ((c, seqs[c]) for c in ids if c in excluded_kingdom))
-            write_fasta(out / 'classification' / 'excluded_tiara_eukarya_organelle.fasta',
+            write_fasta(run_path(out, 'classification/excluded_tiara_eukarya_organelle.fasta'),
                         ((c, seqs[c]) for c in ids if c in prefilter_excluded))
 
         binnable = {c: (calls[c]['calls'] if c in calls else tb.empty_calls()) for c in ids if c not in excluded}
         ck.start('preliminary_scg', 'Bacterial single-copy-gene profiles on retained contigs')
-        scg.profile(runner, args.scg_hmm, assembly, out / 'classification/orfs.faa', out / 'scg', args.threads,
+        scg.profile(runner, args.scg_hmm, assembly, run_path(out, 'classification/orfs.faa'), run_path(out,'scg'), args.threads,
                     contigs=set(binnable), force=getattr(args, 'force_overwrite', False), log=note)
-        ck.done('preliminary_scg', [out / 'scg' / name for name in ('contig_scgs.json', 'contig_scgs.tsv', 'hits.domtblout')])
+        ck.done('preliminary_scg', [run_path(out,'scg') / name for name in ('contig_scgs.json', 'contig_scgs.tsv', 'hits.domtblout')])
         partitions = {r: tb.partition(binnable, r, lengths, args.min_bin_length, args.min_bin_contigs) for r in tax_ranks}
         labels = {r: {c: tb.fallback_label(v, r) for c, v in binnable.items()} for r in args.ranks}
         hits_n = {c: calls[c]['orfs_with_hits'] for c in calls}
@@ -1057,10 +1065,10 @@ def run_pipeline(args, config, out):
         contig_bins = {cid: POOLED_SEEDS for cid in seed_members}
 
         # 7: one stringent mapping pass for coverage, breadth and competitive pools.
-        covfile = out / 'work' / 'coverage.tsv'; poolfile = out / 'work' / 'pool_counts.json'
-        pool = Pools(out / 'work' / 'read_pools') if contig_bins else None
-        mapping_inputs = [assembly, *reads, out / 'diamond/hits.tsv']
-        if args.prefilter == 'tiara': mapping_inputs.append(out / 'classification/tiara.tsv')
+        covfile = run_path(out, 'work/coverage.tsv'); poolfile = run_path(out, 'work/pool_counts.json')
+        pool = Pools(run_path(out, 'work/read_pools')) if contig_bins else None
+        mapping_inputs = [assembly, *reads, run_path(out, 'diamond/hits.tsv')]
+        if args.prefilter == 'tiara': mapping_inputs.append(run_path(out, 'classification/tiara.tsv'))
         cpt = ck.get('mapping', inputs=mapping_inputs, required=[covfile, poolfile]) if reads else None
         if cpt and pool:
             # Completed candidates have deliberately discarded their read pools.
@@ -1107,11 +1115,11 @@ def run_pipeline(args, config, out):
                                                        bases=dict(pool.bases) if pool else {},
                                                        suffix_counts={n:dict(v) for n,v in pool.suffix_counts.items()} if pool else {}, routing=routing), sort_keys=True))
             ck.done('mapping', [covfile, poolfile])
-        write_classification(out / 'classification' / 'contig_classification.tsv', ids, seqs, calls, cov, breadth,
+        write_classification(run_path(out, 'classification/contig_classification.tsv'), ids, seqs, calls, cov, breadth,
                              coding, orfs, hits_n, pre, excluded_kingdom, prefilter_excluded)
 
-        bdir = out / 'binarena'; bdir.mkdir(exist_ok=True)
-        pbindir=out/'work/preliminary_bins' if getattr(args,'curation_workflow',False) else out/'bins'
+        bdir = run_path(out, 'binarena'); bdir.mkdir(exist_ok=True)
+        pbindir=run_path(out, 'work/preliminary_bins') if getattr(args,'curation_workflow',False) else out/'bins'
         preliminary_outputs=bin_outputs(out,tax_ranks,bins=pbindir) + [bdir / 'binarena_input.tsv']
         plot_stage = 'preliminary_bins' if tax_ranks else 'preliminary_plot'
         if not tax_ranks: ck.skip('preliminary_bins', 'SprayNPray taxonomic binning was not selected')
@@ -1120,7 +1128,7 @@ def run_pipeline(args, config, out):
             if tax_ranks:
                 note('8    SprayNPray taxonomic partitions (fallback names; small bins cascade upward)')
                 write_rank_bins(pbindir,tax_ranks,partitions, {c: seqs[c] for c in binnable},
-                                out / 'classification' / 'unclassified_contigs.fasta')
+                                run_path(out, 'classification/unclassified_contigs.fasta'))
             orient = {c: seqs[c] for c in ids if (args.binarena_include_excluded or c not in excluded)}
             columns = tb.ordinate(orient, args.binarena_kmers, args.binarena_methods, args.binarena_min_length,
                                   args.binarena_max_contigs, args.binarena_force, args.binarena_seed, outdir=bdir, log=note)
@@ -1141,13 +1149,13 @@ def run_pipeline(args, config, out):
         summaries = stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
                                 coding, orfs, pre, excluded, reads, warnings, ck, legacy_run, tax=tax)
         ck.start('final_scg', 'Bacterial single-copy-gene profiles on final contigs')
-        scg.profile(runner, args.scg_hmm, out / 'final/assembly/consolidated_contigs.fasta',
-                    out / 'final/classification/orfs.faa', out / 'final/scg', args.threads,
+        scg.profile(runner, args.scg_hmm, run_path(out, 'final/assembly/consolidated_contigs.fasta'),
+                    run_path(out, 'final/classification/orfs.faa'), run_path(out, 'final/scg'), args.threads,
                     force=getattr(args, 'force_overwrite', False), log=note)
-        ck.done('final_scg', [out / 'final/scg' / name for name in ('contig_scgs.json', 'contig_scgs.tsv', 'hits.domtblout')])
+        ck.done('final_scg', [run_path(out, 'final/scg') / name for name in ('contig_scgs.json', 'contig_scgs.tsv', 'hits.domtblout')])
         if args.checkm and tax_ranks and not getattr(args,'curation_workflow',False):
-            run_checkm(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck, legacy_run)
-            run_quast(runner, args, out, out / 'final/bins', tax_ranks, summaries, warnings, ck)
+            run_checkm(runner, args, out, run_path(out, 'final/bins'), tax_ranks, summaries, warnings, ck, legacy_run)
+            run_quast(runner, args, out, run_path(out, 'final/bins'), tax_ranks, summaries, warnings, ck)
         else:
             ck.skip('checkm', 'No taxonomic bins selected or --checkm was not requested')
             ck.skip('quast', 'No taxonomic bins selected or quality assessment was not requested')
@@ -1195,7 +1203,7 @@ def run_pipeline(args, config, out):
         atomic_json(out / 'run.json', manifest)
         failed = any(step.get('status') == 'failed' for step in ck.status['steps'].values())
         ck.finish('failed' if manifest['status'] == 'failed' else 'completed_with_warnings' if warnings or failed else 'completed')
-        if warnings: (out / 'logs' / 'warnings.txt').write_text('\n'.join(warnings) + '\n')
+        if warnings: (run_path(out, 'logs/warnings.txt')).write_text('\n'.join(warnings) + '\n')
     for w in warnings:note('WARNING: '+w)
     if getattr(args,'curation_workflow',False):
         from bin._internal.metahopper_curation import finish
@@ -1241,7 +1249,7 @@ def bin_outputs(base,ranks,bins=None):
 
 
 def reassembly_cache_args(out, rank, name, entry, seqs, assembly):
-    directory = out / 'reassembly' / rank / name
+    directory = run_path(out, 'reassembly') / rank / name
     required = [directory / 'result.json']
     legacy = None
     try:
@@ -1250,7 +1258,7 @@ def reassembly_cache_args(out, rank, name, entry, seqs, assembly):
         if row.get('strategy') == 'pooled-unicycler-v1': legacy = directory / 'result.json'
     except (OSError, ValueError, TypeError, AttributeError):
         pass
-    return dict(inputs=[assembly, out / 'work/coverage.tsv', out / 'work/pool_counts.json'],
+    return dict(inputs=[assembly, run_path(out, 'work/coverage.tsv'), run_path(out, 'work/pool_counts.json')],
                 options=dict(strategy='pooled-unicycler-v1', sequence_sha256=sequence_digest((c, seqs[c]) for c in entry['members'])),
                 required=required, legacy_path=legacy)
 
@@ -1281,7 +1289,7 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
     if set(eligible) != {POOLED_SEEDS}:
         raise ValueError('The automatic second assembly requires one pooled set of reads')
     entry = eligible[POOLED_SEEDS]
-    root = out / 'reassembly' / R; root.mkdir(parents=True, exist_ok=True)
+    root = run_path(out, 'reassembly') / R; root.mkdir(parents=True, exist_ok=True)
     directory = root / POOLED_SEEDS; directory.mkdir(exist_ok=True)
     stage = f'reassembly__{R}__{POOLED_SEEDS}'
     cache = reassembly_cache_args(out, R, POOLED_SEEDS, entry, seqs, assembly)
@@ -1299,7 +1307,7 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
     inputs=(['-1',pool.directory/f'{POOLED_SEEDS}.R1.fq.gz','-2',pool.directory/f'{POOLED_SEEDS}.R2.fq.gz'] if paired else [])
     if counts.get('SE'):inputs+=['-s',pool.directory/f'{POOLED_SEEDS}.SE.fq.gz']
     note(f'9    One pooled Unicycler second assembly: {templates:,} mapped templates; no iterative recruitment')
-    temporary=out/'work/unicycler_pooled'
+    temporary=run_path(out, 'work/unicycler_pooled')
     row=dict(strategy='pooled-unicycler-v1',outcome='running',seed_mapping='BWA-MEM defaults; MAPQ>=10',
              seed_bins=entry.get('seed_bins',[]),seed_contigs=len(entry['members']),seed_templates=templates,
              read_counts=counts,expansion_rounds=0,downsampled=False,assembly_mode='normal')
@@ -1341,15 +1349,15 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
 
 def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, accepted, cov, breadth,
                 coding, orfs, pre, excluded, reads, warnings, ck, legacy_run=None, tax=None):
-    fdir=out/'final'
+    fdir=run_path(out, 'final')
     fbindir=out/'bins/spraynpray' if getattr(args,'curation_workflow',False) else fdir/'bins'
-    pbindir=out/'work/preliminary_bins' if getattr(args,'curation_workflow',False) else out/'bins'
+    pbindir=run_path(out, 'work/preliminary_bins') if getattr(args,'curation_workflow',False) else out/'bins'
     tax_ranks = taxonomic_bin_ranks(args)
-    outputs = [fdir / name for name in ('assembly/consolidated_contigs.fasta', 'assembly/contig_provenance.tsv',
+    outputs = [run_path(out,'final/'+name) for name in ('assembly/consolidated_contigs.fasta', 'assembly/contig_provenance.tsv',
                                        'classification/contig_classification.tsv','classification/orfs.faa','binarena/binarena_input.tsv','assembly/contig_metrics.tsv')]
     mutable=[fbindir/rank/'summary.tsv' for rank in tax_ranks]
-    inputs = [out / 'diamond/hits.tsv', out / 'work/coverage.tsv', *reads,
-              out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')]
+    inputs = [run_path(out, 'diamond/hits.tsv'), run_path(out, 'work/coverage.tsv'), *reads,
+              run_path(out, 'assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')]
     inputs += [accepted[name] for name in sorted(accepted)]
     if accepted: inputs += list(nr_subset.reference_paths(out))
     if ck.get('final', inputs=inputs, options={'accepted': sorted(accepted)},
@@ -1366,11 +1374,11 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
     (ck.dir / 'checkm.json').unlink(missing_ok=True)
     (fdir / 'quast.tsv').unlink(missing_ok=True)
     (ck.dir / 'quast.json').unlink(missing_ok=True)
-    fdir = out / 'final'; adir = fdir / 'assembly'; adir.mkdir(parents=True, exist_ok=True)
+    fdir = run_path(out, 'final'); adir = run_path(out,'final/assembly'); adir.mkdir(parents=True, exist_ok=True)
     records, prov, final_calls = [], [], {}
     if not tax_ranks and not accepted:
         # No automatic bins: preserve retained contigs and their original identifiers.
-        source = out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')
+        source = run_path(out, 'assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')
         records = [(cid, seqs[cid]) for cid in binnable]
         prov = [[cid, '', '', 'original', str(source), cid] for cid in binnable]
         final_calls = dict(binnable)
@@ -1387,21 +1395,21 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
             records.append((fid, s)); prov.append([fid, R, name, typ, str(src_path), sid])
             if typ == 'original': final_calls[fid] = binnable[sid]
             else: final_calls[fid] = tb.empty_calls()
-    write_fasta(adir / 'consolidated_contigs.fasta', records)
+    write_fasta(run_path(out,'final/assembly/consolidated_contigs.fasta'), records)
     with open(adir / 'contig_provenance.tsv', 'w', newline='') as fh:
         w = csv.writer(fh, delimiter='\t', lineterminator='\n')
         w.writerow(['final_contig', 'source_rank', 'source_bin', 'source_type', 'source_fasta', 'source_record'])
         w.writerows(prov)
     from bin._internal.metahopper_contigs import load_metrics,write_metrics
-    original_metrics=load_metrics(out/'assembly/source_metrics.tsv')
-    replacement_metrics=load_metrics(out/'reassembly'/R/POOLED_SEEDS/'contig_metrics.tsv') if accepted else {}
+    original_metrics=load_metrics(run_path(out, 'assembly/source_metrics.tsv'))
+    replacement_metrics=load_metrics(run_path(out, 'reassembly')/R/POOLED_SEEDS/'contig_metrics.tsv') if accepted else {}
     write_metrics(adir/'contig_metrics.tsv',{p[0]:(original_metrics if p[3]=='original' else replacement_metrics).get(p[5],dict(circular=None,assembler_depth=None)) for p in prov})
     fseqs = dict(records); fids = list(fseqs); flen = {c: len(s) for c, s in fseqs.items()}
     src_of = {p[0]: p[5] for p in prov if p[3] == 'original'}
     # Coverage: reuse preliminary values unless reassembled sequence exists (then remap).
     if accepted:
         note('     remapping QC reads to the second assembly for fresh coverage estimates')
-        fcov, _, fbreadth = stream_mapping(runner, adir / 'consolidated_contigs.fasta', reads, args.threads,
+        fcov, _, fbreadth = stream_mapping(runner, run_path(out,'final/assembly/consolidated_contigs.fasta'), reads, args.threads,
                                            'final_mapping', strict=True, breadth=True)
         reas = [(c, fseqs[c]) for c in fids if c not in src_of]
         rdir = fdir / 'classification'; rdir.mkdir(parents=True, exist_ok=True)
@@ -1413,7 +1421,7 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
         _, metadata, database = nr_subset.reference_paths(out)
         if database.is_file() and (rdir / 're.faa').stat().st_size:
             note('     Classifying Unicycler proteins against matched NR only; unmatched proteins cast no taxonomy vote')
-            run_diamond(runner, args, config, rdir / 're.faa', final_hits, out / 'work/final_diamond_tmp', 'final_diamond', reduced=True)
+            run_diamond(runner, args, config, rdir / 're.faa', final_hits, run_path(out, 'work/final_diamond_tmp'), 'final_diamond', reduced=True)
         else:
             final_hits.write_text('')
         rec_calls, rec_stats = tb.classify_hits(final_hits, tax if tax is not None else Taxonomy(config['taxdump']), tb.ORDER, args.bitscore_range,
@@ -1428,7 +1436,7 @@ def stage_final(runner, args, config, out, R, groups, seqs, binnable, calls, acc
     cdir = fdir / 'classification'; cdir.mkdir(exist_ok=True)
     renamed = {source: final for final, source in src_of.items()}
     with (cdir / 'orfs.faa').open('w') as handle:
-        for header, protein in fasta(out / 'classification/orfs.faa'):
+        for header, protein in fasta(run_path(out, 'classification/orfs.faa')):
             oid = header.split()[0]; source = tb.contig_of(oid)
             if source not in renamed: continue
             header = renamed[source] + oid[len(source):] + header[len(oid):]
@@ -1470,10 +1478,10 @@ def checkm_has_bins(table, ranks, summaries):
 def run_checkm(runner, args, out, bins_dir, ranks, summaries, warnings, ck, legacy_run=None,
                preserve_other_ranks=False):
     """One CheckM run over every distinct named final bin (Unclassified excluded)."""
-    table = out / 'final/checkm.tsv'
+    table = run_path(out, 'final/checkm.tsv')
     scored = [bins_dir / rank / 'summary.tsv' for rank in ranks]
-    inputs = [out / 'final/assembly/consolidated_contigs.fasta'] + [
-        path for path in bin_outputs(out / 'final', ranks) if path.suffix == '.fasta']
+    inputs = [run_path(out, 'final/assembly/consolidated_contigs.fasta')] + [
+        path for path in bin_outputs(run_path(out, 'final'), ranks) if path.suffix == '.fasta']
     cached = ck.get('checkm', inputs=inputs, required=[table] + scored, legacy_path=legacy_run, mutable_files=scored)
     if cached and not checkm_has_bins(table, ranks, summaries):
         ck.start('checkm', 'Cached results do not cover the requested bins'); cached = None
@@ -1482,7 +1490,7 @@ def run_checkm(runner, args, out, bins_dir, ranks, summaries, warnings, ck, lega
             ck.done('checkm', [table], mutable_files=scored)
         return
     note('     CheckM (lineage_wf, reduced tree) on named final bins')
-    inp = out / 'work' / 'checkm_input'; dest = out / 'work' / 'checkm_work'
+    inp = run_path(out, 'work/checkm_input'); dest = run_path(out, 'work/checkm_work')
     for d in (inp, dest):
         if d.exists(): shutil.rmtree(d)
     inp.mkdir(parents=True)
@@ -1546,21 +1554,21 @@ def run_checkm(runner, args, out, bins_dir, ranks, summaries, warnings, ck, lega
 def run_quast(runner, args, out, bins_dir, ranks, summaries, warnings, ck):
     """QUAST on every named final bin; shared summary files remain mutable."""
     from bin._internal.metahopper_v2_quality import quast_metrics
-    table = out / 'final/quast.tsv'
+    table = run_path(out, 'final/quast.tsv')
     scored = [bins_dir / rank / 'summary.tsv' for rank in ranks]
     bins = [(rank, name, bins_dir / rank / f'{name}.fasta')
             for rank in ranks for name in summaries[rank] if name != tb.UNCLASSIFIED]
     inputs = [path for rank, name, path in bins]
-    reports = [out / 'final/quast' / f'{rank}__{name}' / 'report.tsv' for rank, name, path in bins]
+    reports = [run_path(out, 'final/quast') / f'{rank}__{name}' / 'report.tsv' for rank, name, path in bins]
     if not bins:
         ck.skip('quast', 'No named final bins to assess'); return
     if ck.get('quast', inputs=inputs, required=[table, *reports, *scored], mutable_files=scored): return
     table.unlink(missing_ok=True)
-    shutil.rmtree(out / 'final/quast', ignore_errors=True)
+    shutil.rmtree(run_path(out, 'final/quast'), ignore_errors=True)
     rows = []
     try:
         for rank, name, path in bins:
-            values = quast_metrics(runner, path, out / 'final/quast' / f'{rank}__{name}',
+            values = quast_metrics(runner, path, run_path(out, 'final/quast') / f'{rank}__{name}',
                                    args.threads, f'quast_final_{rank}__{name}')
             rows.append(dict(rank=rank, bin=name, **values))
             summaries[rank][name].update({key: value for key, value in values.items() if key in tb.SUMMARY_FIELDS})
@@ -1577,10 +1585,10 @@ def stage_inspect(args, out, R, reads, ck):
     """7.4 inspection (metahopper_inspect.py, unchanged): coverage profiles, terminal-junction
     support and optional reference trees for the endosymbiont panel + bins >=10% complete."""
     import importlib.util
-    fasm = out / 'final/assembly/consolidated_contigs.fasta'
+    fasm = run_path(out, 'final/assembly/consolidated_contigs.fasta')
     required = [out / 'inspection/inspection.json']
-    if ck.get('inspection', inputs=[fasm, out / 'final/classification/contig_classification.tsv',
-                                     out / 'final/checkm.tsv', *reads], required=required,
+    if ck.get('inspection', inputs=[fasm, run_path(out, 'final/classification/contig_classification.tsv'),
+                                     run_path(out, 'final/checkm.tsv'), *reads], required=required,
               legacy_path=out / 'inspection/inspection.json'): return
     note(f'11   Inspection ({args.inspect}) with metahopper_inspect.py')
     try:
@@ -1666,10 +1674,10 @@ def argument_parser(*, supervised=False, version=VERSION):
     p.add_argument('-h', '--help', '--help_all', '--help-all', action='help',
                    help='Show all supported options and exit')
     p.add_argument('--version', action='version', version=f'MetaHopper {mode} {version}')
-    p.add_argument('-1', '--read1', help='Forward reads; ignored with --resume, which reuses saved reads')
-    p.add_argument('-2', '--read2', help='Reverse reads; ignored with --resume, which reuses saved reads')
+    p.add_argument('-1', '--read1', help='Forward reads; saved inputs are reused when continuing an existing output folder')
+    p.add_argument('-2', '--read2', help='Reverse reads; saved inputs are reused when continuing an existing output folder')
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
-    p.add_argument('--resume',nargs='?',const='__OUTPUT__',metavar='RUN_DIR', help='Continue a saved run; supervised: add -o NEW_DIR to reuse an existing analysis in a new curation run')
+    p.set_defaults(resume=None)  # Internal state inferred from -o, not a public flag.
     p.add_argument('-t', '--threads', type=int, default=16, help='Worker threads; resume keeps the saved value unless supplied')
     p.add_argument('--memory', type=int, default=64, help='Memory in GB; resume keeps the saved value unless supplied')
     p.add_argument('--diamond-hits', help='Reuse seven-column MetaHopper DIAMOND hits for the exact supplied assembly and matching Prodigal settings')
@@ -1735,7 +1743,7 @@ def argument_parser(*, supervised=False, version=VERSION):
         g.add_argument('--refresh-report', metavar='RUN_DIR', help='Refresh a completed supervised report without running analyses')
         g.add_argument('--seed', type=int, default=42, help='Candidate binner random seed')
         p.epilog = ('Supervised mode bins the initial assembly for manual review. With --add-unicycler, pool QC reads mapped to classified SprayNPray contigs, run Unicycler once, then bin the second assembly. '
-                    'Use --resume RUN to continue, or --resume RUN -o NEW_DIR to reuse saved results in a new curation run. '
+                    'Repeat the command with the same -o directory to continue automatically. '
                     'Use helper_scripts/metahopper_expand.py after exporting curated bins.')
     else:
         g = p.add_argument_group('unsupervised workflow only: reassembly')
@@ -1794,9 +1802,8 @@ def parse_args(argv=None):
     tokens = list(sys.argv[1:] if argv is None else argv)
     args = p.parse_args(tokens)
     try:
-        if args.resume=='__OUTPUT__':
-            if not args.out:p.error('--resume without a directory requires -o RUN_DIR')
-            args.resume=args.out
+        if args.out and (Path(args.out).expanduser()/'run.json').is_file():
+            args.resume=str(Path(args.out).expanduser().resolve())
         if args.resume:
             if args.out and Path(args.out).expanduser().resolve() != Path(args.resume).expanduser().resolve():
                 raise ValueError('Unsupervised --resume continues the same directory; use the supervised command with -o NEW_DIR to reuse an analysis')
@@ -1821,7 +1828,7 @@ def parse_args(argv=None):
             prev.update(resume=str(Path(args.resume).resolve()), out=str(Path(args.resume).resolve()))
             args = argparse.Namespace(**prev)
         elif not ((args.read1 or args.assembly) and args.out and args.config):
-            p.error('-o and -c plus either -1 or --assembly are required unless using --resume RUN_DIR')
+            p.error('-o and -c plus either -1 or --assembly are required for a new run; existing output folders continue automatically')
         try:
             validate_options(args)
         except ValueError as error:

@@ -19,7 +19,7 @@ def saved_report_data(layout):
     catalogue = layout.consolidated if layout.stage == 'final' else layout.default_contigs()
     if catalogue is None:
         raise ValueError('Curation needs the matching ' + layout.stage +
-                         ' assembly FASTA (final/assembly/consolidated_contigs.fasta for final bins)')
+                         ' assembly FASTA (assembly.fasta for current final results; older runs retain their saved paths)')
     features = {}
     if layout.binarena:
         for row in b.read_table(layout.binarena, ['ID']):

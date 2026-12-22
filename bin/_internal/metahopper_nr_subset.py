@@ -5,12 +5,13 @@ import json
 import re
 from pathlib import Path
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal.metahopper_run_info import file_sha256
 from bin._internal.metahopper_state import atomic_json
 
 
 def reference_paths(out):
-    folder = Path(out) / 'diamond'
+    folder = run_path(Path(out), 'diamond')
     return folder / 'matched_nr.faa', folder / 'matched_nr.json', folder / 'matched_nr.dmnd'
 
 
@@ -69,7 +70,7 @@ def prepare_reference(runner, args, config, out, hits, query, extra, log):
         wanted = {line.split('\t')[1] for line in Path(hits).read_text().splitlines() if line.strip()}
         if wanted:
             log('     Exporting full NR subject proteins for saved DIAMOND hits (same original queries; original subject set only)')
-            raw = Path(out) / 'diamond' / 'subject_export.partial.tsv'
+            raw = run_path(Path(out), 'diamond/subject_export.partial.tsv')
             try:
                 runner.run('diamond', ['blastp', '--db', config['diamond_db'], '--query', query, '--out', raw,
                                       '--threads', args.threads, *extra, '--outfmt', '6',

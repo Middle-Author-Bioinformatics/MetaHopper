@@ -21,6 +21,7 @@ import sys
 import tempfile
 import time
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal.metahopper_pathway_view import read_results, safe_name, safe_path, sha256
 
 from bin._internal.metahopper_layout import bins_directory
@@ -141,7 +142,7 @@ def preflight_runtime(config, threads=16, jobs=3):
 def target_directory(root, rank='genus', stage='final'):
     root = Path(root).resolve()
     rank = safe_name(rank)
-    base = root / 'final' if stage == 'final' else root
+    base = run_path(root, 'final') if stage == 'final' else run_path(root,'preliminary')
     if not (bins_directory(root,rank,stage)).is_dir():
         raise ValueError('No ' + stage + ' bins at rank ' + rank + ': ' + str(bins_directory(root,rank,stage)))
     for path in (bins_directory(root,rank,stage)).glob('*.fasta'):
@@ -167,7 +168,7 @@ def result_lock(directory):
 def bakta_inputs(root, config, rank, stage, threads, force=False, log=print):
     """Keep failed/skipped annotations explicit; never substitute Prodigal silently."""
     from bin.metahopper_annotate import annotate_run
-    base = root/'final' if stage == 'final' else root
+    base = run_path(root, 'final') if stage == 'final' else run_path(root,'preliminary')
     result = annotate_run(root, config, rank=rank, stage=stage, threads=threads, force=force,
                           assume_bacterial=(root/'standalone_inputs.json').is_file(),log=log)
     db = json.loads((Path(config['bakta_db'])/'version.json').read_text())
@@ -194,13 +195,13 @@ def run_pathways(root, config=None, rank='genus', stage='final', threads=16, job
     config = config or {}
     output = target_directory(root, rank, stage)
     prefix, hmm, rules, extra = preflight_runtime(config, threads, jobs)
-    base = root / 'final' if stage == 'final' else root
+    base = run_path(root, 'final') if stage == 'final' else run_path(root,'preliminary')
     annotation_manifest = base/'annotation'/rank/'pathway_inputs.json'
     command = prefix + ['--bakta-annotations',str(annotation_manifest),'--bin-dir', str(bins_directory(root,rank,stage)), '--bin-ext', 'fasta', '--out', str(output),
                         '--hmm-dir', str(hmm), '--config', str(rules), '-t', str(threads), '-j', str(jobs)] + extra
     if force:
         command.append('--force')
-    logfile = root / 'logs' / ('pathwaygenie.' + rank + '.log')
+    logfile = run_path(root, 'logs') / ('pathwaygenie.' + rank + '.log')
     statusfile = root / ('pathwaygenie.' + rank + '.status.json')
     logfile.parent.mkdir(parents=True, exist_ok=True)
     record = dict(schema=1, module='pathwaygenie', rank=rank, stage=stage, status='running',

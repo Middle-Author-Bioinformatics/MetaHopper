@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+from bin._internal.metahopper_layout import run_path
 from bin._internal.core import Pools,stream_mapping
 from bin._internal.metahopper_state import atomic_json
 
@@ -10,7 +11,7 @@ def recruit(runner,args,out,ck):
     from bin._internal.metahopper_pipeline import load_sequences,write_fasta,note
     trusted=getattr(args,'trusted_contigs',None)
     if not trusted:return args
-    directory=out/'recruited_reads';directory.mkdir(exist_ok=True)
+    directory=run_path(out, 'recruited_reads');directory.mkdir(exist_ok=True)
     suffixes=('R1','R2') if args.read2 else ('SE',)
     outputs=[directory/('trusted.'+s+'.fq.gz') for s in suffixes]
     manifest=directory/'recruitment.json'

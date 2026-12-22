@@ -179,7 +179,7 @@ class HostFilterTests(unittest.TestCase):
             self.assertEqual(original['qc'], enabled['qc'])
             self.assertNotEqual(original['reassembly'], enabled['reassembly'])
             (root / 'run.json').write_text(json.dumps({'arguments': vars(args)}))
-            self.assertEqual(pipeline.parse_args(['--resume', str(root)]).host, str(host))
+            self.assertEqual(pipeline.parse_args(['-o', str(root)]).host, str(host))
 
     def test_manifest_batch_forwards_host_reference_and_shared_qc_options(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -31,6 +31,8 @@ NOTE = ('Annotation matches use exact gene symbols, not inferred orthology. Not 
         'Taxonomic bins can contain multiple genomes or strains.')
 
 
+from bin._internal.metahopper_layout import run_path
+
 def esc(value):
     return html.escape(str(value), quote=True)
 
@@ -110,12 +112,12 @@ def run_metadata(runs, rank, stage):
         raise ValueError('Run folder names must be unique within a comparison')
     records = []
     for run in runs:
-        missing_final = stage == 'final' and not ((run / 'final/bins').is_dir() or (run/'final/assembly/consolidated_contigs.fasta').is_file())
+        missing_final = stage == 'final' and not ((run_path(run,'final/bins')).is_dir() or (run_path(run,'final/assembly/consolidated_contigs.fasta')).is_file())
         layout = RunLayout(run, 'preliminary' if missing_final else stage)
         if missing_final:
             # Keep interrupted samples in the audit. Never fall back to their
             # preliminary bins when a final comparison was requested.
-            layout.stage, layout.base, layout.bins_dir = 'final', run / 'final', run / 'final/bins'
+            layout.stage, layout.base, layout.bins_dir = 'final', run_path(run,'final'), run_path(run,'final/bins')
         records.append((run, layout, {r['bin']: r for r in collect_bins(layout, False) if r['rank'] == rank}))
     return records
 

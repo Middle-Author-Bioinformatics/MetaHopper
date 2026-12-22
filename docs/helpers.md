@@ -11,6 +11,8 @@ The public `helper_scripts/` directory contains four commands:
 
 ## Export FASTAs
 
+Supply `-i RUN` and exactly one of `--bins TSV` or `--path TSV`, never both. Assemblies and graphs are located automatically; there is no export `--assembly` option.
+
 ```bash
 python helper_scripts/metahopper_export.py \
   --bins saved_bins.tsv -i /data/Sample01 -o /data/Sample01_bins
@@ -24,7 +26,7 @@ saved sequences without rerunning assembly or annotation.
 ```bash
 python helper_scripts/metahopper_expand.py \
   -i /data/Sample01 --bins /data/Sample01_bins/bins \
-  -o /data/Sample01_expanded -c /data/config.json -t 24 --memory 128
+  -o /data/Sample01/curated_bins_expanded -c /data/config.json -t 24 --memory 128
 ```
 
 Expansion maps retained reads independently to each selected bin, keeping both
@@ -33,7 +35,7 @@ mates when either maps. It runs Unicycler once per bin in normal mode; use
 expanded bins receive automatic CheckM/QUAST, with before/after results in
 `bin_comparison.tsv`. The output contains the expanded assemblies; quality
 scores do not automatically restore the original bin. Repeat the same command
-to continue an interrupted expansion.
+to continue an interrupted expansion. A dedicated child output folder is allowed; source files remain protected. The internal depth cap is 200× and no execution timeout is imposed.
 
 Run `metahopper_annotate.py` separately for Bakta and PathwayGenie annotation.
 

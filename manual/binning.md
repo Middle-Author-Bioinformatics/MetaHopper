@@ -41,7 +41,7 @@ For example, from the directory containing a completed `APHALN_SEG35A` run:
 
 ```bash
 git -C "$repo" pull --ff-only
-python "$repo/MetaHopper.py" --resume APHALN_SEG35A \
+python "$repo/MetaHopper.py" -o APHALN_SEG35A \
   -c "$config" -t 24 --memory 128 \
   --binning metabat2 comebin taxvamb
 ```

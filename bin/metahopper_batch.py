@@ -11,6 +11,7 @@ import subprocess
 import sys
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
+from bin._internal.metahopper_layout import run_path
 
 def manifest_rows(path, task):
     """Read an explicit list; never guess pairs or discover obsolete sample folders."""
@@ -72,7 +73,7 @@ def batch_command(row, task, extra):
             if row.get(key): args += [flag, row[key]]
         script = 'MetaHopper.py'
     elif task == 'resume':
-        script, args = 'MetaHopper.py', ['--resume', row['run']]
+        script, args = 'MetaHopper.py', ['-o', row['run']]
     else:
         script, args = {'postprocess': 'bin/metahopper_postprocess.py', 'report': 'bin/metahopper_report.py'}[task], ['-i', row['run']]
     return [sys.executable, str(HERE / script), *args, *extra]
@@ -113,7 +114,7 @@ def batch(argv):
             handle.write('$ ' + shlex.join(command) + '\n'); handle.flush()
             code = subprocess.call(command, stdout=handle, stderr=subprocess.STDOUT)
         if code == 0 and args.task in ('run', 'resume'):
-            statefile = Path(row['run']) / 'pipeline_status.json'
+            statefile = run_path(row['run'],'pipeline_status.json')
             if statefile.is_file():
                 try:
                     pipeline = json.loads(statefile.read_text())

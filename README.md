@@ -1,143 +1,97 @@
 # MetaHopper
 
-**Pre-shipment development version · Python/Conda · Linux backend**
+MetaHopper recovers candidate microbial genomes from metagenomic reads or a
+supplied assembly and provides an interactive report for manual curation.
+It runs on Linux with Python and Conda.
 
-MetaHopper assembles short-read metagenomes, generates candidate genome bins and
-provides a local interactive report for reviewing them. The main documentation
-follows **assemble → curate → expand**, using `MetaHopper-supervised.py`.
+1. Run read QC, assembly, protein-based taxonomy and candidate binning.
+2. Compare CheckM/QUAST results and review contigs in BinaRena.
+3. Export chosen bins, expand genomes and annotate them separately.
 
-1. Run read QC, MEGAHIT, taxonomy, MetaBAT2 presets, COMEbin and TaxVAMB.
-2. Compare QUAST/CheckM scores and review contigs in the standalone **Bins/BinaRena** HTML.
-3. Export the bins you saved as a small TSV; expand and annotate that chosen set on the backend.
+A bin may contain multiple genomes or strains. Taxonomy, quality estimates,
+coverage, composition and graph connections provide separate lines of evidence.
 
-The existing **`MetaHopper-unsupervised.py` one-shot workflow is unchanged**. It remains available
-for continuous analyses and existing automation. Both routes accept raw reads
-with a supplied assembly/GFA; reads are still required.
+## Run
 
-A bin can contain multiple genomes or strains. Labels, graph connections and
-quality estimates should be considered together during review.
-
-## Documentation
-
-The [full manual](docs/index.md) is organized for installation, analysis,
-interpretation and server operation. It is readable here on GitHub and configured
-as a searchable **MkDocs / Read the Docs** site. The hosted manual is [metahopper.readthedocs.io](https://metahopper.readthedocs.io/en/latest/).
-
-The [single-file user manual](manual/MetaHopper_User_Manual.md) is also available
-for reading or editing in Markdown.
-
-| Task | Guide |
-| --- | --- |
-| Install all tools and reuse or download databases | [Full installation](docs/installation.md) |
-| Prepare databases and tool environments | [Configuration](docs/configuration.md) |
-| Assemble, curate and expand chosen bins | [Curation workflow](docs/v2.md) |
-| Analyze reads or supply an assembly + GFA | [Usage](docs/usage.md) |
-| Work with saved runs and collections | [Helpers and collections](docs/helpers.md) |
-| Generate separate MetaBAT2, COMEbin or TaxVAMB candidate bins | [Secondary binning](docs/secondary-binning.md) |
-| Retain passing pairs, merged fragments and orphans | [Read QC](docs/read-qc.md) |
-| Optional Kraken2 cleanup and reference updates | [Kraken2](docs/host-filtering.md) |
-| Remove reference-matching host reads before assembly | [Host subtraction](docs/host-filtering.md) |
-| Review guarded reassembly and experimental bounded recruitment | [Reassembly](docs/reassembly.md) |
-| Understand outputs and evidence | [Results](docs/results.md) |
-| Explore bins, annotations and downloads | [Report guide](docs/viewer.md) |
-| Share HTML, graphs and sequences offline | [Portable sharing](docs/sharing.md) |
-| Review graph coverage and export nodes | [Assembly graphs](docs/graphs.md) |
-| Annotate bacterial bins | [Bakta](docs/annotation.md) |
-| Assess HMM pathway evidence | [PathwayGenie](docs/pathways.md) |
-| Create barcode-style gene-content matrices | [Comparative matrices](docs/gene-content.md) |
-| Run jobs and update client reports | [Backend operations](docs/backend.md) |
-| Resume work or troubleshoot | [Reuse](docs/resume.md) · [Troubleshooting](docs/troubleshooting.md) |
-
-## Install
-
-Follow the eight numbered tasks in the [full installation guide](docs/installation.md).
-It covers the server prerequisites, **all** tool environments, taxonomy-enabled
-DIAMOND NR, NCBI taxdump, phyloFlash/SILVA, CheckM 1, the full Bakta database,
-configuration and verification. PathwayGenie's HMM panel is bundled.
-Existing compatible databases can be reused independently of the new software
-environments; see [database setup](docs/installation.md#required-databases).
-The repository and recommended checkout are both named `MetaHopper`; the
-local clone destination remains configurable.
-
-Install everything once; choose analyses per sample. Separate environments avoid
-dependency conflicts. Keep the complete checkout together, including report
-JavaScript/CSS and `pathwaygenie/`. Keep your site configuration outside Git and
-preserve existing working databases when updating the code.
-
-## Run, review and export
-
-The two active pipeline commands are `MetaHopper-supervised.py` and
-`MetaHopper-unsupervised.py`. Both show all supported flags with `--help`
-(`--help_all` is an alias), using one shared parser. Workflow-only options are
-explicitly grouped. Old launchers are under `deprecated/`; shared implementation
-is under `helper_script/_internal/`.
+Use your shared installation and external configuration, or follow the
+[installation guide](docs/installation.md) and [configuration](docs/configuration.md).
 
 ```bash
 conda activate metahopper-lean
-
-python "$HOME/bin/MetaHopper/MetaHopper-supervised.py" \
-  -1 /data/reads/Sample01_R1.fq.gz -2 /data/reads/Sample01_R2.fq.gz \
-  -o /data/project/Sample01 -c "$HOME/.config/metahopper/config.json" \
-  -t 24 --memory 128 --rescue-eukarya \
-  --binning metabat2 comebin taxvamb
+python /path/to/MetaHopper/MetaHopper.py \
+  -1 Sample01_R1.fq.gz -2 Sample01_R2.fq.gz \
+  -o Sample01 -c /path/to/config.json -t 24 --memory 128
 ```
 
-This stops at the candidate-bin report. Copy `metahopper_report.html` to your
-computer, review bins, and choose **Export saved bins (.tsv)**. See the
-[curation workflow](docs/v2.md) for expansion, annotation, graph loading and resume.
-Optional [Kraken2 cleanup](docs/host-filtering.md) runs before MEGAHIT when requested.
+`MetaHopper.py` is the single active pipeline. Default candidate methods are
+MetaBAT2 and SprayNPray; COMEbin and TaxVAMB are optional. `--assembly FASTA`
+uses an existing assembly. Without reads, read-dependent analyses are skipped.
+`--add-unicycler` optionally adds one pooled second assembly before binning.
 
-Standalone tools remain in `helper_script/`; required shared code and report
-assets are in `helper_script/_internal/`. There is no additional CLI dispatcher.
-See [helpers and collections](docs/helpers.md).
-
-For the existing one-shot analysis:
+Repeat the same command to continue automatically, or run:
 
 ```bash
-python "$HOME/bin/MetaHopper/MetaHopper-unsupervised.py" \
-  -1 /data/reads/Sample01_R1.fq.gz -2 /data/reads/Sample01_R2.fq.gz \
-  -o /data/project/Sample01_onepass -c "$HOME/.config/metahopper/config.json" \
-  -t 24 --memory 128 --checkm --annotate bakta --pathways pathwaygenie
+python /path/to/MetaHopper/MetaHopper.py -o Sample01
 ```
 
-This retains its existing reassembly/inspection defaults and portable ZIP.
-See [usage](docs/usage.md#one-shot-workflow-with-metahopperpy) for that route.
+Saved settings and verified completion records determine which stages need work.
+`--help` shows every supported option.
 
-## Local report sharing
+## Find results
 
-For curation, share the standalone HTML and return the exported TSV to the backend.
-For the one-shot workflow, share `RUN/metahopper_portable.zip` through your project’s shared folder.
-Recipients extract the entire ZIP and open `metahopper_report.html`.
-See [server use and local reports](docs/backend.md) for refresh commands.
+| Path within `Sample01/` | Contents |
+| --- | --- |
+| `Sample01.html` | Standalone interactive report |
+| `assembly.fasta` | Final contigs used in the report |
+| `raw_assembly.fasta` | Original assembly before filtering and renaming |
+| `raw_assembly.gfa`, `assembly.gfa` or `graphs/` | Available source graphs with native segment IDs |
+| `assembly_files.json`, `contig_provenance.tsv` | Graph locations and source mappings |
+| `bins/` | Bin FASTAs grouped by method |
+| `quality/` | CheckM and QUAST results |
+| `classification/`, `binarena/`, `scg/` | Final taxonomy, plot features and marker evidence |
+| `intermediate_files/` | Retained reads, stage results, checkpoints and logs |
 
-## Current capabilities and versioning
+Keep `intermediate_files/` for continuation and expansion. Earlier runs keep
+their saved layout; all commands recognize both layouts. See the
+[output guide](manual/results.md) for details and graph interpretation.
 
-The current code includes length/coverage-scaled assembly graphs, hover evidence,
-selected-node TSV/FASTA exports, BinaRena zoom/pan, per-bin Bakta freshness checks,
-Vidania translation table 11, bundled PathwayGenie and comparative gene-content
-matrices. Matrices are separate cohort reports. Missing annotations/HMM hits do not prove gene absence.
+## Export, expand and annotate
 
-The one-shot runtime uses **1.227**, retaining its pre-shipment 1.XXX numbering.
-The curation entry point records its own V2 development version in each run.
-The one-shot report includes a portable results ZIP, sequence
-copy/BLAST actions, explicit scatter zoom controls and component-level graph
-exploration. [Bounded k-mer recruitment](docs/reassembly.md) is experimental and
-off by default.
-Historical run manifests remain unchanged.
-Record the chosen entry point's `--version` and `git rev-parse HEAD` for provenance.
-See [version history](docs/releases.md) and [historical changes](CHANGES.md).
-
-## Build the manual
+Export your selections as a TSV from the HTML, then run:
 
 ```bash
-python3 -m venv .venv-docs
-. .venv-docs/bin/activate
-python -m pip install -r requirements-docs.txt
-python -m mkdocs build --strict
-python -m mkdocs serve
+metahopper_export.py -i Sample01 --bins saved_bins.tsv -o Sample01/curated_bins
+metahopper_expand.py -i Sample01 --bins Sample01/curated_bins \
+  -o Sample01/curated_bins_expanded -t 24 --memory 128
+metahopper_annotate.py -i Sample01/curated_bins_expanded/bins/curated \
+  -o Sample01/annotated_bins -c /path/to/config.json -t 24 -j 3
 ```
 
-Documentation CI checks the build and internal links. The
-[documentation guide](docs/documentation.md) defines the standard for new pages,
-hosting and maintenance. See [development validation](docs/reference.md#development-validation)
-for pipeline tests and their limits.
+These public helpers are in `helper_scripts/`; add that folder to `PATH` or
+use absolute script paths. Shared code is in `bin/_internal/` and retired
+entry points are in `deprecated/`.
+
+Export requires exactly one of `--bins TSV` or `--path TSV`, plus `-i RUN`.
+It locates matching saved assemblies and graphs automatically. Graph-path
+exports check orientation, overlaps and recorded sequence identities.
+
+Expansion recruits independently to each bin and runs Unicycler once in normal
+mode by default. Recruited depth is capped internally at 200×, with no built-in
+time limit. Before/after quality results are in `bin_comparison.tsv`. A dedicated
+child output directory is supported; repeating the command continues compatible
+work while protecting original source files.
+
+Annotation runs Bakta and bundled PathwayGenie. Missing hits do not establish
+gene absence, and panel coverage does not measure pathway activity. Compare
+saved pathway profiles with `metahopper_summary.py`.
+
+## Documentation and development
+
+The [manual](docs/index.md) is hosted at
+[metahopper.readthedocs.io](https://metahopper.readthedocs.io/en/latest/).
+A [single-file manual](manual/MetaHopper_User_Manual.md) is included.
+
+See [development validation](docs/reference.md#development-validation) for tests
+and their limits. Record `MetaHopper.py --version` and `git rev-parse HEAD` for
+provenance. Build docs with `python -m mkdocs build --strict` after installing
+`requirements-docs.txt`.

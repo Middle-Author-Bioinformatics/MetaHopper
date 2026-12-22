@@ -10,6 +10,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal.metahopper_state import atomic_json, digest, fingerprint
 from bin._internal.metahopper_reads import read_set
 from bin._internal.metahopper_run_info import file_sha256
@@ -136,7 +137,7 @@ def run_kraken(runner, database, reads, assembly, out, threads, log=print):
     except (OSError, ValueError, KeyError, TypeError):
         pass
     log('Kraken2 taxonomic profile (' + units + ')')
-    work = out / 'work'; work.mkdir(exist_ok=True)
+    work = run_path(out, 'work'); work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='kraken2-', dir=work) as temporary:
         temporary = Path(temporary); reports = []
         for name, files in groups:
@@ -188,15 +189,15 @@ def survey_reports(root):
     result = {}
     for key, relative in [('phyloflash', 'phyloflash/sample.phyloFlash.html'), ('kraken2', 'kraken2/kraken2.krona.html')]:
         for source in roots:
-            status=source/'phyloflash/status.json'
+            status=run_path(source, 'phyloflash/status.json')
             if key=='phyloflash' and status.is_file():
                 record=json.loads(status.read_text())
                 if record.get('status')=='failed':
-                    logfile=source/'logs/phyloflash.log'
+                    logfile=run_path(source, 'logs/phyloflash.log')
                     record['download']=logfile.relative_to(root).as_posix() if logfile.is_relative_to(root) else None
                     result['phyloflash_failure']=record
                     break
-            path = source / relative
+            path = run_path(source,relative)
             if path.is_file() and path.stat().st_size:
                 result[key] = portable_html(path); break
     return result

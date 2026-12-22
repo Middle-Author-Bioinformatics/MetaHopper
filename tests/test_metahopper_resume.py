@@ -127,7 +127,7 @@ class PipelineTests(unittest.TestCase):
         self.temp.cleanup()
 
     def execute(self, extra=(), resume=False):
-        tokens = ['--resume', str(self.out)] if resume else self.tokens
+        tokens = ['-o', str(self.out)] if resume else self.tokens
         with contextlib.redirect_stdout(io.StringIO()): pipeline.cli(tokens + list(extra))
 
     def use_assembly_only(self):
@@ -463,7 +463,7 @@ class PipelineTests(unittest.TestCase):
         for stage in ('phyloflash','qc','mapping','reassembly'):
             self.assertEqual(steps[stage]['status'], 'skipped')
         self.assertTrue((self.out / 'metahopper_portable.zip').is_file())
-        args = pipeline.parse_args(['--resume', str(self.out)])
+        args = pipeline.parse_args(['-o', str(self.out)])
         audit = pipeline.audit_reuse(args, json.loads(self.config.read_text()), self.out)
         self.assertNotIn('qc', {row['stage'] for row in audit})
         self.assertEqual(next(row['status'] for row in audit if row['stage'] == 'assembly'), 'REUSE')
@@ -612,7 +612,7 @@ class PipelineTests(unittest.TestCase):
         manifest['arguments']['portable_max_mb'] = 1000
         (self.out / 'run.json').write_text(json.dumps(manifest))
         with patch.object(pipeline, 'main') as main:
-            pipeline.cli(['--resume', str(self.out), '-t32', '--annotate', 'bakta'])
+            pipeline.cli(['-o', str(self.out), '-t32', '--annotate', 'bakta'])
             args = main.call_args.args[0]
         self.assertEqual(args.threads, 32)
         self.assertEqual(args.annotate, 'bakta')

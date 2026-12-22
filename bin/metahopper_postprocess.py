@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal import metahopper_pipeline as pipeline
 from bin import metahopper_annotate as annotation
 from bin import metahopper_pathways as pathways
@@ -41,7 +42,7 @@ def validate_final(root):
         raise ValueError('Existing-final mode requires a completed saved run: ' + str(root))
     if not isinstance(manifest.get('arguments'), dict):
         raise ValueError('Saved run arguments are missing: ' + str(root / 'run.json'))
-    base = root / 'final'
+    base = run_path(root, 'final')
     fastas = sorted((base / 'bins/genus').glob('*.fasta'))
     if not fastas or any(not p.stat().st_size for p in fastas):
         raise ValueError('Existing nonempty final genus FASTAs are required: ' + str(base / 'bins/genus'))
@@ -72,7 +73,7 @@ def validate(config, threads=24, jobs=3, checkm_only=False):
 
 def ensure_final_export(root, fastas):
     """Provide the report's canonical FASTA without changing any bin sequences."""
-    canonical = root / 'final/assembly/consolidated_contigs.fasta'
+    canonical = run_path(root, 'final/assembly/consolidated_contigs.fasta')
     if canonical.is_file():
         return canonical
     canonical.parent.mkdir(parents=True, exist_ok=True)
@@ -100,13 +101,13 @@ def ensure_final_export(root, fastas):
 
 
 def sequence_snapshot(root):
-    return {str(p.relative_to(root)): fingerprint(p) for p in sorted((root / 'final/bins').glob('*/*.fasta'))}
+    return {str(p.relative_to(root)): fingerprint(p) for p in sorted((run_path(root, 'final/bins')).glob('*/*.fasta'))}
 
 
 def prepare_report(root, max_nodes, max_links):
     graph_command = [sys.executable, str(HERE / 'bin/metahopper_graph.py'), '-i', str(root),
                      '--bin-set', 'final', '--max-nodes', str(max_nodes)]
-    if (root / 'megahit/final.contigs.fa').is_file() and not (root / 'megahit/assembly.gfa').is_file():
+    if (run_path(root, 'megahit/final.contigs.fa')).is_file() and not (run_path(root, 'megahit/assembly.gfa')).is_file():
         graph_command += ['--export-megahit-graph', '--megahit-max-links', str(max_links)]
     subprocess.run(graph_command, check=True)
     subprocess.run([sys.executable, str(HERE / 'bin/metahopper_report.py'), '-i', str(root),
@@ -123,10 +124,10 @@ def run(root, config_path, threads=24, jobs=3, memory=64, max_nodes=4000000, max
         frozen = sequence_snapshot(root)
         validate(config, threads, jobs, checkm_only=checkm_only)
         ensure_final_export(root, fastas)
-        options = pipeline.parse_args(['--resume', str(root), '-c', str(config_path),
+        options = pipeline.parse_args(['-o', str(root), '-c', str(config_path),
                                       '-t', str(threads), '--memory', str(memory), '--checkm'])
         contexts = pipeline.checkpoint_context(options, config)
-        summaries = pipeline.read_summaries(root / 'final', ['genus'])
+        summaries = pipeline.read_summaries(run_path(root, 'final'), ['genus'])
         old_contexts = None
         previous = json.loads((root / 'run.json').read_text())
         try:
@@ -135,12 +136,12 @@ def run(root, config_path, threads=24, jobs=3, memory=64, max_nodes=4000000, max
             pass
         # A valid full-pipeline quality result can satisfy the genus assessment.
         main_checks = Checkpoints.read_only(root, contexts=contexts, previous_contexts=old_contexts)
-        all_ranks = [rank for rank in options.ranks if (root / 'final/bins' / rank / 'summary.tsv').is_file()]
-        table = root / 'final/checkm.tsv'
-        inputs = [root / 'final/assembly/consolidated_contigs.fasta'] + [
-            p for p in pipeline.bin_outputs(root / 'final', all_ranks) if p.suffix == '.fasta']
+        all_ranks = [rank for rank in options.ranks if (run_path(root, 'final/bins') / rank / 'summary.tsv').is_file()]
+        table = run_path(root, 'final/checkm.tsv')
+        inputs = [run_path(root, 'final/assembly/consolidated_contigs.fasta')] + [
+            p for p in pipeline.bin_outputs(run_path(root, 'final'), all_ranks) if p.suffix == '.fasta']
         existing_quality = main_checks.peek('checkm', inputs=inputs,
-                                            required=[table] + [root / 'final/bins' / r / 'summary.tsv' for r in all_ranks],
+                                            required=[table] + [run_path(root, 'final/bins') / r / 'summary.tsv' for r in all_ranks],
                                             legacy_path=root / 'run.json')
         if existing_quality and not pipeline.checkm_has_bins(table, ['genus'], summaries):
             existing_quality = None
@@ -155,9 +156,9 @@ def run(root, config_path, threads=24, jobs=3, memory=64, max_nodes=4000000, max
             print('Using saved final bin FASTAs; no QC, assembly, preliminary NR DIAMOND, mapping or Unicycler jobs.', flush=True)
             if existing_quality:
                 ck.start('checkm', 'Reusing verified existing CheckM results')
-                ck.done('checkm', [table, root / 'final/bins/genus/summary.tsv'])
+                ck.done('checkm', [table, run_path(root, 'final/bins/genus/summary.tsv')])
             else:
-                pipeline.run_checkm(runner, options, root, root / 'final/bins', ['genus'], summaries, warnings, ck,
+                pipeline.run_checkm(runner, options, root, run_path(root, 'final/bins'), ['genus'], summaries, warnings, ck,
                                     preserve_other_ranks=True)
             if ck.status['steps'].get('checkm', {}).get('status') == 'failed':
                 raise RuntimeError('CheckM failed; inspect the sample CheckM log')
@@ -222,7 +223,7 @@ def main():
         if args.source:
             if not args.source.is_dir():
                 raise ValueError('--source must be an existing directory')
-            roots = sorted(p.parent.parent.parent for p in args.source.glob('*/final/bins/genus') if p.is_dir())
+            roots = sorted(p for p in args.source.iterdir() if p.is_dir() and run_path(p,'final/bins/genus').is_dir())
             if args.sample:
                 roots = [p for p in roots if p.name in set(args.sample)]
                 missing = set(args.sample) - {p.name for p in roots}

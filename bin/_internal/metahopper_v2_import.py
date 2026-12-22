@@ -5,6 +5,7 @@ import fcntl
 import json
 from pathlib import Path
 
+from bin._internal.metahopper_layout import run_path
 from bin._internal import metahopper_pipeline as legacy
 from bin import metahopper_binning as b
 from bin._internal import taxbin as tb
@@ -15,7 +16,7 @@ from bin._internal.metahopper_reads import load_legacy_paired_qc
 @contextmanager
 def source_lock(source):
     """Honor the V1 writer lock without creating or changing any source files."""
-    path = Path(source) / 'pipeline.lock' if source else None
+    path = run_path(source,'pipeline.lock') if source else None
     if path is None or not path.exists():
         yield; return
     with path.open('r') as handle:
@@ -34,7 +35,7 @@ def read_source(root):
 def preliminary_reference(source):
     source = Path(source)
     args = b.completed_run(source)['arguments']
-    path = source / ('assembly/preliminary_contigs.fasta' if args.get('assembly') else 'megahit/final.contigs.fa')
+    path = run_path(source, 'assembly/preliminary_contigs.fasta' if args.get('assembly') else 'megahit/final.contigs.fa')
     if not path.is_file(): raise ValueError('Missing original preliminary assembly: ' + str(path))
     return b.within(path, source)
 
@@ -44,8 +45,8 @@ def source_context(source):
     record = b.completed_run(source)
     membership = next((source / 'bins' / rank / 'bin_membership.tsv' for rank in ('genus', *tb.DEFAULT_BIN_RANKS)
                        if (source / 'bins' / rank / 'bin_membership.tsv').is_file()), None)
-    paths = dict(assembly=preliminary_reference(source), classification=source / 'classification/contig_classification.tsv',
-                 features=source / 'binarena/binarena_input.tsv', run=source / 'run.json')
+    paths = dict(assembly=preliminary_reference(source), classification=run_path(source, 'classification/contig_classification.tsv'),
+                 features=run_path(source, 'binarena/binarena_input.tsv'), run=source / 'run.json')
     if membership is not None: paths['membership'] = membership
     for key, path in paths.items():
         if not b.within(path, source).is_file(): raise ValueError('Missing source ' + key + ': ' + str(path))
@@ -119,7 +120,7 @@ def import_initial(source, initial, ranks):
         seqs = {cid:sequences[cid] for cid in ids}; lengths = {cid:len(seq) for cid,seq in seqs.items()}
         votes = {cid:{rank:(calls[cid][rank] or tb.UNCLASSIFIED, 0.0) for rank in tb.ORDER} for cid in ids}
         partitions = {rank:tb.partition(votes, rank, lengths, context['min_bin_length'], context['min_bin_contigs']) for rank in ranks}
-        base = initial / 'final'
+        base = run_path(initial, 'final')
         for name in ('assembly','classification','binarena'): (base / name).mkdir(parents=True, exist_ok=True)
         legacy.write_fasta(base / 'assembly/consolidated_contigs.fasta', seqs.items())
         b.table(base / 'classification/contig_classification.tsv', [calls[cid] for cid in ids], list(rows[0]))
