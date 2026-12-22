@@ -1,0 +1,161 @@
+vitamins	target	aliases	role	route	coverage_status	total_profiles	native_cutoff_profiles	model_ids	hmm_names	notes
+B1	thiC	thiC	biosynthesis	pyrimidine	activity_model_available	4	4	NF006763.1,NF009895.0,PF01964.26,TIGR00190.1	PRK09284.1,PRK13352.1,ThiC_Rad_SAM,thiC	AIR to HMP-P; discriminate ThiC from related Bza enzymes.
+B1	thiD	thiD	biosynthesis	pyrimidine	activity_model_available	6	6	NF006346.0,NF009078.0,NF009259.0,NF011301.0,PF08543.19,TIGR00097.1	PRK08573.1,PRK12413.1,PRK12616.1,PRK14713.1,Phos_pyr_kin,HMP-P_kinase	Kinase activities include HMP salvage and do not establish HMP synthesis.
+B1	thiF	thiF	biosynthesis	ThiG_thiazole	activity_model_available	3	3	NF006395.0,TIGR02354.1,TIGR02356.1	PRK08644.1,thiF_fam2,adenyl_thiF	ThiF activates ThiS; related MoeB/UbaA functions require discrimination.
+B1	thiS	thiS	biosynthesis	ThiG_thiazole	activity_model_available	1	1	TIGR01683.1	thiS	Do not substitute a generic sulfur carrier protein or the distinct ThiS-activating enzyme ThiF.
+B1	thiG	thiG	biosynthesis	ThiG_thiazole	family_or_domain_evidence_only	1	1	PF05690.21	ThiG	PF05690 is a broad family also containing PdxS/TIM-like proteins; a family hit alone is not proof of ThiG.
+B1	thiH	thiH	biosynthesis	ThiG_thiazole_anaerobic	activity_model_available	1	1	TIGR02351.2	thiH	Alternative to ThiO for the thiazole precursor.
+B1	thiO	thiO	biosynthesis	ThiG_thiazole_aerobic	activity_model_available	1	1	TIGR02352.1	thiamin_ThiO	Alternative to ThiH.
+B1	thiI	thiI	supporting	ThiG_thiazole	activity_model_available	2	2	TIGR00342.1,TIGR04271.1	TIGR00342,ThiI_C_thiazole	Shared tRNA sulfur metabolism; participation in thiamine synthesis is lineage-dependent.
+B1	tenI	tenI	supporting	ThiG_thiazole	activity_model_available	1	1	NF005819.0	PRK07695.1	Accessory thiazole-isomerization activity.
+B1	thi4	thi4	biosynthesis	Thi4_thiazole	family_or_domain_evidence_only	1	1	PF01946.24	Thi4	Alternative thiazole route; family evidence does not establish bacterial route details.
+B1	thiE	thiE	biosynthesis	assembly	activity_model_available	11	11	NF000734.0,NF000736.0,NF000738.0,NF000740.0,NF000741.0,NF002727.0,NF002904.0,NF005080.0,NF008933.0,PF02581.24,TIGR00693.1	PRK00043.1-5,PRK00043.2-3,PRK00043.3-1,PRK00043.3-4,PRK00043.3-5,PRK02615.1,PRK03512.1,PRK06512.1,PRK12290.1,TMP-TENI,thiE	Combines pyrimidine and thiazole moieties; PF02581 also contains TenI.
+B1	thiDE	thiDE	biosynthesis	assembly_fusion	activity_model_available	1	1	NF007070.0	PRK09517.1	Fusion; verify both domains before assigning both reactions.
+B1	thiL	thiL	activation	TPP	activity_model_available	4	4	NF004350.0,NF004351.0,NF004354.0,TIGR01379.1	PRK05731.1-1,PRK05731.1-4,PRK05731.2-3,thiL	TMP to TPP; also present in vitamin salvagers.
+B1	thiN_TPK	thiN,TPK	activation	TPP_alternative	activity_model_available	1	1	TIGR01378.1	thi_PPkinase	Thiamine to TPP; distinct from ThiN thiamine-phosphate synthase.
+B1	thiN_synthase	thiN	biosynthesis	assembly_alternative	family_or_domain_evidence_only	1	1	PF10120.16	ThiN	Alternative TMP synthase family; bacterial assignment needs context; ThiN name is ambiguous.
+B1	thiK	thiK	salvage	thiamine	activity_model_available	2	2	NF007620.0,TIGR02721.1	PRK10271.1,ycfN_thiK	Thiamine phosphorylation does not demonstrate de novo synthesis.
+B1	thiM	thiM	salvage	thiazole	activity_model_available	3	3	NF006830.1,PF02110.21,TIGR00694.1	PRK09355.1,HK,thiM	Salvage of an externally supplied thiazole moiety.
+B1	tenA	tenA	salvage	pyrimidine	activity_model_available	1	1	TIGR04306.1	salvage_TenA	Pyrimidine salvage; distinguish broad TenA/PqqC family matches.
+B1,B6	dxs	dxs	shared_precursor	DXP	activity_model_available	3	3	NF003933.0,NF008968.0,TIGR00204.1	PRK05444.2-2,PRK12315.1,dxs	Shared precursor metabolism; not vitamin-specific.
+B2	ribA	ribA	biosynthesis	riboflavin	activity_model_available	5	5	NF001591.0,NF005536.0,NF006456.0,PF00925.27,TIGR00505.1	PRK00393.1,PRK07198.1,PRK08815.1,GTP_cyclohydro2,ribA	Naming varies across bacterial lineages.
+B2	ribB	ribB	biosynthesis	riboflavin	activity_model_available	2	2	PF00926.26,TIGR00506.1	DHBP_synthase,ribB	Ribulose-5-phosphate branch.
+B2	ribBA	ribBA	biosynthesis	riboflavin_fusion	activity_model_available	6	6	NF006803.0,NF006804.0,NF006805.0,NF006806.0,NF009132.0,NF010626.1	PRK09311.1,PRK09314.1,PRK09318.1,PRK09319.1,PRK12485.1,PRK14019.1	Fusion of precursor activities; validate domain coverage.
+B2	ribD	ribD,ribG	biosynthesis	riboflavin	activity_model_available	2	2	NF008052.0,TIGR00326.1	PRK10786.1,eubact_ribD	Bifunctional deaminase/reductase; RibG is a common alternate name.
+B2	rib_reductase_domain	ribD_reductase	biosynthesis	riboflavin_split	family_or_domain_evidence_only	1	1	TIGR00227.1	ribD_Cterm	TIGR00227 covers the reductase-associated C-terminal region; not proof of the N-terminal deaminase.
+B2	rib_reductase	ribD_reductase	biosynthesis	riboflavin_split	no_selected_model	0	0			Separate reductase may replace a fusion; no generic reductase substitution. RibD fusion models and the separately listed reductase-associated domain provide related evidence; this gap concerns a separately named standalone model.
+B2	rib_phosphatase	yigB,ybjI,ycsE	supporting	riboflavin	activity_model_available	2	2	NF008018.0,NF045966.1	PRK10748.1,YcsE_rel_Pase	Phosphatases can be nonorthologous and redundant; not a universal single-gene requirement.
+B2	ribH	ribH	biosynthesis	riboflavin	activity_model_available	4	4	NF000814.0,NF009084.0,PF00885.26,TIGR00114.1	PRK00061.2-2,PRK12419.1,DMRL_synthase,lumazine-synth	Lumazine synthase.
+B2	ribE	ribE,ribC	biosynthesis	riboflavin	activity_model_available	4	4	NF006767.1,NF009566.0,TIGR00187.1,TIGR01506.1	PRK09289.1,PRK13020.1,ribE,ribC_arch	RibC denotes different activities across organisms; map by function.
+B2	ribF	ribF,ribC	activation	FMN_FAD	activity_model_available	7	7	NF004158.0,NF004159.0,NF004160.0,NF004161.0,NF004162.0,NF004163.0,TIGR00083.1	PRK05627.1-1,PRK05627.1-2,PRK05627.1-3,PRK05627.1-4,PRK05627.1-5,PRK05627.1-6,ribF	FMN/FAD formation; also retained by riboflavin auxotrophs.
+B2	riboflavin_kinase	ribK	activation	FMN_FAD_split	family_or_domain_evidence_only	1	1	PF01687.25	Flavokinase	Separate kinase; one domain does not establish FAD synthesis.
+B2	FAD_synthetase	ribL,FMNAT	activation	FMN_FAD_split	family_or_domain_evidence_only	1	1	PF06574.20	FAD_syn	Separate FAD-synthesis activity.
+B3	nadB	nadB	biosynthesis	aspartate	activity_model_available	7	7	NF004820.0,NF005636.0,NF005701.0,NF005867.0,NF005978.0,NF006567.0,TIGR00551.1	PRK06175.1,PRK07395.1,PRK07512.1,PRK07804.1,PRK08071.1,PRK09077.1,nadB	Aspartate route to quinolinate.
+B3	nadB2	nadB2,nadX	biosynthesis	aspartate_alternative	activity_model_available	7	7	NF009825.0,NF009826.0,NF009827.0,NF009828.0,NF009829.0,NF009830.0,TIGR03855.1	PRK13302.1,PRK13303.1-1,PRK13303.1-2,PRK13303.1-3,PRK13303.1-4,PRK13304.1,NAD_NadX	Nonorthologous NadB replacement; distinguish from general amino-acid metabolism homologs.
+B3	nadA	nadA	biosynthesis	aspartate	activity_model_available	5	5	NF006878.0,NF006882.0,NF006884.0,PF02445.23,TIGR00550.1	PRK09375.1-2,PRK09375.2-3,PRK09375.2-5,NadA,nadA	Aspartate-derived quinolinate synthesis.
+B3	nadC	nadC	biosynthesis	common_quinolinate	activity_model_available	1	1	TIGR00078.1	nadC	Quinolinate utilization is shared with quinolinate salvage.
+B3	nadD	nadD,nadM	biosynthesis	NAD	activity_model_available	12	12	NF000839.0,NF000840.1,NF000841.0,NF000842.0,NF000843.0,NF000845.0,NF000846.0,NF005410.0,NF005519.0,NF006479.0,NF010365.0,TIGR00482.1	PRK00071.1-1,PRK00071.1-3,PRK00071.1-4,PRK00071.2-1,PRK00071.2-2,PRK00071.2-4,PRK00071.2-5,PRK06973.1,PRK07152.1,PRK08887.1,PRK13793.1,TIGR00482	Shared with nicotinate/nicotinamide salvage.
+B3	nadE	nadE	biosynthesis	NAD	activity_model_available	6	6	NF001979.1,NF002048.0,NF002730.0,NF010587.0,NF010588.0,TIGR00552.1	PRK00768.1,PRK00876.1,PRK02628.1,PRK13980.1,PRK13981.1,nadE	Includes ammonia- and glutamine-dependent variants where represented.
+B3	nadK	nadK	activation	NADP	activity_model_available	8	8	NF001838.0,NF002306.0,NF002579.0,NF002731.0,NF002732.0,NF002893.0,NF010677.0,NF010679.0	PRK00561.1,PRK01231.1,PRK02231.1,PRK02645.1,PRK02649.1,PRK03378.1,PRK14075.1,PRK14077.1	NADP formation is downstream of NAD synthesis.
+B3	kynA	kynA,tdo	biosynthesis	tryptophan_kynurenine	activity_model_available	1	1	TIGR03036.1	trp_2_3_diox	Alternative tryptophan-to-quinolinate route.
+B3	kynB	kynB,kfa	biosynthesis	tryptophan_kynurenine	activity_model_available	1	1	TIGR03035.1	trp_arylform	Arylformamidase activity may have other physiological roles.
+B3	kmo	kmo,kyn3mo	biosynthesis	tryptophan_kynurenine	no_selected_model	0	0			Specific Kmo activity required; generic flavin monooxygenases are insufficient.
+B3	kynU	kynU,kyn	biosynthesis	tryptophan_kynurenine	activity_model_available	1	1	TIGR01814.1	kynureninase	Substrate preference for hydroxykynurenine needs consideration.
+B3	haao	haao,nbaC	biosynthesis	tryptophan_kynurenine	activity_model_available	2	2	NF009763.0,TIGR03037.1	PRK13264.1,anthran_nbaC	Shared with aromatic-compound catabolism in some bacteria.
+B3	pncA	pncA	salvage	nicotinamide	activity_model_available	1	1	NF008623.0	PRK11609.1	Salvage activity.
+B3	pncB	pncB	salvage	nicotinate	activity_model_available	12	12	NF003704.0,NF005529.0,NF006415.0,NF006629.0,NF006694.0,NF006695.0,NF006696.0,NF006697.0,NF006698.0,NF009131.0,TIGR01513.1,TIGR01514.1	PRK05321.1,PRK07188.1,PRK08662.1,PRK09198.1,PRK09243.1-1,PRK09243.1-2,PRK09243.1-3,PRK09243.1-4,PRK09243.1-5,PRK12484.1,NAPRTase_put,NAPRTase	Salvage activity; some broad family models also cover NadV.
+B3	nadV	nadV	salvage	nicotinamide	family_or_domain_evidence_only	1	1	PF18127.7	NAMPT_N	Salvage activity; broad nicotinate/nicotinamide models cannot alone distinguish substrate specificity.
+B3	nadR	nadR	salvage	nicotinamide_riboside	activity_model_available	1	1	NF005988.0	PRK08099.1	Full fusion coverage needed for separate enzyme activities.
+B5	panB	panB	biosynthesis	pantothenate	activity_model_available	3	3	NF001452.0,PF02548.23,TIGR00222.1	PRK00311.1,Pantoate_transf,panB	Ketopantoate synthesis from ketoisovalerate.
+B5	panE	panE	biosynthesis	pantoate_reduction	activity_model_available	9	9	NF005087.0,NF005088.0,NF005089.0,NF005090.0,NF005091.0,NF005093.0,NF005094.0,NF006083.0,TIGR00745.1	PRK06522.1-1,PRK06522.1-2,PRK06522.1-4,PRK06522.2-1,PRK06522.2-2,PRK06522.2-4,PRK06522.2-5,PRK08229.1,apbA_panE	Pantoate formation; alternate reductases occur.
+B5	panG	panG	biosynthesis	pantoate_reduction_alternative	no_selected_model	0	0			Do not assume generic reductase homology proves PanG function.
+B5	ilvC	ilvC	shared_precursor	pantoate_reduction_alternative	activity_model_available	4	4	NF003557.0,NF004017.0,NF009940.0,TIGR00465.1	PRK05225.1,PRK05479.1,PRK13403.1,ilvC	Can provide ketopantoate reduction in some organisms; primary role is amino-acid metabolism.
+B5	panD	panD	biosynthesis	beta_alanine	activity_model_available	2	2	PF02261.24,TIGR00223.1	Asp_decarbox,panD	Beta-alanine precursor synthesis.
+B5	panP	panP	biosynthesis	beta_alanine_alternative	activity_model_available	1	1	TIGR03799.1	NOD_PanD_pyr	Alternative beta-alanine precursor enzyme.
+B5	panM	panM	supporting	beta_alanine	activity_model_available	1	1	NF033213.1	matur_PanM	Accessory PanD maturation factor, not a universal required enzyme.
+B5	panC	panC	biosynthesis	pantothenate	activity_model_available	3	3	NF010004.0,PF02569.23,TIGR00018.1	PRK13477.1,Pantoate_ligase,panC	Pantoate plus beta-alanine to pantothenate.
+B5	coaA	coaA	activation	CoA_type_I	activity_model_available	1	1	TIGR00554.2	panK_bact	Alternative pantothenate kinase.
+B5	coaW	coaW,coaA	activation	CoA_type_II	activity_model_available	2	2	NF009842.0,TIGR00555.1	PRK13317.1,panK_eukar	Alternative pantothenate kinase.
+B5	coaX	coaX	activation	CoA_type_III	activity_model_available	25	25	NF009843.0,NF009844.0,NF009845.0,NF009846.0,NF009847.0,NF009848.0,NF009849.0,NF009850.0,NF009851.0,NF009853.0,NF009854.0,NF009855.0,NF009861.0,NF009862.0,NF009863.0,NF009864.0,NF009865.0,NF009866.0,NF009867.0,NF009868.0,NF009869.0,NF009870.0,NF009872.0,PF03309.22,TIGR00671.1	PRK13318.1-1,PRK13318.1-2,PRK13318.1-3,PRK13318.1-4,PRK13318.1-5,PRK13318.1-6,PRK13320.1-1,PRK13320.1-2,PRK13320.1-3,PRK13320.1-5,PRK13320.1-6,PRK13321.1,PRK13324.1,PRK13325.1,PRK13326.1,PRK13327.1,PRK13328.1-1,PRK13328.1-2,PRK13328.1-3,PRK13328.1-4,PRK13328.1-5,PRK13328.1-6,PRK13333.1,Pan_kinase,baf	Fused ligase activity needs separate domain support.
+B5	coaBC	coaBC,dfp	activation	CoA	activity_model_available	1	1	TIGR00521.1	coaBC_dfp	Two CoA-synthesis activities in one protein.
+B5	coaB	coaB	activation	CoA_split	activity_model_available	2	2	NF005231.0,TIGR02114.1	PRK06732.1,coaB_strep	Separate synthetase counterpart to CoaBC.
+B5	coaC	coaC	activation	CoA_split	activity_model_available	1	1	TIGR02113.1	coaC_strep	Separate decarboxylase counterpart to CoaBC.
+B5	coaD	coaD	activation	CoA	activity_model_available	2	2	NF001985.0,TIGR01510.1	PRK00777.1,coaD_prev_kdtB	CoA synthesis also occurs in pantothenate salvagers.
+B5	coaE	coaE	activation	CoA	activity_model_available	3	3	NF002879.0,PF01121.27,TIGR00152.1	PRK03333.1,CoaE,TIGR00152	Terminal CoA synthesis; ATP/GTP-dependent models retained where represented.
+B6	epd	epd,gapB	biosynthesis	DXP_dependent	activity_model_available	2	2	NF010058.0,TIGR01532.1	PRK13535.1,E4PD_g-proteo	Do not substitute a generic GapA model.
+B6	pdxB	pdxB	biosynthesis	DXP_dependent	activity_model_available	2	2	NF001309.0,NF011966.0	PRK00257.1,PRK15438.1	DXP-dependent branch.
+B6	serC	serC,pdxF	shared_precursor	DXP_dependent	activity_model_available	6	6	NF002841.0,NF003764.0,NF009112.0,TIGR01364.1,TIGR01365.1,TIGR01366.1	PRK03080.1-2,PRK05355.1,PRK12462.1,serC_1,serC_2,serC_3	Shared serine/PLP precursor metabolism; broad transaminase hits need context.
+B6	pdxA	pdxA	biosynthesis	DXP_dependent	activity_model_available	7	7	NF002520.0,NF002744.0,NF002992.0,NF003040.0,NF003699.0,PF04166.19,TIGR00557.1	PRK01909.1,PRK02746.1,PRK03743.1,PRK03946.1,PRK05312.1,PdxA,pdxA	DXP-dependent branch.
+B6	pdxJ	pdxJ	biosynthesis	DXP_dependent	activity_model_available	7	7	NF003623.0,NF003624.0,NF003625.0,NF003626.0,NF003627.0,PF03740.22,TIGR00559.1	PRK05265.1-1,PRK05265.1-2,PRK05265.1-3,PRK05265.1-4,PRK05265.1-5,PdxJ,pdxJ	Combines the two precursor branches.
+B6	pdxH	pdxH	activation	DXP_dependent_PLP	activity_model_available	1	1	TIGR00558.3	pdxH	PNP/PMP to PLP; shared with salvage.
+B6	pdxO	pdxO	activation	PLP_alternative	no_selected_model	0	0			Nonorthologous terminal oxidase; no generic oxidoreductase substitution.
+B6	pdxS	pdxS,pdx1	biosynthesis	DXP_independent	activity_model_available	3	3	NF003215.0,NF004231.0,TIGR00343.1	PRK04180.1,PRK05679.1,TIGR00343	DXP-independent synthase; can use free ammonia in some systems.
+B6	pdxT	pdxT,pdx2	biosynthesis	DXP_independent	activity_model_available	2	2	NF010050.0,TIGR03800.1	PRK13526.1,PLP_synth_Pdx2	Glutaminase partner; physiological ammonia supply affects requirement.
+B6	pdxK	pdxK	salvage	B6_vitamer	activity_model_available	2	2	NF006034.0,NF009077.0	PRK08176.1,PRK12412.1	Vitamer salvage is not de novo synthesis.
+B6	pdxY	pdxY	salvage	pyridoxal	activity_model_available	2	2	NF004398.0,TIGR00687.1	PRK05756.1,pyridox_kin	Vitamer salvage is not de novo synthesis.
+B7	bioC	bioC	biosynthesis	BioC_BioH_precursor	activity_model_available	2	2	NF007610.0,TIGR02072.1	PRK10258.1,BioC	Modified fatty-acid elongation supplies the pimeloyl moiety.
+B7	bioH	bioH	biosynthesis	BioC_BioH_precursor	activity_model_available	2	2	NF007674.0,TIGR01738.1	PRK10349.1,bioH	Generic esterases do not establish BioH function.
+B7	bioG	bioG	biosynthesis	BioC_alternative_esterase	family_or_domain_evidence_only	1	1	PF04301.21	BioG	Family-level evidence; alternative precursor esterase.
+B7	bioJ	bioJ	biosynthesis	BioC_alternative_esterase	no_selected_model	0	0			Alternate precursor esterase; require specific model.
+B7	bioK	bioK	biosynthesis	BioC_alternative_esterase	no_selected_model	0	0			Alternate precursor esterase; do not score generic alpha/beta hydrolase as BioK.
+B7	bioV	bioV	biosynthesis	BioC_alternative_esterase	activity_model_available	1	1	NF033854.1	esterase_BioV	Alternate precursor esterase.
+B7	bioI	bioI	biosynthesis	BioI_BioW_precursor	no_selected_model	0	0			Pimeloyl-precursor supply; generic P450 models are insufficient.
+B7	bioW	bioW	biosynthesis	pimelate_activation	activity_model_available	3	3	NF002360.0,PF03744.20,TIGR01204.1	PRK01322.1,BioW,bioW	Pimelate activation alone does not demonstrate pimelate production.
+B7	bioZ	bioZ	biosynthesis	BioZ_precursor	no_selected_model	0	0			Specialized KAS-III family; generic FabH is not proof of BioZ.
+B7	bioE	bioE	biosynthesis	BioE_precursor	no_selected_model	0	0			Newer fatty-acyl oxidative-cleavage route; generic ferritin-like proteins are insufficient.
+B7	bioL	bioL	regulation	BioE_precursor	no_selected_model	0	0			Regulatory context only, not a biosynthetic enzyme.
+B7	bioF	bioF	biosynthesis	biotin_ring	activity_model_available	2	2	NF004608.1,TIGR00858.1	PRK05937.1,bioF	Common ring-forming pathway after alternative precursor routes.
+B7	bioA	bioA	biosynthesis	biotin_ring	activity_model_available	4	4	NF004624.0,NF005443.0,NF005940.0,TIGR00508.1	PRK05964.1,PRK07030.1,PRK07986.1,bioA	DAPA formation.
+B7	bioD	bioD	biosynthesis	biotin_ring	activity_model_available	1	1	TIGR00347.1	bioD	Dethiobiotin formation.
+B7	bioB	bioB	biosynthesis	biotin_ring	activity_model_available	2	2	NF006308.0,TIGR00433.2	PRK08508.1,bioB	Biotin formation.
+B7	birA	birA,bpl	activation	biotin_attachment	activity_model_available	8	8	NF005405.0,NF006294.0,NF008846.0,NF008847.0,NF008848.0,NF008849.0,NF008850.0,TIGR00121.1	PRK06955.1,PRK08477.1,PRK11886.1-1,PRK11886.1-2,PRK11886.1-3,PRK11886.1-4,PRK11886.1-5,birA_ligase	Biotin attaches to biotin-carboxyl-carrier proteins, not generic acyl-carrier protein; ligase alone cannot establish synthesis.
+B9	folE	folE	biosynthesis	pterin_type_I	activity_model_available	5	5	NF006824.0,NF006825.1,NF006826.0,PF01227.29,TIGR00063.1	PRK09347.1-1,PRK09347.1-2,PRK09347.1-3,GTP_cyclohydroI,folE	First pterin-branch reaction.
+B9	folE2	folE2	biosynthesis	pterin_type_IB	activity_model_available	2	2	NF008064.0,NF010200.1	PRK10799.1,PRK13674.1-1	Alternative to FolE; discriminate from archaeal MptA.
+B9	folQ	folQ,nudB	biosynthesis	pterin_dephosphorylation	activity_model_available	1	1	NF006961.0	PRK09438.1	Alternative phosphatases occur; lack of one gene is not proof of missing chemistry.
+B9	folQ_alternatives	folQ1,folQ2,folQ3	supporting	pterin_dephosphorylation	activity_model_available	1	1	NF006961.0	PRK09438.1	Do not use a generic Nudix hydrolase as a pathway-specific assignment.
+B9	folB	folB	biosynthesis	pterin	activity_model_available	3	3	NF008614.0,PF02152.25,TIGR00525.1	PRK11593.1,FolB,folB	Aldolase step.
+B9	folB2	folB2	biosynthesis	pterin_alternative	no_selected_model	0	0			Specific alternate activity; generic PTPS/QueD proteins are insufficient.
+B9	folK	folK	biosynthesis	pterin	activity_model_available	4	4	NF007595.0,NF010692.0,PF01288.27,TIGR01498.1	PRK10239.1,PRK14092.1,HPPK,folK	Activated pterin synthesis.
+B9	pabA	pabA	biosynthesis	PABA	activity_model_available	5	5	NF005271.0,NF005799.0,NF005849.0,NF005946.0,NF006462.0	PRK06774.1,PRK07649.1,PRK07765.1,PRK08007.1,PRK08857.1	Shared PabA/TrpG glutaminase models need catalytic-partner/context support.
+B9	pabB	pabB	biosynthesis	PABA	activity_model_available	7	7	NF004530.0,NF005486.0,NF005698.0,NF006563.0,NF012009.0,TIGR00553.1,TIGR01824.1	PRK05877.1,PRK07093.1,PRK07508.1,PRK09070.1,PRK15465.1,pabB,PabB-clade2	Chorismate to aminodeoxychorismate.
+B9	pabAB	pabAB	biosynthesis	PABA_fusion	activity_model_available	1	1	TIGR01823.1	PabB-fungal	Inspect fusion/domain architecture before assigning both activities.
+B9	pabC	pabC	biosynthesis	PABA	activity_model_available	6	6	NF004761.0,NF005800.0,NF005886.0,NF005887.0,NF005888.0,TIGR03461.1	PRK06092.1,PRK07650.1,PRK07849.1-1,PRK07849.1-2,PRK07849.1-3,pabC_Proteo	PABA formation.
+B9	folP	folP	biosynthesis	folate	activity_model_available	3	3	NF008625.0,PF00809.30,TIGR01496.1	PRK11613.1,Pterin_bind,DHPS	Combines pterin and PABA branches.
+B9	folC	folC	biosynthesis	folate	activity_model_available	3	3	NF008101.0,NF047860.1,TIGR01499.1	PRK10846.1,Tet-DihydfolSynFolCMyb,folC	Some models represent bifunctional synthesis/polyglutamylation.
+B9	folA	folA,dfr	biosynthesis	THF	activity_model_available	4	4	NF008037.0,NF012208.0,NF033473.1,PF00186.26	PRK10769.1,SDR_dihy_bifunc,trim_sens_DfrEf,DHFR_1	DHFR activity; biochemical substrate specificity and alternate reductases matter.
+B9	folM	folM	supporting	THF_alternative	activity_model_available	1	1	NF005066.0	PRK06483.1	FolM primary activity alone does not establish physiological DHFR replacement.
+B12	hemA_C5	hemA	shared_precursor	ALA_C5	activity_model_available	5	5	NF000744.0,NF000750.0,NF001909.0,NF010548.0,TIGR01035.1	PRK00045.1-3,PRK00045.3-4,PRK00676.1,PRK13940.1,hemA	Shared tetrapyrrole precursor supply; not B12-specific.
+B12	hemL	hemL	shared_precursor	ALA_C5	activity_model_available	4	4	NF000818.0,NF004856.0,NF009055.0,TIGR00713.1	PRK00062.1,PRK06209.1,PRK12389.1,hemL	Shared tetrapyrrole precursor supply.
+B12	hemA_C4	hemA,ALAS	shared_precursor	ALA_C4	activity_model_available	1	1	TIGR01821.1	5aminolev_synth	Alternative ALA route; HemA symbol is ambiguous across lineages.
+B12	hemB	hemB	shared_precursor	tetrapyrrole	activity_model_available	2	2	NF006762.1,NF009923.0	PRK09283.1,PRK13384.1	Shared with heme/chlorophyll and other tetrapyrroles.
+B12	hemC	hemC	shared_precursor	tetrapyrrole	activity_model_available	2	2	NF002202.0,TIGR00212.1	PRK01066.1,hemC	Shared tetrapyrrole precursor supply.
+B12	hemD	hemD,hemDX	shared_precursor	tetrapyrrole	activity_model_available	17	17	NF004395.0,NF004582.0,NF004583.0,NF004584.0,NF004585.0,NF004586.0,NF004588.0,NF004589.0,NF004590.0,NF004592.0,NF004593.0,NF004594.0,NF005411.0,NF005568.0,NF006454.0,NF006621.0,PF02602.22	PRK05752.1,PRK05928.1-1,PRK05928.1-5,PRK05928.2-1,PRK05928.2-2,PRK05928.2-4,PRK05928.2-6,PRK05928.3-1,PRK05928.3-2,PRK05928.4-1,PRK05928.4-2,PRK05928.4-3,PRK06975.1,PRK07239.1,PRK08811.1,PRK09189.1,HEM4	Shared tetrapyrrole precursor supply.
+B12	cobA_methyl	cobA,cysG,hemX	biosynthesis	precorrin2	activity_model_available	4	4	NF004790.0,NF008173.0,PF04375.21,TIGR01469.1	PRK06136.1,PRK10920.1,HemX,cobA_cysG_Cterm	CobA also denotes an unrelated adenosyltransferase; distinguish by activity.
+B12	cysG	cysG	shared_precursor	precorrin2_fusion	activity_model_available	1	1	NF007922.1	PRK10637.1	Fusion can supply precorrin-2 methylation; siroheme synthesis alone does not prove a B12 pathway.
+B12	sirC	sirC	shared_precursor	sirohydrochlorin	activity_model_available	1	1	NF005223.0	PRK06719.1	Precursor oxidation shared with siroheme synthesis; CysG can provide an alternative fused activity.
+B12	cbiK	cbiK	biosynthesis	early_cobalt	activity_model_available	2	2	NF047852.1,PF06180.17	SiroCoChCbiK,CbiK	Chelatase family homology may not distinguish cobalt from other substrates.
+B12	cbiX	cbiX,cbiX2	biosynthesis	early_cobalt_alternative	family_or_domain_evidence_only	1	1	TIGR02442.1	Cob-chelat-sub	Generic chelatase hits are supporting evidence only.
+B12	cbiL	cbiL	biosynthesis	anaerobic_corrin	activity_model_available	4	4	NF004058.0,NF004059.0,NF004061.0,TIGR01467.1	PRK05576.1-1,PRK05576.1-2,PRK05576.1-4,cobI_cbiL	Early-cobalt methylation. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes.
+B12	cbiH	cbiH	biosynthesis	anaerobic_corrin	family_or_domain_evidence_only	1	1	TIGR01466.1	cobJ_cbiH	Early-cobalt ring-contraction activity. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes.
+B12	cbiF	cbiF	biosynthesis	anaerobic_corrin	activity_model_available	2	2	NF012017.0,TIGR01465.1	PRK15473.1,cobM_cbiF	Early-cobalt methylation. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes.
+B12	cbiG	cbiG	biosynthesis	anaerobic_corrin	activity_model_available	7	7	NF004463.0,NF004464.0,NF004466.0,NF005438.0,NF005439.0,NF005440.0,NF005441.0	PRK05788.1-1,PRK05788.1-2,PRK05788.1-4,PRK07027.1-1,PRK07027.1-3,PRK07027.1-4,PRK07027.1-5	Early-cobalt hydrolysis.
+B12	cbiD	cbiD	biosynthesis	anaerobic_corrin	activity_model_available	3	3	NF000849.0,PF01888.25,TIGR00312.2	PRK00075.1-1,CbiD,cbiD	Early-cobalt methylation.
+B12	cbiJ	cbiJ	biosynthesis	anaerobic_corrin	activity_model_available	6	6	NF005967.0,NF005968.0,NF005969.0,NF005970.0,NF005971.0,TIGR00715.1	PRK08057.1-1,PRK08057.1-2,PRK08057.1-3,PRK08057.1-4,PRK08057.1-5,precor6x_red	Early-cobalt reduction. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes.
+B12	cbiT	cbiT	biosynthesis	anaerobic_corrin	activity_model_available	3	3	NF005640.0,NF006138.0,TIGR02469.1	PRK07402.1,PRK08287.1,CbiT	Methyltransferase/decarboxylation activity; CbiET fusions occur.
+B12	cbiE	cbiE	biosynthesis	anaerobic_corrin	activity_model_available	4	4	NF004454.0,NF004456.0,NF004457.0,TIGR02467.1	PRK05787.1-1,PRK05787.1-4,PRK05787.1-5,CbiE	Early-cobalt methylation; CbiET fusions occur.
+B12	cbiC	cbiC	biosynthesis	anaerobic_corrin	activity_model_available	2	2	NF006137.0,PF02570.22	PRK08286.1,CbiC	Early-cobalt rearrangement; the PF02570 family also covers the aerobic CobH enzyme and requires route context. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes.
+B12	cbiA_cobB	cbiA,cobB	biosynthesis	corrin_diamide	activity_model_available	2	2	NF002204.1,TIGR00379.1	PRK01077.1,cobB	Amidation; exclude unrelated Sir2-family CobB deacetylases.
+B12	cobI	cobI	biosynthesis	aerobic_corrin	activity_model_available	3	3	NF004614.0,NF004647.0,TIGR01467.1	PRK05948.1,PRK05990.1,cobI_cbiL	Late-cobalt route; shared homology with CbiL does not prove both activities.
+B12	cobG	cobG	biosynthesis	aerobic_corrin	activity_model_available	1	1	TIGR02435.1	CobG	Oxygen-dependent ring contraction.
+B12	cobZ_ring	cobZ	biosynthesis	aerobic_corrin_alternative	family_or_domain_evidence_only	2	2	TIGR02484.1,TIGR02485.1	CitB,CobZ_N-term	Distinct from alpha-ribazole phosphatase CobZ; TcuAB homologs need context. Selected TcuA/TcuB-family models also occur outside B12 synthesis; both components, architecture and B12 genomic context must be checked.
+B12	cobJ	cobJ	biosynthesis	aerobic_corrin	activity_model_available	3	3	NF004648.0,NF012022.0,TIGR01466.1	PRK05991.1,PRK15478.1,cobJ_cbiH	Late-cobalt methylation.
+B12	cobM	cobM	biosynthesis	aerobic_corrin	activity_model_available	1	1	TIGR01465.1	cobM_cbiF	Late-cobalt methylation.
+B12	cobF	cobF	biosynthesis	aerobic_corrin	activity_model_available	1	1	TIGR02434.1	CobF	Late-cobalt pathway.
+B12	cobK	cobK	biosynthesis	aerobic_corrin	activity_model_available	1	1	TIGR00715.1	precor6x_red	Late-cobalt reduction.
+B12	cobL	cobL	biosynthesis	aerobic_corrin	family_or_domain_evidence_only	2	2	TIGR02467.1,TIGR02469.1	CbiE,CbiT	Often a fusion related to separate CbiE/CbiT; both domains and route context needed. Both CbiE/CbiT-associated regions and appropriate architecture/context are needed; either domain alone is insufficient.
+B12	cobH	cobH	biosynthesis	aerobic_corrin	activity_model_available	5	5	NF004057.0,NF004619.0,NF004620.0,NF006136.0,PF02570.22	PRK05575.1,PRK05953.1,PRK05954.1,PRK08285.1,CbiC	Late-cobalt rearrangement.
+B12	cobN	cobN	biosynthesis	late_cobalt_chelation	activity_model_available	5	5	NF004644.0,NF004646.0,NF008973.0,PF02514.23,TIGR02257.1	PRK05989.2-2,PRK05989.2-4,PRK12321.1,CobN-Mg_chel,cobalto_cobN	Large chelatase subunit.
+B12	cobS_chelatase	cobS	biosynthesis	late_cobalt_chelation	activity_model_available	1	1	TIGR01650.1	PD_CobS	Distinct from CobS nucleotide-loop assembly enzyme.
+B12	cobT_chelatase	cobT	biosynthesis	late_cobalt_chelation	activity_model_available	1	1	TIGR01651.1	CobT	Distinct from CobT lower-ligand phosphoribosyltransferase.
+B12	cobW	cobW	supporting	cobalt_delivery	activity_model_available	1	1	TIGR02475.1	CobW	Cobalt-delivery/accessory GTPase, not a universal fixed requirement.
+B12	cobR	cobR	biosynthesis	corrin_reduction	no_selected_model	0	0			Reduction before adenosylation; replacement reductases exist.
+B12	cobO	cobO,btuR,cobA	activation	adenosylation	activity_model_available	5	5	NF004637.0,NF005647.0,PF02572.23,TIGR00636.1,TIGR00708.1	PRK05986.1,PRK07413.1,CobA_CobO_BtuR,PduO_Nterm,cobA	Also functions in salvage contexts.
+B12	pduO	pduO	activation	adenosylation_alternative	family_or_domain_evidence_only	1	1	PF01923.25	Cob_adeno_trans	Alternative adenosyltransferase; family/domain evidence needs interpretation.
+B12	eutT	eutT	activation	adenosylation_alternative	activity_model_available	2	2	NF011595.0,PF30419.2	PRK15020.1,EutT_N	Alternative adenosyltransferase family/domain.
+B12	cbiP_cobQ	cbiP,cobQ	biosynthesis	late_common	activity_model_available	2	2	NF001989.1,TIGR00313.1	PRK00784.1,cobQ	Late common amidation reactions.
+B12	pduX	pduX	biosynthesis	aminopropanol_linker	no_selected_model	0	0			Threonine phosphorylation; alternative linker-supply routes occur.
+B12	cobD	cobD	biosynthesis	aminopropanol_linker	activity_model_available	1	1	TIGR01140.1	L_thr_O3P_dcar	Aminopropanol-phosphate production; CobD naming differs among organisms.
+B12	cbiB	cbiB	biosynthesis	nucleotide_loop	activity_model_available	1	1	TIGR00380.1	cobal_cbiB	Aminopropanol-linker attachment.
+B12	cobU	cobU	biosynthesis	nucleotide_loop	activity_model_available	2	2	NF004469.0,PF02283.24	PRK05800.1,CobU	Kinase portion also participates in cobinamide salvage.
+B12	cobS_loop	cobS	biosynthesis	nucleotide_loop	activity_model_available	7	7	NF001276.0,NF001277.0,NF001278.0,NF001279.0,NF001282.0,PF02654.23,TIGR00317.1	PRK00235.1-2,PRK00235.1-3,PRK00235.1-5,PRK00235.2-1,PRK00235.2-4,CobS,cobS	Distinct from CobS chelatase subunit.
+B12	cobC	cobC	biosynthesis	nucleotide_loop	activity_model_available	2	2	NF011580.0,TIGR03162.1	PRK15004.1,ribazole_cobC	Terminal dephosphorylation; no unrelated enzyme substitution based on gene name.
+B12	bluB	bluB	biosynthesis	DMB_oxygen_dependent	activity_model_available	1	1	TIGR02476.1	BluB	DMB lower-ligand synthesis distinguishes cobalamin from other cobamides.
+B12	bzaA	bzaA	biosynthesis	DMB_anaerobic	activity_model_available	1	1	SHELTON2019_BzaA	bzaA630hmm	BzaA/BzaB together or BzaF initiate anaerobic benzimidazole synthesis.
+B12	bzaB	bzaB	biosynthesis	DMB_anaerobic	activity_model_available	2	2	SHELTON2019_BzaB,TIGR04386.1	bzaBhmm,ThiC_like_1	Related to ThiC; do not substitute a ThiC hit.
+B12	bzaC	bzaC	biosynthesis	DMB_anaerobic	review_only_no_native_cutoff	1	0	SHELTON2019_BzaC	bzaCdomainhmmaln	Anaerobic benzimidazole O-methylation. The authors supplied this domain HMM without TC/GA values; it is excluded from all cut_tc libraries. No cutoff was invented.
+B12	bzaD	bzaD	biosynthesis	DMB_anaerobic	activity_model_available	2	2	SHELTON2019_BzaD,TIGR04385.1	bzaDhmmaln,B12_rSAM_cofa1	Benzimidazole methylation.
+B12	bzaE	bzaE	biosynthesis	DMB_anaerobic	activity_model_available	1	1	SHELTON2019_BzaE	bzaEhmmaln	Required for DMB rather than alternative benzimidazolyl cobamides.
+B12	bzaF	bzaF	biosynthesis	DMB_anaerobic_alternative	activity_model_available	1	1	SHELTON2019_BzaF	bzaFhmmaln	Alternative benzimidazole ring-synthesis enzyme.
+B12	cobT_ligand	cobT	biosynthesis	lower_ligand_activation	activity_model_available	4	4	NF000996.0,PF02277.24,TIGR00303.2,TIGR03160.1	PRK00105.1,DBI_PRT,TIGR00303,cobT_DBIPRT	Substrate specificity affects which cobamide is produced.
+B12	cblS	cblS	salvage	ribazole	no_selected_model	0	0			Ribazole salvage, not de novo lower-ligand synthesis.
+B12	cbiZ	cbiZ	salvage	cobamide_remodeling	family_or_domain_evidence_only	1	1	PF01955.26	CbiZ	Remodeling/salvage, not de novo synthesis.

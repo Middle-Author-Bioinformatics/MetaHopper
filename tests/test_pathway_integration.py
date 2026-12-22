@@ -210,12 +210,12 @@ class PathwayTests(unittest.TestCase):
         self.assertEqual(rules,nested/'pathwaygenie_config.json')
         self.assertNotIn('conda',prefix)
 
-    def test_bundled_panel_has_114_verified_profiles_and_three_libraries(self):
+    def test_bundled_panel_includes_verified_vitamin_profiles_and_libraries(self):
         prefix,hmm,rules,extra=backend.runtime_config({})
         result=backend.validate_panel(Path(prefix[-1]),hmm,rules,extra)
-        self.assertEqual(result['profiles'],114)
-        self.assertEqual(result['panel_profiles'],114)
-        self.assertEqual(result['libraries'],3)
+        self.assertEqual(result['profiles'],545)
+        self.assertEqual(result['panel_profiles'],545)
+        self.assertEqual(result['libraries'],3+len(json.loads(rules.read_text())['extra_libraries']))
 
     def test_corrupted_bundled_source_hmm_fails_integrity_check(self):
         prefix,hmm,rules,_=backend.runtime_config({})

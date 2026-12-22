@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Activity-level interpretation for the supplied 114-profile HMM panel; edit with source-backed additions.",
+  "description": "Activity-level amino-acid and B-vitamin panel; alternative vitamin routes and unassayed steps are explicit.",
   "components": {
     "trpA": {
       "label": "trpA",
@@ -379,7 +379,7 @@
     },
     "bioH_activity": {
       "label": "bioH_activity",
-      "assay_scope": "not_assayed",
+      "assay_scope": "targeted",
       "notes": "No sufficiently specific profile in the supplied HMM panel; never code a negative as gene absence."
     },
     "dapC_activity": {
@@ -401,6 +401,651 @@
       "label": "aromatic_aminotransferase_activity",
       "assay_scope": "not_assayed",
       "notes": "No sufficiently specific profile in the supplied HMM panel; never code a negative as gene absence."
+    },
+    "thiC": {
+      "label": "thiC",
+      "assay_scope": "targeted",
+      "notes": "AIR to HMP-P; discriminate ThiC from related Bza enzymes."
+    },
+    "thiD": {
+      "label": "thiD",
+      "assay_scope": "targeted",
+      "notes": "Kinase activities include HMP salvage and do not establish HMP synthesis."
+    },
+    "thiF": {
+      "label": "thiF",
+      "assay_scope": "targeted",
+      "notes": "ThiF activates ThiS; related MoeB/UbaA functions require discrimination."
+    },
+    "thiS": {
+      "label": "thiS",
+      "assay_scope": "targeted",
+      "notes": "Do not substitute a generic sulfur carrier protein or the distinct ThiS-activating enzyme ThiF."
+    },
+    "thiG": {
+      "label": "thiG",
+      "assay_scope": "not_assayed",
+      "notes": "PF05690 is a broad family also containing PdxS/TIM-like proteins; a family hit alone is not proof of ThiG."
+    },
+    "thiamine_iminoacetate": {
+      "label": "thiamine_iminoacetate",
+      "assay_scope": "targeted",
+      "notes": "Alternative to ThiO for the thiazole precursor."
+    },
+    "thiI": {
+      "label": "thiI",
+      "assay_scope": "targeted",
+      "notes": "Shared tRNA sulfur metabolism; participation in thiamine synthesis is lineage-dependent."
+    },
+    "tenI": {
+      "label": "tenI",
+      "assay_scope": "targeted",
+      "notes": "Accessory thiazole-isomerization activity."
+    },
+    "thi4": {
+      "label": "thi4",
+      "assay_scope": "not_assayed",
+      "notes": "Alternative thiazole route; family evidence does not establish bacterial route details."
+    },
+    "thiE": {
+      "label": "thiE",
+      "assay_scope": "targeted",
+      "notes": "Combines pyrimidine and thiazole moieties; PF02581 also contains TenI."
+    },
+    "thiL": {
+      "label": "thiL",
+      "assay_scope": "targeted",
+      "notes": "TMP to TPP; also present in vitamin salvagers."
+    },
+    "thiN_TPK": {
+      "label": "thiN_TPK",
+      "assay_scope": "targeted",
+      "notes": "Thiamine to TPP; distinct from ThiN thiamine-phosphate synthase."
+    },
+    "thiN_synthase": {
+      "label": "thiN_synthase",
+      "assay_scope": "not_assayed",
+      "notes": "Alternative TMP synthase family; bacterial assignment needs context; ThiN name is ambiguous."
+    },
+    "thiK": {
+      "label": "thiK",
+      "assay_scope": "targeted",
+      "notes": "Thiamine phosphorylation does not demonstrate de novo synthesis."
+    },
+    "thiM": {
+      "label": "thiM",
+      "assay_scope": "targeted",
+      "notes": "Salvage of an externally supplied thiazole moiety."
+    },
+    "tenA": {
+      "label": "tenA",
+      "assay_scope": "targeted",
+      "notes": "Pyrimidine salvage; distinguish broad TenA/PqqC family matches."
+    },
+    "dxs": {
+      "label": "dxs",
+      "assay_scope": "targeted",
+      "notes": "Shared precursor metabolism; not vitamin-specific."
+    },
+    "rib_reductase_domain": {
+      "label": "rib_reductase_domain",
+      "assay_scope": "not_assayed",
+      "notes": "TIGR00227 covers the reductase-associated C-terminal region; not proof of the N-terminal deaminase."
+    },
+    "rib_reductase": {
+      "label": "rib_reductase",
+      "assay_scope": "not_assayed",
+      "notes": "Separate reductase may replace a fusion; no generic reductase substitution. RibD fusion models and the separately listed reductase-associated domain provide related evidence; this gap concerns a separately named standalone model."
+    },
+    "rib_phosphatase": {
+      "label": "rib_phosphatase",
+      "assay_scope": "targeted",
+      "notes": "Phosphatases can be nonorthologous and redundant; not a universal single-gene requirement."
+    },
+    "ribF": {
+      "label": "ribF",
+      "assay_scope": "targeted",
+      "notes": "FMN/FAD formation; also retained by riboflavin auxotrophs."
+    },
+    "riboflavin_kinase": {
+      "label": "riboflavin_kinase",
+      "assay_scope": "not_assayed",
+      "notes": "Separate kinase; one domain does not establish FAD synthesis."
+    },
+    "FAD_synthetase": {
+      "label": "FAD_synthetase",
+      "assay_scope": "not_assayed",
+      "notes": "Separate FAD-synthesis activity."
+    },
+    "NAD_iminoaspartate": {
+      "label": "NAD_iminoaspartate",
+      "assay_scope": "targeted",
+      "notes": "Aspartate route to quinolinate."
+    },
+    "nadA": {
+      "label": "nadA",
+      "assay_scope": "targeted",
+      "notes": "Aspartate-derived quinolinate synthesis."
+    },
+    "nadC": {
+      "label": "nadC",
+      "assay_scope": "targeted",
+      "notes": "Quinolinate utilization is shared with quinolinate salvage."
+    },
+    "nadD": {
+      "label": "nadD",
+      "assay_scope": "targeted",
+      "notes": "Shared with nicotinate/nicotinamide salvage."
+    },
+    "nadE": {
+      "label": "nadE",
+      "assay_scope": "targeted",
+      "notes": "Includes ammonia- and glutamine-dependent variants where represented."
+    },
+    "nadK": {
+      "label": "nadK",
+      "assay_scope": "targeted",
+      "notes": "NADP formation is downstream of NAD synthesis."
+    },
+    "kynA": {
+      "label": "kynA",
+      "assay_scope": "targeted",
+      "notes": "Alternative tryptophan-to-quinolinate route."
+    },
+    "kynB": {
+      "label": "kynB",
+      "assay_scope": "targeted",
+      "notes": "Arylformamidase activity may have other physiological roles."
+    },
+    "kmo": {
+      "label": "kmo",
+      "assay_scope": "not_assayed",
+      "notes": "Specific Kmo activity required; generic flavin monooxygenases are insufficient."
+    },
+    "kynU": {
+      "label": "kynU",
+      "assay_scope": "targeted",
+      "notes": "Substrate preference for hydroxykynurenine needs consideration."
+    },
+    "haao": {
+      "label": "haao",
+      "assay_scope": "targeted",
+      "notes": "Shared with aromatic-compound catabolism in some bacteria."
+    },
+    "pncA": {
+      "label": "pncA",
+      "assay_scope": "targeted",
+      "notes": "Salvage activity."
+    },
+    "pncB": {
+      "label": "pncB",
+      "assay_scope": "targeted",
+      "notes": "Salvage activity; some broad family models also cover NadV."
+    },
+    "nadV": {
+      "label": "nadV",
+      "assay_scope": "not_assayed",
+      "notes": "Salvage activity; broad nicotinate/nicotinamide models cannot alone distinguish substrate specificity."
+    },
+    "nadR": {
+      "label": "nadR",
+      "assay_scope": "targeted",
+      "notes": "Full fusion coverage needed for separate enzyme activities."
+    },
+    "panB": {
+      "label": "panB",
+      "assay_scope": "targeted",
+      "notes": "Ketopantoate synthesis from ketoisovalerate."
+    },
+    "panE": {
+      "label": "panE",
+      "assay_scope": "targeted",
+      "notes": "Pantoate formation; alternate reductases occur."
+    },
+    "panG": {
+      "label": "panG",
+      "assay_scope": "not_assayed",
+      "notes": "Do not assume generic reductase homology proves PanG function."
+    },
+    "beta_alanine": {
+      "label": "beta_alanine",
+      "assay_scope": "targeted",
+      "notes": "Beta-alanine precursor synthesis."
+    },
+    "panM": {
+      "label": "panM",
+      "assay_scope": "targeted",
+      "notes": "Accessory PanD maturation factor, not a universal required enzyme."
+    },
+    "panC": {
+      "label": "panC",
+      "assay_scope": "targeted",
+      "notes": "Pantoate plus beta-alanine to pantothenate."
+    },
+    "coaA": {
+      "label": "coaA",
+      "assay_scope": "targeted",
+      "notes": "Alternative pantothenate kinase."
+    },
+    "coaW": {
+      "label": "coaW",
+      "assay_scope": "targeted",
+      "notes": "Alternative pantothenate kinase."
+    },
+    "coaX": {
+      "label": "coaX",
+      "assay_scope": "targeted",
+      "notes": "Fused ligase activity needs separate domain support."
+    },
+    "coaB": {
+      "label": "coaB",
+      "assay_scope": "targeted",
+      "notes": "Two CoA-synthesis activities in one protein."
+    },
+    "coaC": {
+      "label": "coaC",
+      "assay_scope": "targeted",
+      "notes": "Two CoA-synthesis activities in one protein."
+    },
+    "coaD": {
+      "label": "coaD",
+      "assay_scope": "targeted",
+      "notes": "CoA synthesis also occurs in pantothenate salvagers."
+    },
+    "coaE": {
+      "label": "coaE",
+      "assay_scope": "targeted",
+      "notes": "Terminal CoA synthesis; ATP/GTP-dependent models retained where represented."
+    },
+    "epd": {
+      "label": "epd",
+      "assay_scope": "targeted",
+      "notes": "Do not substitute a generic GapA model."
+    },
+    "pdxB": {
+      "label": "pdxB",
+      "assay_scope": "targeted",
+      "notes": "DXP-dependent branch."
+    },
+    "serC": {
+      "label": "serC",
+      "assay_scope": "targeted",
+      "notes": "Shared serine/PLP precursor metabolism; broad transaminase hits need context."
+    },
+    "pdxA": {
+      "label": "pdxA",
+      "assay_scope": "targeted",
+      "notes": "DXP-dependent branch."
+    },
+    "pdxJ": {
+      "label": "pdxJ",
+      "assay_scope": "targeted",
+      "notes": "Combines the two precursor branches."
+    },
+    "pdxH": {
+      "label": "pdxH",
+      "assay_scope": "targeted",
+      "notes": "PNP/PMP to PLP; shared with salvage."
+    },
+    "pdxO": {
+      "label": "pdxO",
+      "assay_scope": "not_assayed",
+      "notes": "Nonorthologous terminal oxidase; no generic oxidoreductase substitution."
+    },
+    "pdxS": {
+      "label": "pdxS",
+      "assay_scope": "targeted",
+      "notes": "DXP-independent synthase; can use free ammonia in some systems."
+    },
+    "pdxT": {
+      "label": "pdxT",
+      "assay_scope": "targeted",
+      "notes": "Glutaminase partner; physiological ammonia supply affects requirement."
+    },
+    "pdxK": {
+      "label": "pdxK",
+      "assay_scope": "targeted",
+      "notes": "Vitamer salvage is not de novo synthesis."
+    },
+    "pdxY": {
+      "label": "pdxY",
+      "assay_scope": "targeted",
+      "notes": "Vitamer salvage is not de novo synthesis."
+    },
+    "bioG": {
+      "label": "bioG",
+      "assay_scope": "not_assayed",
+      "notes": "Family-level evidence; alternative precursor esterase."
+    },
+    "bioJ": {
+      "label": "bioJ",
+      "assay_scope": "not_assayed",
+      "notes": "Alternate precursor esterase; require specific model."
+    },
+    "bioK": {
+      "label": "bioK",
+      "assay_scope": "not_assayed",
+      "notes": "Alternate precursor esterase; do not score generic alpha/beta hydrolase as BioK."
+    },
+    "bioV": {
+      "label": "bioV",
+      "assay_scope": "targeted",
+      "notes": "Alternate precursor esterase."
+    },
+    "bioI": {
+      "label": "bioI",
+      "assay_scope": "not_assayed",
+      "notes": "Pimeloyl-precursor supply; generic P450 models are insufficient."
+    },
+    "bioW": {
+      "label": "bioW",
+      "assay_scope": "targeted",
+      "notes": "Pimelate activation alone does not demonstrate pimelate production."
+    },
+    "bioZ": {
+      "label": "bioZ",
+      "assay_scope": "not_assayed",
+      "notes": "Specialized KAS-III family; generic FabH is not proof of BioZ."
+    },
+    "bioE": {
+      "label": "bioE",
+      "assay_scope": "not_assayed",
+      "notes": "Newer fatty-acyl oxidative-cleavage route; generic ferritin-like proteins are insufficient."
+    },
+    "bioL": {
+      "label": "bioL",
+      "assay_scope": "not_assayed",
+      "notes": "Regulatory context only, not a biosynthetic enzyme."
+    },
+    "birA": {
+      "label": "birA",
+      "assay_scope": "targeted",
+      "notes": "Biotin attaches to biotin-carboxyl-carrier proteins, not generic acyl-carrier protein; ligase alone cannot establish synthesis."
+    },
+    "folate_GTPCH": {
+      "label": "folate_GTPCH",
+      "assay_scope": "targeted",
+      "notes": "First pterin-branch reaction."
+    },
+    "folQ": {
+      "label": "folQ",
+      "assay_scope": "targeted",
+      "notes": "Alternative phosphatases occur; lack of one gene is not proof of missing chemistry."
+    },
+    "folB": {
+      "label": "folB",
+      "assay_scope": "targeted",
+      "notes": "Aldolase step."
+    },
+    "folB2": {
+      "label": "folB2",
+      "assay_scope": "not_assayed",
+      "notes": "Specific alternate activity; generic PTPS/QueD proteins are insufficient."
+    },
+    "folK": {
+      "label": "folK",
+      "assay_scope": "targeted",
+      "notes": "Activated pterin synthesis."
+    },
+    "pabA": {
+      "label": "pabA",
+      "assay_scope": "targeted",
+      "notes": "Shared PabA/TrpG glutaminase models need catalytic-partner/context support."
+    },
+    "pabB": {
+      "label": "pabB",
+      "assay_scope": "targeted",
+      "notes": "Chorismate to aminodeoxychorismate."
+    },
+    "pabC": {
+      "label": "pabC",
+      "assay_scope": "targeted",
+      "notes": "PABA formation."
+    },
+    "folP": {
+      "label": "folP",
+      "assay_scope": "targeted",
+      "notes": "Combines pterin and PABA branches."
+    },
+    "folC": {
+      "label": "folC",
+      "assay_scope": "targeted",
+      "notes": "Some models represent bifunctional synthesis/polyglutamylation."
+    },
+    "folA": {
+      "label": "folA",
+      "assay_scope": "targeted",
+      "notes": "DHFR activity; biochemical substrate specificity and alternate reductases matter."
+    },
+    "folM": {
+      "label": "folM",
+      "assay_scope": "targeted",
+      "notes": "FolM primary activity alone does not establish physiological DHFR replacement."
+    },
+    "hemA_C5": {
+      "label": "hemA_C5",
+      "assay_scope": "targeted",
+      "notes": "Shared tetrapyrrole precursor supply; not B12-specific."
+    },
+    "hemL": {
+      "label": "hemL",
+      "assay_scope": "targeted",
+      "notes": "Shared tetrapyrrole precursor supply."
+    },
+    "hemA_C4": {
+      "label": "hemA_C4",
+      "assay_scope": "targeted",
+      "notes": "Alternative ALA route; HemA symbol is ambiguous across lineages."
+    },
+    "hemB": {
+      "label": "hemB",
+      "assay_scope": "targeted",
+      "notes": "Shared with heme/chlorophyll and other tetrapyrroles."
+    },
+    "hemC": {
+      "label": "hemC",
+      "assay_scope": "targeted",
+      "notes": "Shared tetrapyrrole precursor supply."
+    },
+    "hemD": {
+      "label": "hemD",
+      "assay_scope": "targeted",
+      "notes": "Shared tetrapyrrole precursor supply."
+    },
+    "cobA_methyl": {
+      "label": "cobA_methyl",
+      "assay_scope": "targeted",
+      "notes": "CobA also denotes an unrelated adenosyltransferase; distinguish by activity."
+    },
+    "sirC": {
+      "label": "sirC",
+      "assay_scope": "targeted",
+      "notes": "Fusion can supply precorrin-2 methylation; siroheme synthesis alone does not prove a B12 pathway."
+    },
+    "B12_cobalt_insertion": {
+      "label": "B12_cobalt_insertion",
+      "assay_scope": "targeted",
+      "notes": "Chelatase family homology may not distinguish cobalt from other substrates."
+    },
+    "corrin_C20_methylase": {
+      "label": "corrin_C20_methylase",
+      "assay_scope": "targeted",
+      "notes": "Early-cobalt methylation. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes."
+    },
+    "corrin_C17_methylase": {
+      "label": "corrin_C17_methylase",
+      "assay_scope": "targeted",
+      "notes": "Early-cobalt ring-contraction activity. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes."
+    },
+    "corrin_C11_methylase": {
+      "label": "corrin_C11_methylase",
+      "assay_scope": "targeted",
+      "notes": "Early-cobalt methylation. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes."
+    },
+    "cbiG": {
+      "label": "cbiG",
+      "assay_scope": "targeted",
+      "notes": "Early-cobalt hydrolysis."
+    },
+    "cbiD": {
+      "label": "cbiD",
+      "assay_scope": "targeted",
+      "notes": "Early-cobalt methylation."
+    },
+    "corrin_6A_reduction": {
+      "label": "corrin_6A_reduction",
+      "assay_scope": "targeted",
+      "notes": "Early-cobalt reduction. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes."
+    },
+    "cbiT": {
+      "label": "cbiT",
+      "assay_scope": "targeted",
+      "notes": "Methyltransferase/decarboxylation activity; CbiET fusions occur."
+    },
+    "cbiE": {
+      "label": "cbiE",
+      "assay_scope": "targeted",
+      "notes": "Early-cobalt methylation; CbiET fusions occur."
+    },
+    "corrin_8_mutase": {
+      "label": "corrin_8_mutase",
+      "assay_scope": "targeted",
+      "notes": "Early-cobalt rearrangement; the PF02570 family also covers the aerobic CobH enzyme and requires route context. Shared homolog-family evidence with the aerobic counterpart; use pathway context and do not count one hit as two enzymes."
+    },
+    "cbiA_cobB": {
+      "label": "cbiA_cobB",
+      "assay_scope": "targeted",
+      "notes": "Amidation; exclude unrelated Sir2-family CobB deacetylases."
+    },
+    "cobG": {
+      "label": "cobG",
+      "assay_scope": "targeted",
+      "notes": "Oxygen-dependent ring contraction."
+    },
+    "cobZ_ring": {
+      "label": "cobZ_ring",
+      "assay_scope": "not_assayed",
+      "notes": "Distinct from alpha-ribazole phosphatase CobZ; TcuAB homologs need context. Selected TcuA/TcuB-family models also occur outside B12 synthesis; both components, architecture and B12 genomic context must be checked."
+    },
+    "cobF": {
+      "label": "cobF",
+      "assay_scope": "targeted",
+      "notes": "Late-cobalt pathway."
+    },
+    "cobN": {
+      "label": "cobN",
+      "assay_scope": "targeted",
+      "notes": "Large chelatase subunit."
+    },
+    "cobS_chelatase": {
+      "label": "cobS_chelatase",
+      "assay_scope": "targeted",
+      "notes": "Distinct from CobS nucleotide-loop assembly enzyme."
+    },
+    "cobT_chelatase": {
+      "label": "cobT_chelatase",
+      "assay_scope": "targeted",
+      "notes": "Distinct from CobT lower-ligand phosphoribosyltransferase."
+    },
+    "cobW": {
+      "label": "cobW",
+      "assay_scope": "targeted",
+      "notes": "Cobalt-delivery/accessory GTPase, not a universal fixed requirement."
+    },
+    "cobR": {
+      "label": "cobR",
+      "assay_scope": "not_assayed",
+      "notes": "Reduction before adenosylation; replacement reductases exist."
+    },
+    "B12_adenosylation": {
+      "label": "B12_adenosylation",
+      "assay_scope": "targeted",
+      "notes": "Also functions in salvage contexts."
+    },
+    "cbiP_cobQ": {
+      "label": "cbiP_cobQ",
+      "assay_scope": "targeted",
+      "notes": "Late common amidation reactions."
+    },
+    "pduX": {
+      "label": "pduX",
+      "assay_scope": "not_assayed",
+      "notes": "Threonine phosphorylation; alternative linker-supply routes occur."
+    },
+    "cobD": {
+      "label": "cobD",
+      "assay_scope": "targeted",
+      "notes": "Aminopropanol-phosphate production; CobD naming differs among organisms."
+    },
+    "cbiB": {
+      "label": "cbiB",
+      "assay_scope": "targeted",
+      "notes": "Aminopropanol-linker attachment."
+    },
+    "cobU": {
+      "label": "cobU",
+      "assay_scope": "targeted",
+      "notes": "Kinase portion also participates in cobinamide salvage."
+    },
+    "cobS_loop": {
+      "label": "cobS_loop",
+      "assay_scope": "targeted",
+      "notes": "Distinct from CobS chelatase subunit."
+    },
+    "cobC": {
+      "label": "cobC",
+      "assay_scope": "targeted",
+      "notes": "Terminal dephosphorylation; no unrelated enzyme substitution based on gene name."
+    },
+    "bluB": {
+      "label": "bluB",
+      "assay_scope": "targeted",
+      "notes": "DMB lower-ligand synthesis distinguishes cobalamin from other cobamides."
+    },
+    "bzaA": {
+      "label": "bzaA",
+      "assay_scope": "targeted",
+      "notes": "BzaA/BzaB together or BzaF initiate anaerobic benzimidazole synthesis."
+    },
+    "bzaB": {
+      "label": "bzaB",
+      "assay_scope": "targeted",
+      "notes": "Related to ThiC; do not substitute a ThiC hit."
+    },
+    "bzaC": {
+      "label": "bzaC",
+      "assay_scope": "not_assayed",
+      "notes": "Anaerobic benzimidazole O-methylation. The authors supplied this domain HMM without TC/GA values; it is excluded from all cut_tc libraries. No cutoff was invented."
+    },
+    "bzaD": {
+      "label": "bzaD",
+      "assay_scope": "targeted",
+      "notes": "Benzimidazole methylation."
+    },
+    "bzaE": {
+      "label": "bzaE",
+      "assay_scope": "targeted",
+      "notes": "Required for DMB rather than alternative benzimidazolyl cobamides."
+    },
+    "bzaF": {
+      "label": "bzaF",
+      "assay_scope": "targeted",
+      "notes": "Alternative benzimidazole ring-synthesis enzyme."
+    },
+    "cobT_ligand": {
+      "label": "cobT_ligand",
+      "assay_scope": "targeted",
+      "notes": "Substrate specificity affects which cobamide is produced."
+    },
+    "cblS": {
+      "label": "cblS",
+      "assay_scope": "not_assayed",
+      "notes": "Ribazole salvage, not de novo lower-ligand synthesis."
+    },
+    "cbiZ": {
+      "label": "cbiZ",
+      "assay_scope": "not_assayed",
+      "notes": "Remodeling/salvage, not de novo synthesis."
     }
   },
   "model_rules": {
@@ -1534,6 +2179,4186 @@
       "context_only": true,
       "min_hmm_coverage": 0.0,
       "notes": "Host ornithine aminotransferase, EC 2.6.1.13, from panel (b). TIGR01885 includes bacterial and eukaryotic sequences and is cross-referenced by reviewed insect OAT entries. PF00202 is only a broad supporting class-III aminotransferase domain."
+    },
+    "NF000734.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF000736.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF000738.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF000740.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF000741.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF000744.0": {
+      "target": "hemA_C5",
+      "components": [
+        "hemA_C5"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamyl-tRNA reductase"
+    },
+    "NF000750.0": {
+      "target": "hemA_C5",
+      "components": [
+        "hemA_C5"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamyl-tRNA reductase"
+    },
+    "NF000814.0": {
+      "target": "ribH",
+      "components": [
+        "ribH"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 6,7-dimethyl-8-ribityllumazine synthase"
+    },
+    "NF000818.0": {
+      "target": "hemL",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; glutamate-1-semialdehyde 2,1-aminomutase"
+    },
+    "NF000839.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF000840.1": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF000841.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF000842.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF000843.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF000845.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF000846.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF000849.0": {
+      "target": "cbiD",
+      "components": [
+        "cbiD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-5B (C(1))-methyltransferase"
+    },
+    "NF000996.0": {
+      "target": "cobT_ligand",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; nicotinate-nucleotide--dimethylbenzimidazole phosphoribosyltransferase"
+    },
+    "NF001276.0": {
+      "target": "cobS_loop",
+      "components": [
+        "cobS_loop"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylcobinamide-GDP ribazoletransferase"
+    },
+    "NF001277.0": {
+      "target": "cobS_loop",
+      "components": [
+        "cobS_loop"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylcobinamide-GDP ribazoletransferase"
+    },
+    "NF001278.0": {
+      "target": "cobS_loop",
+      "components": [
+        "cobS_loop"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylcobinamide-GDP ribazoletransferase"
+    },
+    "NF001279.0": {
+      "target": "cobS_loop",
+      "components": [
+        "cobS_loop"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylcobinamide-GDP ribazoletransferase"
+    },
+    "NF001282.0": {
+      "target": "cobS_loop",
+      "components": [
+        "cobS_loop"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylcobinamide-GDP ribazoletransferase"
+    },
+    "NF001309.0": {
+      "target": "pdxB",
+      "components": [
+        "pdxB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 4-phosphoerythronate dehydrogenase PdxB"
+    },
+    "NF001452.0": {
+      "target": "panB",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 3-methyl-2-oxobutanoate hydroxymethyltransferase"
+    },
+    "NF001591.0": {
+      "target": "ribA",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; GTP cyclohydrolase II RibA"
+    },
+    "NF001838.0": {
+      "target": "nadK",
+      "components": [
+        "nadK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) kinase"
+    },
+    "NF001909.0": {
+      "target": "hemA_C5",
+      "components": [
+        "hemA_C5"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamyl-tRNA reductase"
+    },
+    "NF001979.1": {
+      "target": "nadE",
+      "components": [
+        "nadE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) synthase"
+    },
+    "NF001985.0": {
+      "target": "coaD",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; pantetheine-phosphate adenylyltransferase"
+    },
+    "NF001989.1": {
+      "target": "cbiP_cobQ",
+      "components": [
+        "cbiP_cobQ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobyric acid synthase"
+    },
+    "NF002048.0": {
+      "target": "nadE",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; NAD(+) synthase"
+    },
+    "NF002202.0": {
+      "target": "hemC",
+      "components": [
+        "hemC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; hydroxymethylbilane synthase"
+    },
+    "NF002204.1": {
+      "target": "cbiA_cobB",
+      "components": [
+        "cbiA_cobB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobyrinic acid a,c-diamide synthase CobB"
+    },
+    "NF002306.0": {
+      "target": "nadK",
+      "components": [
+        "nadK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) kinase"
+    },
+    "NF002360.0": {
+      "target": "bioW",
+      "components": [
+        "bioW"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 6-carboxyhexanoate--CoA ligase"
+    },
+    "NF002520.0": {
+      "target": "pdxA",
+      "components": [
+        "pdxA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 4-hydroxythreonine-4-phosphate dehydrogenase PdxA"
+    },
+    "NF002579.0": {
+      "target": "nadK",
+      "components": [
+        "nadK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) kinase"
+    },
+    "NF002727.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF002730.0": {
+      "target": "nadE",
+      "components": [
+        "nadE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) synthase"
+    },
+    "NF002731.0": {
+      "target": "nadK",
+      "components": [
+        "nadK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) kinase"
+    },
+    "NF002732.0": {
+      "target": "nadK",
+      "components": [
+        "nadK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) kinase"
+    },
+    "NF002744.0": {
+      "target": "pdxA",
+      "components": [
+        "pdxA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 4-hydroxythreonine-4-phosphate dehydrogenase PdxA"
+    },
+    "NF002841.0": {
+      "target": "serC",
+      "components": [
+        "serC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphoserine transaminase"
+    },
+    "NF002879.0": {
+      "target": "coaE",
+      "components": [
+        "coaE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; dephospho-CoA kinase"
+    },
+    "NF002893.0": {
+      "target": "nadK",
+      "components": [
+        "nadK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) kinase"
+    },
+    "NF002904.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF002992.0": {
+      "target": "pdxA",
+      "components": [
+        "pdxA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 4-hydroxythreonine-4-phosphate dehydrogenase PdxA"
+    },
+    "NF003040.0": {
+      "target": "pdxA",
+      "components": [
+        "pdxA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 4-hydroxythreonine-4-phosphate dehydrogenase"
+    },
+    "NF003215.0": {
+      "target": "pdxS",
+      "components": [
+        "pdxS"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxal 5'-phosphate synthase lyase subunit PdxS"
+    },
+    "NF003557.0": {
+      "target": "ilvC",
+      "components": [
+        "ilvC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; ketol-acid reductoisomerase"
+    },
+    "NF003623.0": {
+      "target": "pdxJ",
+      "components": [
+        "pdxJ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxine 5'-phosphate synthase"
+    },
+    "NF003624.0": {
+      "target": "pdxJ",
+      "components": [
+        "pdxJ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxine 5'-phosphate synthase"
+    },
+    "NF003625.0": {
+      "target": "pdxJ",
+      "components": [
+        "pdxJ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxine 5'-phosphate synthase"
+    },
+    "NF003626.0": {
+      "target": "pdxJ",
+      "components": [
+        "pdxJ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxine 5'-phosphate synthase"
+    },
+    "NF003627.0": {
+      "target": "pdxJ",
+      "components": [
+        "pdxJ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxine 5'-phosphate synthase"
+    },
+    "NF003699.0": {
+      "target": "pdxA",
+      "components": [
+        "pdxA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 4-hydroxythreonine-4-phosphate dehydrogenase PdxA"
+    },
+    "NF003704.0": {
+      "target": "pncB",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; nicotinate phosphoribosyltransferase"
+    },
+    "NF003764.0": {
+      "target": "serC",
+      "components": [
+        "serC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 3-phosphoserine/phosphohydroxythreonine transaminase"
+    },
+    "NF003933.0": {
+      "target": "dxs",
+      "components": [
+        "dxs"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 1-deoxy-D-xylulose-5-phosphate synthase"
+    },
+    "NF004057.0": {
+      "target": "corrin_8_mutase",
+      "components": [
+        "corrin_8_mutase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-8X methylmutase"
+    },
+    "NF004058.0": {
+      "target": "corrin_C20_methylase",
+      "components": [
+        "corrin_C20_methylase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-factor II C(20)-methyltransferase"
+    },
+    "NF004059.0": {
+      "target": "corrin_C20_methylase",
+      "components": [
+        "corrin_C20_methylase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-factor II C(20)-methyltransferase"
+    },
+    "NF004061.0": {
+      "target": "corrin_C20_methylase",
+      "components": [
+        "corrin_C20_methylase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-factor II C(20)-methyltransferase"
+    },
+    "NF004158.0": {
+      "target": "ribF",
+      "components": [
+        "ribF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional riboflavin kinase/FAD synthetase"
+    },
+    "NF004159.0": {
+      "target": "ribF",
+      "components": [
+        "ribF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional riboflavin kinase/FAD synthetase"
+    },
+    "NF004160.0": {
+      "target": "ribF",
+      "components": [
+        "ribF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional riboflavin kinase/FAD synthetase"
+    },
+    "NF004161.0": {
+      "target": "ribF",
+      "components": [
+        "ribF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional riboflavin kinase/FAD synthetase"
+    },
+    "NF004162.0": {
+      "target": "ribF",
+      "components": [
+        "ribF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional riboflavin kinase/FAD synthetase"
+    },
+    "NF004163.0": {
+      "target": "ribF",
+      "components": [
+        "ribF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional riboflavin kinase/FAD synthetase"
+    },
+    "NF004231.0": {
+      "target": "pdxS",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; pyridoxal 5'-phosphate synthase"
+    },
+    "NF004350.0": {
+      "target": "thiL",
+      "components": [
+        "thiL"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine-phosphate kinase"
+    },
+    "NF004351.0": {
+      "target": "thiL",
+      "components": [
+        "thiL"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine-phosphate kinase"
+    },
+    "NF004354.0": {
+      "target": "thiL",
+      "components": [
+        "thiL"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine-phosphate kinase"
+    },
+    "NF004395.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004398.0": {
+      "target": "pdxY",
+      "components": [
+        "pdxY"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxal kinase PdxY"
+    },
+    "NF004454.0": {
+      "target": "cbiE",
+      "components": [
+        "cbiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-7 (C(5))-methyltransferase"
+    },
+    "NF004456.0": {
+      "target": "cbiE",
+      "components": [
+        "cbiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-7 (C(5))-methyltransferase"
+    },
+    "NF004457.0": {
+      "target": "cbiE",
+      "components": [
+        "cbiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-7 (C(5))-methyltransferase"
+    },
+    "NF004463.0": {
+      "target": "cbiG",
+      "components": [
+        "cbiG"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin 5A hydrolase"
+    },
+    "NF004464.0": {
+      "target": "cbiG",
+      "components": [
+        "cbiG"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin 5A hydrolase"
+    },
+    "NF004466.0": {
+      "target": "cbiG",
+      "components": [
+        "cbiG"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin 5A hydrolase"
+    },
+    "NF004469.0": {
+      "target": "cobU",
+      "components": [
+        "cobU"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional adenosylcobinamide kinase/adenosylcobinamide-phosphate guanylyltransferase"
+    },
+    "NF004530.0": {
+      "target": "pabB",
+      "components": [
+        "pabB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase component I"
+    },
+    "NF004582.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004583.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004584.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004585.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004586.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004588.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004589.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004590.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004592.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004593.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004594.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF004608.1": {
+      "target": "bioF",
+      "components": [
+        "bioF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 8-amino-7-oxononanoate synthase"
+    },
+    "NF004614.0": {
+      "target": "corrin_C20_methylase",
+      "components": [
+        "corrin_C20_methylase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-2 C(20)-methyltransferase"
+    },
+    "NF004619.0": {
+      "target": "corrin_8_mutase",
+      "components": [
+        "corrin_8_mutase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-8X methylmutase"
+    },
+    "NF004620.0": {
+      "target": "corrin_8_mutase",
+      "components": [
+        "corrin_8_mutase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-8X methylmutase"
+    },
+    "NF004624.0": {
+      "target": "bioA",
+      "components": [
+        "bioA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylmethionine--8-amino-7-oxononanoate transaminase"
+    },
+    "NF004637.0": {
+      "target": "B12_adenosylation",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; cob(I)yrinic acid a,c-diamide adenosyltransferase"
+    },
+    "NF004644.0": {
+      "target": "cobN",
+      "components": [
+        "cobN"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobaltochelatase subunit CobN"
+    },
+    "NF004646.0": {
+      "target": "cobN",
+      "components": [
+        "cobN"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobaltochelatase subunit CobN"
+    },
+    "NF004647.0": {
+      "target": "corrin_C20_methylase",
+      "components": [
+        "corrin_C20_methylase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-2 C(20)-methyltransferase"
+    },
+    "NF004648.0": {
+      "target": "corrin_C17_methylase",
+      "components": [
+        "corrin_C17_methylase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-3B C(17)-methyltransferase"
+    },
+    "NF004761.0": {
+      "target": "pabC",
+      "components": [
+        "pabC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate lyase"
+    },
+    "NF004790.0": {
+      "target": "cobA_methyl",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; uroporphyrinogen-III C-methyltransferase"
+    },
+    "NF004820.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; L-aspartate oxidase"
+    },
+    "NF004856.0": {
+      "target": "hemL",
+      "components": [
+        "hemL"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamate-1-semialdehyde 2,1-aminomutase"
+    },
+    "NF005066.0": {
+      "target": "folM",
+      "components": [
+        "folM"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; dihydromonapterin reductase"
+    },
+    "NF005080.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF005087.0": {
+      "target": "panE",
+      "components": [
+        "panE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-dehydropantoate 2-reductase"
+    },
+    "NF005088.0": {
+      "target": "panE",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 2-dehydropantoate 2-reductase"
+    },
+    "NF005089.0": {
+      "target": "panE",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 2-dehydropantoate 2-reductase"
+    },
+    "NF005090.0": {
+      "target": "panE",
+      "components": [
+        "panE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-dehydropantoate 2-reductase"
+    },
+    "NF005091.0": {
+      "target": "panE",
+      "components": [
+        "panE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-dehydropantoate 2-reductase"
+    },
+    "NF005093.0": {
+      "target": "panE",
+      "components": [
+        "panE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-dehydropantoate 2-reductase"
+    },
+    "NF005094.0": {
+      "target": "panE",
+      "components": [
+        "panE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-dehydropantoate 2-reductase"
+    },
+    "NF005223.0": {
+      "target": "sirC",
+      "components": [
+        "sirC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-2 dehydrogenase"
+    },
+    "NF005231.0": {
+      "target": "coaB",
+      "components": [
+        "coaB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphopantothenate--cysteine ligase"
+    },
+    "NF005271.0": {
+      "target": "pabA",
+      "components": [
+        "pabA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase component II"
+    },
+    "NF005405.0": {
+      "target": "birA",
+      "components": [
+        "birA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; biotin--[acetyl-CoA-carboxylase] ligase"
+    },
+    "NF005410.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF005411.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; fused uroporphyrinogen-III synthase HemD/membrane protein HemX"
+    },
+    "NF005438.0": {
+      "target": "cbiG",
+      "components": [
+        "cbiG"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalamin biosynthesis protein CbiG"
+    },
+    "NF005439.0": {
+      "target": "cbiG",
+      "components": [
+        "cbiG"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalamin biosynthesis protein CbiG"
+    },
+    "NF005440.0": {
+      "target": "cbiG",
+      "components": [
+        "cbiG"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalamin biosynthesis protein CbiG"
+    },
+    "NF005441.0": {
+      "target": "cbiG",
+      "components": [
+        "cbiG"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalamin biosynthesis protein CbiG"
+    },
+    "NF005443.0": {
+      "target": "bioA",
+      "components": [
+        "bioA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylmethionine--8-amino-7-oxononanoate transaminase"
+    },
+    "NF005486.0": {
+      "target": "pabB",
+      "components": [
+        "pabB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase component I"
+    },
+    "NF005519.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide adenylyltransferase"
+    },
+    "NF005529.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF005536.0": {
+      "target": "ribA",
+      "components": [
+        "ribA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; GTP cyclohydrolase II"
+    },
+    "NF005568.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF005636.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; L-aspartate oxidase"
+    },
+    "NF005640.0": {
+      "target": "cbiT",
+      "components": [
+        "cbiT"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-6Y C5,15-methyltransferase subunit CbiT"
+    },
+    "NF005647.0": {
+      "target": "B12_adenosylation",
+      "components": [
+        "B12_adenosylation"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cob(I)yrinic acid a,c-diamide adenosyltransferase"
+    },
+    "NF005698.0": {
+      "target": "pabB",
+      "components": [
+        "pabB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase component I"
+    },
+    "NF005701.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; L-aspartate oxidase"
+    },
+    "NF005799.0": {
+      "target": "pabA",
+      "components": [
+        "pabA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate/anthranilate synthase component II"
+    },
+    "NF005800.0": {
+      "target": "pabC",
+      "components": [
+        "pabC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate lyase"
+    },
+    "NF005819.0": {
+      "target": "tenI",
+      "components": [
+        "tenI"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiazole tautomerase TenI"
+    },
+    "NF005849.0": {
+      "target": "pabA",
+      "components": [
+        "pabA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate/anthranilate synthase component II"
+    },
+    "NF005867.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; L-aspartate oxidase"
+    },
+    "NF005886.0": {
+      "target": "pabC",
+      "components": [
+        "pabC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate lyase"
+    },
+    "NF005887.0": {
+      "target": "pabC",
+      "components": [
+        "pabC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate lyase"
+    },
+    "NF005888.0": {
+      "target": "pabC",
+      "components": [
+        "pabC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate lyase"
+    },
+    "NF005940.0": {
+      "target": "bioA",
+      "components": [
+        "bioA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylmethionine--8-amino-7-oxononanoate transaminase"
+    },
+    "NF005946.0": {
+      "target": "pabA",
+      "components": [
+        "pabA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase component 2"
+    },
+    "NF005967.0": {
+      "target": "corrin_6A_reduction",
+      "components": [
+        "corrin_6A_reduction"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-6A reductase"
+    },
+    "NF005968.0": {
+      "target": "corrin_6A_reduction",
+      "components": [
+        "corrin_6A_reduction"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-6A reductase"
+    },
+    "NF005969.0": {
+      "target": "corrin_6A_reduction",
+      "components": [
+        "corrin_6A_reduction"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-6A reductase"
+    },
+    "NF005970.0": {
+      "target": "corrin_6A_reduction",
+      "components": [
+        "corrin_6A_reduction"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-6A reductase"
+    },
+    "NF005971.0": {
+      "target": "corrin_6A_reduction",
+      "components": [
+        "corrin_6A_reduction"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-6A reductase"
+    },
+    "NF005978.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; L-aspartate oxidase"
+    },
+    "NF005988.0": {
+      "target": "nadR",
+      "components": [
+        "nadR"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; multifunctional transcriptional regulator/nicotinamide-nucleotide adenylyltransferase/ribosylnicotinamide kinase NadR"
+    },
+    "NF006034.0": {
+      "target": "pdxK",
+      "components": [
+        "pdxK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxine/pyridoxal/pyridoxamine kinase"
+    },
+    "NF006083.0": {
+      "target": "panE",
+      "components": [
+        "panE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-dehydropantoate 2-reductase"
+    },
+    "NF006136.0": {
+      "target": "corrin_8_mutase",
+      "components": [
+        "corrin_8_mutase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-8X methylmutase"
+    },
+    "NF006137.0": {
+      "target": "corrin_8_mutase",
+      "components": [
+        "corrin_8_mutase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-8 methylmutase"
+    },
+    "NF006138.0": {
+      "target": "cbiT",
+      "components": [
+        "cbiT"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; decarboxylating cobalt-precorrin-6B (C(15))-methyltransferase"
+    },
+    "NF006294.0": {
+      "target": "birA",
+      "components": [
+        "birA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; biotin--[acetyl-CoA-carboxylase] ligase"
+    },
+    "NF006308.0": {
+      "target": "bioB",
+      "components": [
+        "bioB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; biotin synthase"
+    },
+    "NF006346.0": {
+      "target": "thiD",
+      "components": [
+        "thiD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional hydroxymethylpyrimidine kinase/phosphomethylpyrimidine kinase"
+    },
+    "NF006395.0": {
+      "target": "thiF",
+      "components": [
+        "thiF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; sulfur carrier protein ThiS adenylyltransferase ThiF"
+    },
+    "NF006415.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF006454.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF006456.0": {
+      "target": "ribA",
+      "components": [
+        "ribA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; GTP cyclohydrolase II RibA"
+    },
+    "NF006462.0": {
+      "target": "pabA",
+      "components": [
+        "pabA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate/anthranilate synthase component II"
+    },
+    "NF006479.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nicotinamide nucleotide adenylyltransferase"
+    },
+    "NF006563.0": {
+      "target": "pabB",
+      "components": [
+        "pabB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase component I"
+    },
+    "NF006567.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; L-aspartate oxidase"
+    },
+    "NF006621.0": {
+      "target": "hemD",
+      "components": [
+        "hemD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III synthase"
+    },
+    "NF006629.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF006694.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF006695.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF006696.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF006697.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF006698.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF006762.1": {
+      "target": "hemB",
+      "components": [
+        "hemB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; porphobilinogen synthase"
+    },
+    "NF006763.1": {
+      "target": "thiC",
+      "components": [
+        "thiC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphomethylpyrimidine synthase ThiC"
+    },
+    "NF006767.1": {
+      "target": "ribC",
+      "components": [
+        "ribC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; riboflavin synthase"
+    },
+    "NF006803.0": {
+      "target": "ribBA",
+      "components": [
+        "ribA",
+        "ribB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional 3,4-dihydroxy-2-butanone-4-phosphate synthase/GTP cyclohydrolase II"
+    },
+    "NF006804.0": {
+      "target": "ribBA",
+      "components": [
+        "ribA",
+        "ribB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional 3,4-dihydroxy-2-butanone 4-phosphate synthase/GTP cyclohydrolase II"
+    },
+    "NF006805.0": {
+      "target": "ribBA",
+      "components": [
+        "ribA",
+        "ribB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional 3,4-dihydroxy-2-butanone-4-phosphate synthase/GTP cyclohydrolase II"
+    },
+    "NF006806.0": {
+      "target": "ribBA",
+      "components": [
+        "ribA",
+        "ribB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional 3,4-dihydroxy-2-butanone-4-phosphate synthase/GTP cyclohydrolase II"
+    },
+    "NF006824.0": {
+      "target": "folate_GTPCH",
+      "components": [
+        "folate_GTPCH"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; GTP cyclohydrolase I FolE"
+    },
+    "NF006825.1": {
+      "target": "folate_GTPCH",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; GTP cyclohydrolase I FolE"
+    },
+    "NF006826.0": {
+      "target": "folate_GTPCH",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; GTP cyclohydrolase I FolE"
+    },
+    "NF006830.1": {
+      "target": "thiM",
+      "components": [
+        "thiM"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; hydroxyethylthiazole kinase"
+    },
+    "NF006878.0": {
+      "target": "nadA",
+      "components": [
+        "nadA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; quinolinate synthase NadA"
+    },
+    "NF006882.0": {
+      "target": "nadA",
+      "components": [
+        "nadA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; quinolinate synthase NadA"
+    },
+    "NF006884.0": {
+      "target": "nadA",
+      "components": [
+        "nadA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; quinolinate synthase NadA"
+    },
+    "NF006961.0": {
+      "target": "folQ",
+      "components": [
+        "folQ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; dihydroneopterin triphosphate diphosphatase"
+    },
+    "NF007070.0": {
+      "target": "thiDE",
+      "components": [
+        "thiD",
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; multifunctional thiamine-phosphate pyrophosphorylase/synthase/phosphomethylpyrimidine kinase"
+    },
+    "NF007595.0": {
+      "target": "folK",
+      "components": [
+        "folK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-amino-4-hydroxy-6-hydroxymethyldihydropteridine diphosphokinase"
+    },
+    "NF007610.0": {
+      "target": "bioC",
+      "components": [
+        "bioC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; malonyl-ACP O-methyltransferase BioC"
+    },
+    "NF007620.0": {
+      "target": "thiK",
+      "components": [
+        "thiK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine kinase"
+    },
+    "NF007674.0": {
+      "target": "bioH_activity",
+      "components": [
+        "bioH_activity"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pimeloyl-ACP methyl ester esterase BioH"
+    },
+    "NF007922.1": {
+      "target": "cysG",
+      "components": [
+        "cobA_methyl",
+        "sirC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; siroheme synthase CysG"
+    },
+    "NF008018.0": {
+      "target": "rib_phosphatase",
+      "components": [
+        "rib_phosphatase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 5-amino-6-(5-phospho-D-ribitylamino)uracil phosphatase YigB"
+    },
+    "NF008037.0": {
+      "target": "folA",
+      "components": [
+        "folA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type 3 dihydrofolate reductase"
+    },
+    "NF008052.0": {
+      "target": "ribD",
+      "components": [
+        "ribD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional diaminohydroxyphosphoribosylaminopyrimidine deaminase/5-amino-6-(5-phosphoribosylamino)uracil reductase RibD"
+    },
+    "NF008064.0": {
+      "target": "folate_GTPCH",
+      "components": [
+        "folate_GTPCH"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type 2 GTP cyclohydrolase I"
+    },
+    "NF008101.0": {
+      "target": "folC",
+      "components": [
+        "folC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional tetrahydrofolate synthase/dihydrofolate synthase"
+    },
+    "NF008173.0": {
+      "target": "cobA_methyl",
+      "components": [
+        "cobA_methyl"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; uroporphyrinogen-III C-methyltransferase"
+    },
+    "NF008614.0": {
+      "target": "folB",
+      "components": [
+        "folB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional dihydroneopterin aldolase/7,8-dihydroneopterin epimerase"
+    },
+    "NF008623.0": {
+      "target": "pncA",
+      "components": [
+        "pncA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional nicotinamidase/pyrazinamidase"
+    },
+    "NF008625.0": {
+      "target": "folP",
+      "components": [
+        "folP"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; dihydropteroate synthase"
+    },
+    "NF008846.0": {
+      "target": "birA",
+      "components": [
+        "birA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional biotin--[acetyl-CoA-carboxylase] ligase/biotin operon repressor BirA"
+    },
+    "NF008847.0": {
+      "target": "birA",
+      "components": [
+        "birA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional biotin--[acetyl-CoA-carboxylase] ligase/biotin operon repressor BirA"
+    },
+    "NF008848.0": {
+      "target": "birA",
+      "components": [
+        "birA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional biotin--[acetyl-CoA-carboxylase] ligase/biotin operon repressor BirA"
+    },
+    "NF008849.0": {
+      "target": "birA",
+      "components": [
+        "birA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional biotin--[acetyl-CoA-carboxylase] ligase/biotin operon repressor BirA"
+    },
+    "NF008850.0": {
+      "target": "birA",
+      "components": [
+        "birA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional biotin--[acetyl-CoA-carboxylase] ligase/biotin operon repressor BirA"
+    },
+    "NF008933.0": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine phosphate synthase"
+    },
+    "NF008968.0": {
+      "target": "dxs",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 1-deoxy-D-xylulose-5-phosphate synthase"
+    },
+    "NF008973.0": {
+      "target": "cobN",
+      "components": [
+        "cobN"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobaltochelatase subunit CobN"
+    },
+    "NF009055.0": {
+      "target": "hemL",
+      "components": [
+        "hemL"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamate-1-semialdehyde 2,1-aminomutase"
+    },
+    "NF009077.0": {
+      "target": "pdxK",
+      "components": [
+        "pdxK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxine/pyridoxal/pyridoxamine kinase"
+    },
+    "NF009078.0": {
+      "target": "thiD",
+      "components": [
+        "thiD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional hydroxymethylpyrimidine kinase/phosphomethylpyrimidine kinase"
+    },
+    "NF009084.0": {
+      "target": "ribH",
+      "components": [
+        "ribH"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 6,7-dimethyl-8-ribityllumazine synthase"
+    },
+    "NF009112.0": {
+      "target": "serC",
+      "components": [
+        "serC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphoserine transaminase"
+    },
+    "NF009131.0": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "NF009132.0": {
+      "target": "ribBA",
+      "components": [
+        "ribA",
+        "ribB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional 3,4-dihydroxy-2-butanone-4-phosphate synthase/GTP cyclohydrolase II"
+    },
+    "NF009259.0": {
+      "target": "thiD",
+      "components": [
+        "thiD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional hydroxymethylpyrimidine kinase/phosphomethylpyrimidine kinase"
+    },
+    "NF009566.0": {
+      "target": "ribC",
+      "components": [
+        "ribC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; riboflavin synthase subunit alpha"
+    },
+    "NF009763.0": {
+      "target": "haao",
+      "components": [
+        "haao"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 3-hydroxyanthranilate 3,4-dioxygenase"
+    },
+    "NF009825.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aspartate dehydrogenase"
+    },
+    "NF009826.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aspartate dehydrogenase"
+    },
+    "NF009827.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aspartate dehydrogenase"
+    },
+    "NF009828.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; aspartate dehydrogenase"
+    },
+    "NF009829.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; aspartate dehydrogenase"
+    },
+    "NF009830.0": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aspartate dehydrogenase"
+    },
+    "NF009842.0": {
+      "target": "coaW",
+      "components": [
+        "coaW"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type II pantothenate kinase"
+    },
+    "NF009843.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009844.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009845.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009846.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009847.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009848.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009849.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009850.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009851.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009853.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009854.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009855.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009861.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009862.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional biotin--[acetyl-CoA-carboxylase] ligase/type III pantothenate kinase"
+    },
+    "NF009863.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009864.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009865.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009866.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009867.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009868.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009869.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009870.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009872.0": {
+      "target": "coaX",
+      "components": [
+        "coaX"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type III pantothenate kinase"
+    },
+    "NF009895.0": {
+      "target": "thiC",
+      "components": [
+        "thiC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphomethylpyrimidine synthase ThiC"
+    },
+    "NF009923.0": {
+      "target": "hemB",
+      "components": [
+        "hemB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; porphobilinogen synthase"
+    },
+    "NF009940.0": {
+      "target": "ilvC",
+      "components": [
+        "ilvC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; ketol-acid reductoisomerase"
+    },
+    "NF010004.0": {
+      "target": "panC",
+      "components": [
+        "panC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional pantoate--beta-alanine ligase/(d)CMP kinase"
+    },
+    "NF010050.0": {
+      "target": "pdxT",
+      "components": [
+        "pdxT"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamine amidotransferase subunit PdxT"
+    },
+    "NF010058.0": {
+      "target": "epd",
+      "components": [
+        "epd"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; erythrose-4-phosphate dehydrogenase"
+    },
+    "NF010200.1": {
+      "target": "folate_GTPCH",
+      "components": [
+        "folate_GTPCH"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; GTP cyclohydrolase FolE2"
+    },
+    "NF010365.0": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nicotinamide nucleotide adenylyltransferase"
+    },
+    "NF010548.0": {
+      "target": "hemA_C5",
+      "components": [
+        "hemA_C5"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamyl-tRNA reductase"
+    },
+    "NF010587.0": {
+      "target": "nadE",
+      "components": [
+        "nadE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD+ synthase"
+    },
+    "NF010588.0": {
+      "target": "nadE",
+      "components": [
+        "nadE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD+ synthase"
+    },
+    "NF010626.1": {
+      "target": "ribBA",
+      "components": [
+        "ribA",
+        "ribB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional 3,4-dihydroxy-2-butanone-4-phosphate synthase/GTP cyclohydrolase II"
+    },
+    "NF010677.0": {
+      "target": "nadK",
+      "components": [
+        "nadK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) kinase"
+    },
+    "NF010679.0": {
+      "target": "nadK",
+      "components": [
+        "nadK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; NAD(+) kinase"
+    },
+    "NF010692.0": {
+      "target": "folK",
+      "components": [
+        "folK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-amino-4-hydroxy-6-hydroxymethyldihydropteridine diphosphokinase"
+    },
+    "NF011301.0": {
+      "target": "thiD",
+      "components": [
+        "thiD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional hydroxymethylpyrimidine kinase/phosphomethylpyrimidine kinase"
+    },
+    "NF011580.0": {
+      "target": "cobC",
+      "components": [
+        "cobC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylcobalamin/alpha-ribazole phosphatase"
+    },
+    "NF011595.0": {
+      "target": "B12_adenosylation",
+      "components": [
+        "B12_adenosylation"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; ethanolamine utilization cob(I)yrinic acid a,c-diamide adenosyltransferase EutT"
+    },
+    "NF011966.0": {
+      "target": "pdxB",
+      "components": [
+        "pdxB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 4-phosphoerythronate dehydrogenase PdxB"
+    },
+    "NF012009.0": {
+      "target": "pabB",
+      "components": [
+        "pabB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase component 1"
+    },
+    "NF012017.0": {
+      "target": "corrin_C11_methylase",
+      "components": [
+        "corrin_C11_methylase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-4 methyltransferase"
+    },
+    "NF012022.0": {
+      "target": "corrin_C17_methylase",
+      "components": [
+        "corrin_C17_methylase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-3B C(17)-methyltransferase"
+    },
+    "NF012208.0": {
+      "target": "folA",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; bifunctional dihydropteridine reductase/dihydrofolate reductase TmpR"
+    },
+    "NF033213.1": {
+      "target": "panM",
+      "components": [
+        "panM"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aspartate 1-decarboxylase autocleavage activator PanM"
+    },
+    "NF033473.1": {
+      "target": "folA",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; trimethoprim-sensitive dihydrofolate reductase"
+    },
+    "NF033854.1": {
+      "target": "bioV",
+      "components": [
+        "bioV"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pimelyl-ACP methyl ester esterase BioV"
+    },
+    "NF045966.1": {
+      "target": "rib_phosphatase",
+      "components": [
+        "rib_phosphatase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; YcsE-related riboflavin metabolism phosphatase"
+    },
+    "NF047852.1": {
+      "target": "B12_cobalt_insertion",
+      "components": [
+        "B12_cobalt_insertion"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; sirohydrochlorin cobaltochelatase"
+    },
+    "NF047860.1": {
+      "target": "folC",
+      "components": [
+        "folC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional tetrahydrofolate synthase/dihydrofolate synthase"
+    },
+    "PF00186.26": {
+      "target": "folA",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; dihydrofolate reductase"
+    },
+    "PF00809.30": {
+      "target": "folP",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; dihydropteroate synthase"
+    },
+    "PF00885.26": {
+      "target": "ribH",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 6,7-dimethyl-8-ribityllumazine synthase"
+    },
+    "PF00925.27": {
+      "target": "ribA",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; GTP cyclohydrolase II"
+    },
+    "PF00926.26": {
+      "target": "ribB",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 3,4-dihydroxy-2-butanone-4-phosphate synthase"
+    },
+    "PF01121.27": {
+      "target": "coaE",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; dephospho-CoA kinase"
+    },
+    "PF01227.29": {
+      "target": "folate_GTPCH",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; GTP cyclohydrolase I"
+    },
+    "PF01288.27": {
+      "target": "folK",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 2-amino-4-hydroxy-6-hydroxymethyldihydropteridine diphosphokinase"
+    },
+    "PF01687.25": {
+      "target": "riboflavin_kinase",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; riboflavin kinase"
+    },
+    "PF01888.25": {
+      "target": "cbiD",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; cobalt-precorrin-5B (C(1))-methyltransferase"
+    },
+    "PF01923.25": {
+      "target": "B12_adenosylation",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; Cobalamin adenosyltransferase"
+    },
+    "PF01946.24": {
+      "target": "thi4",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; Thi4 family"
+    },
+    "PF01955.26": {
+      "target": "cbiZ",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; adenosylcobinamide amidohydrolase"
+    },
+    "PF01964.26": {
+      "target": "thiC",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; phosphomethylpyrimidine synthase ThiC"
+    },
+    "PF02110.21": {
+      "target": "thiM",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; hydroxyethylthiazole kinase"
+    },
+    "PF02152.25": {
+      "target": "folB",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; dihydroneopterin aldolase"
+    },
+    "PF02261.24": {
+      "target": "beta_alanine",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; aspartate 1-decarboxylase"
+    },
+    "PF02277.24": {
+      "target": "cobT_ligand",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; nicotinate-nucleotide--dimethylbenzimidazole phosphoribosyltransferase"
+    },
+    "PF02283.24": {
+      "target": "cobU",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; bifunctional adenosylcobinamide kinase/adenosylcobinamide-phosphate guanylyltransferase"
+    },
+    "PF02445.23": {
+      "target": "nadA",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; quinolinate synthase NadA"
+    },
+    "PF02514.23": {
+      "target": "cobN",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; cobaltochelatase subunit CobN"
+    },
+    "PF02548.23": {
+      "target": "panB",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 3-methyl-2-oxobutanoate hydroxymethyltransferase"
+    },
+    "PF02569.23": {
+      "target": "panC",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; pantoate--beta-alanine ligase"
+    },
+    "PF02570.22": {
+      "target": "corrin_8_mutase",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; precorrin-8X methylmutase"
+    },
+    "PF02572.23": {
+      "target": "B12_adenosylation",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; cob(I)yrinic acid a,c-diamide adenosyltransferase"
+    },
+    "PF02581.24": {
+      "target": "thiE",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; thiamine phosphate synthase"
+    },
+    "PF02602.22": {
+      "target": "hemD",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; uroporphyrinogen-III synthase"
+    },
+    "PF02654.23": {
+      "target": "cobS_loop",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; adenosylcobinamide-GDP ribazoletransferase"
+    },
+    "PF03309.22": {
+      "target": "coaX",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; type III pantothenate kinase"
+    },
+    "PF03740.22": {
+      "target": "pdxJ",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; pyridoxine 5'-phosphate synthase"
+    },
+    "PF03744.20": {
+      "target": "bioW",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 6-carboxyhexanoate--CoA ligase"
+    },
+    "PF04166.19": {
+      "target": "pdxA",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 4-hydroxythreonine-4-phosphate dehydrogenase PdxA"
+    },
+    "PF04301.21": {
+      "target": "bioG",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; pimeloyl-ACP methyl esterase BioG family protein"
+    },
+    "PF04375.21": {
+      "target": "cobA_methyl",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; uroporphyrinogen-III C-methyltransferase"
+    },
+    "PF05690.21": {
+      "target": "thiG",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; Thiazole biosynthesis protein ThiG"
+    },
+    "PF06180.17": {
+      "target": "B12_cobalt_insertion",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; sirohydrochlorin cobaltochelatase"
+    },
+    "PF06574.20": {
+      "target": "FAD_synthetase",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; FAD synthetase"
+    },
+    "PF08543.19": {
+      "target": "thiD",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; bifunctional hydroxymethylpyrimidine kinase/phosphomethylpyrimidine kinase"
+    },
+    "PF10120.16": {
+      "target": "thiN_synthase",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; thiamine-phosphate synthase family protein"
+    },
+    "PF18127.7": {
+      "target": "nadV",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; nicotinamide phosphoribosyltransferase domain-containing protein"
+    },
+    "PF30419.2": {
+      "target": "B12_adenosylation",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; Corrinoid adenosyltransferase EutT N-terminal domain"
+    },
+    "SHELTON2019_BzaA": {
+      "target": "bzaA",
+      "components": [
+        "bzaA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "published gene-family profile; source study/context limits apply; BzaA anaerobic benzimidazole lower-ligand biosynthesis"
+    },
+    "SHELTON2019_BzaB": {
+      "target": "bzaB",
+      "components": [
+        "bzaB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "published gene-family profile; source study/context limits apply; BzaB anaerobic benzimidazole lower-ligand biosynthesis"
+    },
+    "SHELTON2019_BzaD": {
+      "target": "bzaD",
+      "components": [
+        "bzaD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "published gene-family profile; source study/context limits apply; BzaD anaerobic benzimidazole lower-ligand biosynthesis"
+    },
+    "SHELTON2019_BzaE": {
+      "target": "bzaE",
+      "components": [
+        "bzaE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "published gene-family profile; source study/context limits apply; BzaE anaerobic benzimidazole lower-ligand biosynthesis"
+    },
+    "SHELTON2019_BzaF": {
+      "target": "bzaF",
+      "components": [
+        "bzaF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "published gene-family profile; source study/context limits apply; BzaF anaerobic benzimidazole lower-ligand biosynthesis"
+    },
+    "TIGR00018.1": {
+      "target": "panC",
+      "components": [
+        "panC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pantoate--beta-alanine ligase"
+    },
+    "TIGR00063.1": {
+      "target": "folate_GTPCH",
+      "components": [
+        "folate_GTPCH"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; GTP cyclohydrolase I FolE"
+    },
+    "TIGR00078.1": {
+      "target": "nadC",
+      "components": [
+        "nadC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; carboxylating nicotinate-nucleotide diphosphorylase"
+    },
+    "TIGR00083.1": {
+      "target": "ribF",
+      "components": [
+        "ribF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; riboflavin biosynthesis protein RibF"
+    },
+    "TIGR00097.1": {
+      "target": "thiD",
+      "components": [
+        "thiD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; bifunctional hydroxymethylpyrimidine kinase/phosphomethylpyrimidine kinase"
+    },
+    "TIGR00121.1": {
+      "target": "birA",
+      "components": [
+        "birA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; biotin--[acetyl-CoA-carboxylase] ligase"
+    },
+    "TIGR00152.1": {
+      "target": "coaE",
+      "components": [
+        "coaE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; dephospho-CoA kinase"
+    },
+    "TIGR00190.1": {
+      "target": "thiC",
+      "components": [
+        "thiC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphomethylpyrimidine synthase"
+    },
+    "TIGR00204.1": {
+      "target": "dxs",
+      "components": [
+        "dxs"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 1-deoxy-D-xylulose-5-phosphate synthase"
+    },
+    "TIGR00212.1": {
+      "target": "hemC",
+      "components": [
+        "hemC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; hydroxymethylbilane synthase"
+    },
+    "TIGR00222.1": {
+      "target": "panB",
+      "components": [
+        "panB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 3-methyl-2-oxobutanoate hydroxymethyltransferase"
+    },
+    "TIGR00223.1": {
+      "target": "beta_alanine",
+      "components": [
+        "beta_alanine"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aspartate 1-decarboxylase"
+    },
+    "TIGR00227.1": {
+      "target": "rib_reductase_domain",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; riboflavin-specific deaminase C-terminal domain"
+    },
+    "TIGR00303.2": {
+      "target": "cobT_ligand",
+      "components": [
+        "cobT_ligand"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate mononucleotide-dependent phosphoribosyltransferase CobT"
+    },
+    "TIGR00312.2": {
+      "target": "cbiD",
+      "components": [
+        "cbiD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalt-precorrin-5B (C(1))-methyltransferase CbiD"
+    },
+    "TIGR00313.1": {
+      "target": "cbiP_cobQ",
+      "components": [
+        "cbiP_cobQ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobyric acid synthase CobQ"
+    },
+    "TIGR00317.1": {
+      "target": "cobS_loop",
+      "components": [
+        "cobS_loop"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylcobinamide-GDP ribazoletransferase"
+    },
+    "TIGR00342.1": {
+      "target": "thiI",
+      "components": [
+        "thiI"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; tRNA uracil 4-sulfurtransferase ThiI"
+    },
+    "TIGR00343.1": {
+      "target": "pdxS",
+      "components": [
+        "pdxS"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxal 5'-phosphate synthase lyase subunit PdxS"
+    },
+    "TIGR00379.1": {
+      "target": "cbiA_cobB",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; cobyrinic/hydrogenobyrinic acid a,c-diamide synthase"
+    },
+    "TIGR00380.1": {
+      "target": "cbiB",
+      "components": [
+        "cbiB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; adenosylcobinamide-phosphate synthase CbiB"
+    },
+    "TIGR00482.1": {
+      "target": "nadD",
+      "components": [
+        "nadD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate (nicotinamide) nucleotide adenylyltransferase"
+    },
+    "TIGR00521.1": {
+      "target": "coaBC",
+      "components": [
+        "coaB",
+        "coaC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; bifunctional phosphopantothenoylcysteine decarboxylase/phosphopantothenate--cysteine ligase CoaBC"
+    },
+    "TIGR00525.1": {
+      "target": "folB",
+      "components": [
+        "folB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; dihydroneopterin aldolase"
+    },
+    "TIGR00550.1": {
+      "target": "nadA",
+      "components": [
+        "nadA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; quinolinate synthase NadA"
+    },
+    "TIGR00551.1": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; L-aspartate oxidase"
+    },
+    "TIGR00552.1": {
+      "target": "nadE",
+      "components": [
+        "nadE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; NAD(+) synthase"
+    },
+    "TIGR00553.1": {
+      "target": "pabB",
+      "components": [
+        "pabB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase component I"
+    },
+    "TIGR00554.2": {
+      "target": "coaA",
+      "components": [
+        "coaA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type I pantothenate kinase"
+    },
+    "TIGR00555.1": {
+      "target": "coaW",
+      "components": [
+        "coaW"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; type II pantothenate kinase"
+    },
+    "TIGR00557.1": {
+      "target": "pdxA",
+      "components": [
+        "pdxA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 4-hydroxythreonine-4-phosphate dehydrogenase PdxA"
+    },
+    "TIGR00558.3": {
+      "target": "pdxH",
+      "components": [
+        "pdxH"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxamine 5'-phosphate oxidase"
+    },
+    "TIGR00559.1": {
+      "target": "pdxJ",
+      "components": [
+        "pdxJ"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxine 5'-phosphate synthase"
+    },
+    "TIGR00636.1": {
+      "target": "B12_adenosylation",
+      "components": [
+        "B12_adenosylation"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; cob(I)yrinic acid a,c-diamide adenosyltransferase"
+    },
+    "TIGR00671.1": {
+      "target": "coaX",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; type III pantothenate kinase"
+    },
+    "TIGR00687.1": {
+      "target": "pdxY",
+      "components": [
+        "pdxY"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxal kinase"
+    },
+    "TIGR00693.1": {
+      "target": "thiE",
+      "components": [
+        "thiE"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; thiamine phosphate synthase"
+    },
+    "TIGR00694.1": {
+      "target": "thiM",
+      "components": [
+        "thiM"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; hydroxyethylthiazole kinase"
+    },
+    "TIGR00708.1": {
+      "target": "B12_adenosylation",
+      "components": [
+        "B12_adenosylation"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cob(I)yrinic acid a,c-diamide adenosyltransferase"
+    },
+    "TIGR00713.1": {
+      "target": "hemL",
+      "components": [
+        "hemL"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamate-1-semialdehyde 2,1-aminomutase"
+    },
+    "TIGR00715.1": {
+      "target": "corrin_6A_reduction",
+      "components": [
+        "corrin_6A_reduction"
+      ],
+      "target_call": "shared_family",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-6A reductase"
+    },
+    "TIGR00745.1": {
+      "target": "panE",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; 2-dehydropantoate 2-reductase"
+    },
+    "TIGR01035.1": {
+      "target": "hemA_C5",
+      "components": [
+        "hemA_C5"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glutamyl-tRNA reductase"
+    },
+    "TIGR01140.1": {
+      "target": "cobD",
+      "components": [
+        "cobD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; threonine-phosphate decarboxylase CobD"
+    },
+    "TIGR01204.1": {
+      "target": "bioW",
+      "components": [
+        "bioW"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 6-carboxyhexanoate--CoA ligase"
+    },
+    "TIGR01364.1": {
+      "target": "serC",
+      "components": [
+        "serC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphoserine transaminase"
+    },
+    "TIGR01365.1": {
+      "target": "serC",
+      "components": [
+        "serC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphoserine transaminase"
+    },
+    "TIGR01366.1": {
+      "target": "serC",
+      "components": [
+        "serC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphoserine transaminase"
+    },
+    "TIGR01378.1": {
+      "target": "thiN_TPK",
+      "components": [
+        "thiN_TPK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine diphosphokinase"
+    },
+    "TIGR01379.1": {
+      "target": "thiL",
+      "components": [
+        "thiL"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine-phosphate kinase"
+    },
+    "TIGR01465.1": {
+      "target": "corrin_C11_methylase",
+      "components": [
+        "corrin_C11_methylase"
+      ],
+      "target_call": "shared_family",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-4 C(11)-methyltransferase"
+    },
+    "TIGR01466.1": {
+      "target": "corrin_C17_methylase",
+      "components": [
+        "corrin_C17_methylase"
+      ],
+      "target_call": "shared_family",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; precorrin-3B C(17)-methyltransferase"
+    },
+    "TIGR01467.1": {
+      "target": "corrin_C20_methylase",
+      "components": [
+        "corrin_C20_methylase"
+      ],
+      "target_call": "shared_family",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-2 C(20)-methyltransferase"
+    },
+    "TIGR01469.1": {
+      "target": "cobA_methyl",
+      "components": [
+        "cobA_methyl"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; uroporphyrinogen-III C-methyltransferase"
+    },
+    "TIGR01496.1": {
+      "target": "folP",
+      "components": [
+        "folP"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; dihydropteroate synthase"
+    },
+    "TIGR01498.1": {
+      "target": "folK",
+      "components": [
+        "folK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-amino-4-hydroxy-6-hydroxymethyldihydropteridine diphosphokinase"
+    },
+    "TIGR01499.1": {
+      "target": "folC",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; bifunctional protein FolC"
+    },
+    "TIGR01510.1": {
+      "target": "coaD",
+      "components": [
+        "coaD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pantetheine-phosphate adenylyltransferase"
+    },
+    "TIGR01513.1": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "TIGR01514.1": {
+      "target": "pncB",
+      "components": [
+        "pncB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate phosphoribosyltransferase"
+    },
+    "TIGR01532.1": {
+      "target": "epd",
+      "components": [
+        "epd"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; erythrose-4-phosphate dehydrogenase"
+    },
+    "TIGR01650.1": {
+      "target": "cobS_chelatase",
+      "components": [
+        "cobS_chelatase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobaltochelatase subunit CobS"
+    },
+    "TIGR01651.1": {
+      "target": "cobT_chelatase",
+      "components": [
+        "cobT_chelatase"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobaltochelatase subunit CobT"
+    },
+    "TIGR01683.1": {
+      "target": "thiS",
+      "components": [
+        "thiS"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; sulfur carrier protein ThiS"
+    },
+    "TIGR01738.1": {
+      "target": "bioH_activity",
+      "components": [
+        "bioH_activity"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pimeloyl-ACP methyl ester esterase BioH"
+    },
+    "TIGR01814.1": {
+      "target": "kynU",
+      "components": [
+        "kynU"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; kynureninase"
+    },
+    "TIGR01821.1": {
+      "target": "hemA_C4",
+      "components": [
+        "hemA_C4"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; 5-aminolevulinate synthase"
+    },
+    "TIGR01823.1": {
+      "target": "pabAB",
+      "components": [
+        "pabA",
+        "pabB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.85,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase"
+    },
+    "TIGR01824.1": {
+      "target": "pabB",
+      "components": [
+        "pabB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate synthase, component I"
+    },
+    "TIGR02113.1": {
+      "target": "coaC",
+      "components": [
+        "coaC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphopantothenoylcysteine decarboxylase"
+    },
+    "TIGR02114.1": {
+      "target": "coaB",
+      "components": [
+        "coaB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; phosphopantothenate--cysteine ligase"
+    },
+    "TIGR02257.1": {
+      "target": "cobN",
+      "components": [
+        "cobN"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobaltochelatase subunit CobN"
+    },
+    "TIGR02351.2": {
+      "target": "thiamine_iminoacetate",
+      "components": [
+        "thiamine_iminoacetate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 2-iminoacetate synthase ThiH"
+    },
+    "TIGR02352.1": {
+      "target": "thiamine_iminoacetate",
+      "components": [
+        "thiamine_iminoacetate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; glycine oxidase ThiO"
+    },
+    "TIGR02354.1": {
+      "target": "thiF",
+      "components": [
+        "thiF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine biosynthesis protein ThiF"
+    },
+    "TIGR02356.1": {
+      "target": "thiF",
+      "components": [
+        "thiF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiazole biosynthesis adenylyltransferase ThiF"
+    },
+    "TIGR02434.1": {
+      "target": "cobF",
+      "components": [
+        "cobF"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-6A synthase (deacetylating)"
+    },
+    "TIGR02435.1": {
+      "target": "cobG",
+      "components": [
+        "cobG"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; precorrin-3B synthase"
+    },
+    "TIGR02442.1": {
+      "target": "B12_cobalt_insertion",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; putative cobaltochelatase"
+    },
+    "TIGR02467.1": {
+      "target": "cbiE",
+      "components": [
+        "cbiE"
+      ],
+      "target_call": "shared_family",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; precorrin-6y C5,15-methyltransferase (decarboxylating) subunit CbiE"
+    },
+    "TIGR02469.1": {
+      "target": "cbiT",
+      "components": [
+        "cbiT"
+      ],
+      "target_call": "shared_family",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; precorrin-6Y C5,15-methyltransferase (decarboxylating) subunit CbiT"
+    },
+    "TIGR02475.1": {
+      "target": "cobW",
+      "components": [
+        "cobW"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; cobalamin biosynthesis protein CobW"
+    },
+    "TIGR02476.1": {
+      "target": "bluB",
+      "components": [
+        "bluB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 5,6-dimethylbenzimidazole synthase"
+    },
+    "TIGR02484.1": {
+      "target": "cobZ_ring",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; tricarballylate utilization 4Fe-4S protein TcuB"
+    },
+    "TIGR02485.1": {
+      "target": "cobZ_ring",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; FAD-dependent tricarballylate dehydrogenase TcuA"
+    },
+    "TIGR02721.1": {
+      "target": "thiK",
+      "components": [
+        "thiK"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiamine kinase"
+    },
+    "TIGR03035.1": {
+      "target": "kynB",
+      "components": [
+        "kynB"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; arylformamidase"
+    },
+    "TIGR03036.1": {
+      "target": "kynA",
+      "components": [
+        "kynA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; tryptophan 2,3-dioxygenase"
+    },
+    "TIGR03037.1": {
+      "target": "haao",
+      "components": [
+        "haao"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; 3-hydroxyanthranilate 3,4-dioxygenase"
+    },
+    "TIGR03160.1": {
+      "target": "cobT_ligand",
+      "components": [
+        "cobT_ligand"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; nicotinate-nucleotide--dimethylbenzimidazole phosphoribosyltransferase"
+    },
+    "TIGR03162.1": {
+      "target": "cobC",
+      "components": [
+        "cobC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; alpha-ribazole phosphatase"
+    },
+    "TIGR03461.1": {
+      "target": "pabC",
+      "components": [
+        "pabC"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aminodeoxychorismate lyase"
+    },
+    "TIGR03799.1": {
+      "target": "beta_alanine",
+      "components": [
+        "beta_alanine"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxal-dependent aspartate 1-decarboxylase PanP"
+    },
+    "TIGR03800.1": {
+      "target": "pdxT",
+      "components": [
+        "pdxT"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; pyridoxal 5'-phosphate synthase glutaminase subunit PdxT"
+    },
+    "TIGR03855.1": {
+      "target": "NAD_iminoaspartate",
+      "components": [
+        "NAD_iminoaspartate"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; aspartate dehydrogenase"
+    },
+    "TIGR04271.1": {
+      "target": "thiI",
+      "components": [
+        "thiI"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "activity-associated domain; check protein architecture; thiazole biosynthesis protein"
+    },
+    "TIGR04306.1": {
+      "target": "tenA",
+      "components": [
+        "tenA"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; thiaminase II"
+    },
+    "TIGR04385.1": {
+      "target": "bzaD",
+      "components": [
+        "bzaD"
+      ],
+      "target_call": "specific",
+      "context_only": false,
+      "min_hmm_coverage": 0.6,
+      "notes": "source-annotated activity model; taxon/domain coverage still matters; B12 lower ligand biosynthesis radical SAM protein BzaD"
+    },
+    "TIGR04386.1": {
+      "target": "bzaB",
+      "components": [],
+      "target_call": "domain_only",
+      "context_only": true,
+      "min_hmm_coverage": 0.6,
+      "notes": "family_or_domain; activity/context review needed; B12 lower ligand biosynthesis ThiC-like protein BzaB"
     }
   },
   "pathways": [
@@ -1680,22 +6505,34 @@
         "ribH",
         "ribC"
       ],
-      "extra_components": [],
+      "extra_components": [
+        "rib_reductase_domain",
+        "rib_reductase",
+        "rib_phosphatase",
+        "ribF",
+        "riboflavin_kinase",
+        "FAD_synthetase"
+      ],
       "target_genes": [
         "ribA",
         "ribB",
         "ribD",
         "ribC",
-        "ribH"
+        "ribH",
+        "ribF",
+        "ribBA",
+        "rib_phosphatase"
       ],
       "notes": "Bacterial-type route from GTP and ribulose-5-phosphate. RibD is bifunctional; conservative coverage is required for its fusion model.",
-      "route_scope": "Selected conventional reactions between stated pathway substrates and products; alternative routes are not exhaustive."
+      "route_scope": "Selected conventional reactions between stated pathway substrates and products; alternative routes are not exhaustive.",
+      "vitamin": "B2"
     },
     {
       "id": "biotin",
       "label": "biotin",
       "scored_components": [
         "bioC",
+        "bioH_activity",
         "bioF",
         "bioA",
         "bioD",
@@ -1709,16 +6546,32 @@
         "bioD",
         "bioB"
       ],
-      "extra_components": [],
+      "extra_components": [
+        "bioG",
+        "bioJ",
+        "bioK",
+        "bioV",
+        "bioI",
+        "bioW",
+        "bioZ",
+        "bioE",
+        "bioL",
+        "birA"
+      ],
       "target_genes": [
         "bioA",
         "bioB",
         "bioC",
         "bioD",
-        "bioF"
+        "bioF",
+        "bioW",
+        "birA",
+        "bioH_activity",
+        "bioV"
       ],
-      "notes": "BioC-dependent route with central fatty-acid synthesis assumed. BioH is unassayed; other pimelate supply routes are outside scope.",
-      "route_scope": "Selected conventional reactions between stated pathway substrates and products; alternative routes are not exhaustive."
+      "notes": "BioC/BioH-dependent precursor route followed by BioF/A/D/B. BioH is now assayed; alternative precursor enzymes are shown separately and do not become universal required genes.",
+      "route_scope": "Selected conventional reactions between stated pathway substrates and products; alternative routes are not exhaustive.",
+      "vitamin": "B7"
     },
     {
       "id": "chorismate",
@@ -1937,6 +6790,1031 @@
       ],
       "notes": "One nonacetylated ornithine transamination reaction, not a complete ornithine pathway. A bin hit does not identify its taxonomic source as the insect host.",
       "route_scope": "Selected conventional reactions between stated pathway substrates and products; alternative routes are not exhaustive."
+    },
+    {
+      "id": "thiamine",
+      "label": "Thiamine (B1; ThiG route to TMP)",
+      "vitamin": "B1",
+      "scored_components": [
+        "thiC",
+        "thiD",
+        "thiF",
+        "thiS",
+        "thiamine_iminoacetate",
+        "thiE"
+      ],
+      "route_components": [
+        "thiC",
+        "thiD",
+        "thiF",
+        "thiS",
+        "thiG",
+        "thiamine_iminoacetate",
+        "thiE"
+      ],
+      "extra_components": [
+        "thiI",
+        "tenI",
+        "thi4",
+        "thiL",
+        "thiN_TPK",
+        "thiN_synthase",
+        "thiK",
+        "thiM",
+        "tenA",
+        "dxs"
+      ],
+      "target_genes": [
+        "thiE",
+        "dxs",
+        "thiL",
+        "tenI",
+        "thiD",
+        "thiF",
+        "thiC",
+        "thiM",
+        "thiDE",
+        "thiK",
+        "thiI",
+        "thiN_TPK",
+        "thiS",
+        "thiamine_iminoacetate",
+        "tenA"
+      ],
+      "notes": "ThiH or ThiO supplies iminoacetate. ThiG family evidence remains unassayed for confirmation. Shared DXP/sulfur supply is assumed.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "thiamine_thi4",
+      "label": "Thiamine (B1; Thi4 route to TMP)",
+      "vitamin": "B1",
+      "scored_components": [
+        "thiC",
+        "thiD",
+        "thiE"
+      ],
+      "route_components": [
+        "thiC",
+        "thiD",
+        "thi4",
+        "thiE"
+      ],
+      "extra_components": [
+        "thiF",
+        "thiS",
+        "thiG",
+        "thiamine_iminoacetate",
+        "thiI",
+        "tenI",
+        "thiL",
+        "thiN_TPK",
+        "thiN_synthase",
+        "thiK",
+        "thiM",
+        "tenA",
+        "dxs"
+      ],
+      "target_genes": [
+        "thiE",
+        "dxs",
+        "thiL",
+        "tenI",
+        "thiD",
+        "thiF",
+        "thiC",
+        "thiM",
+        "thiDE",
+        "thiK",
+        "thiI",
+        "thiN_TPK",
+        "thiS",
+        "thiamine_iminoacetate",
+        "tenA"
+      ],
+      "notes": "Alternative thiazole route; a broad Thi4-family hit cannot alone confirm bacterial Thi4 activity.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "niacin_aspartate",
+      "label": "Niacin / NAD (B3; aspartate route)",
+      "vitamin": "B3",
+      "scored_components": [
+        "NAD_iminoaspartate",
+        "nadA",
+        "nadC",
+        "nadD",
+        "nadE"
+      ],
+      "route_components": [
+        "NAD_iminoaspartate",
+        "nadA",
+        "nadC",
+        "nadD",
+        "nadE"
+      ],
+      "extra_components": [
+        "nadK",
+        "kynA",
+        "kynB",
+        "kmo",
+        "kynU",
+        "haao",
+        "pncA",
+        "pncB",
+        "nadV",
+        "nadR"
+      ],
+      "target_genes": [
+        "nadD",
+        "nadK",
+        "nadE",
+        "NAD_iminoaspartate",
+        "pncB",
+        "nadR",
+        "nadA",
+        "pncA",
+        "haao",
+        "nadC",
+        "kynU",
+        "kynB",
+        "kynA"
+      ],
+      "notes": "NadB or NadX/NadB2 supplies iminoaspartate. Downstream NAD enzymes also occur in salvagers; all selected upstream steps are required.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "niacin_kynurenine",
+      "label": "Niacin / NAD (B3; kynurenine route)",
+      "vitamin": "B3",
+      "scored_components": [
+        "kynA",
+        "kynB",
+        "kynU",
+        "haao",
+        "nadC",
+        "nadD",
+        "nadE"
+      ],
+      "route_components": [
+        "kynA",
+        "kynB",
+        "kmo",
+        "kynU",
+        "haao",
+        "nadC",
+        "nadD",
+        "nadE"
+      ],
+      "extra_components": [
+        "NAD_iminoaspartate",
+        "nadA",
+        "nadK",
+        "pncA",
+        "pncB",
+        "nadV",
+        "nadR"
+      ],
+      "target_genes": [
+        "nadD",
+        "nadK",
+        "nadE",
+        "NAD_iminoaspartate",
+        "pncB",
+        "nadR",
+        "nadA",
+        "pncA",
+        "haao",
+        "nadC",
+        "kynU",
+        "kynB",
+        "kynA"
+      ],
+      "notes": "Alternative tryptophan-derived route. Kmo lacks a selected specific model and remains unassayed. Catabolic homologs need pathway context.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "pantothenate",
+      "label": "Pantothenate (B5; PanE route)",
+      "vitamin": "B5",
+      "scored_components": [
+        "panB",
+        "panE",
+        "beta_alanine",
+        "panC"
+      ],
+      "route_components": [
+        "panB",
+        "panE",
+        "beta_alanine",
+        "panC"
+      ],
+      "extra_components": [
+        "panG",
+        "ilvC",
+        "panM",
+        "coaA",
+        "coaW",
+        "coaX",
+        "coaB",
+        "coaC",
+        "coaD",
+        "coaE"
+      ],
+      "target_genes": [
+        "ilvC",
+        "coaE",
+        "panE",
+        "coaB",
+        "coaW",
+        "coaX",
+        "panC",
+        "panM",
+        "panB",
+        "beta_alanine",
+        "coaBC",
+        "coaA",
+        "coaD",
+        "coaC"
+      ],
+      "notes": "PanD or PanP provides beta-alanine. PanG and physiological IlvC replacements are not inferred from generic reductase evidence. CoA synthesis is downstream activation.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "pyridoxal_dxp",
+      "label": "Pyridoxal phosphate (B6; DXP-dependent)",
+      "vitamin": "B6",
+      "scored_components": [
+        "dxs",
+        "epd",
+        "pdxB",
+        "serC",
+        "pdxA",
+        "pdxJ",
+        "pdxH"
+      ],
+      "route_components": [
+        "dxs",
+        "epd",
+        "pdxB",
+        "serC",
+        "pdxA",
+        "pdxJ",
+        "pdxH"
+      ],
+      "extra_components": [
+        "pdxO",
+        "pdxS",
+        "pdxT",
+        "pdxK",
+        "pdxY"
+      ],
+      "target_genes": [
+        "pdxB",
+        "pdxA",
+        "serC",
+        "pdxS",
+        "pdxJ",
+        "dxs",
+        "pdxY",
+        "pdxK",
+        "pdxT",
+        "epd",
+        "pdxH"
+      ],
+      "notes": "DXP-dependent PLP synthesis. Shared Dxs/SerC activities alone cannot establish vitamin synthesis.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "pyridoxal_pdxST",
+      "label": "Pyridoxal phosphate (B6; PdxST)",
+      "vitamin": "B6",
+      "scored_components": [
+        "pdxS",
+        "pdxT"
+      ],
+      "route_components": [
+        "pdxS",
+        "pdxT"
+      ],
+      "extra_components": [
+        "dxs",
+        "epd",
+        "pdxB",
+        "serC",
+        "pdxA",
+        "pdxJ",
+        "pdxH",
+        "pdxO",
+        "pdxK",
+        "pdxY"
+      ],
+      "target_genes": [
+        "pdxB",
+        "pdxA",
+        "serC",
+        "pdxS",
+        "pdxJ",
+        "dxs",
+        "pdxY",
+        "pdxK",
+        "pdxT",
+        "epd",
+        "pdxH"
+      ],
+      "notes": "Separate DXP-independent, glutamine-fed route. PdxS can use free ammonia under some conditions; PdxT is required only by this selected route definition.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "folate",
+      "label": "Folate (B9; conventional pterin/PABA route)",
+      "vitamin": "B9",
+      "scored_components": [
+        "folate_GTPCH",
+        "folQ",
+        "folB",
+        "folK",
+        "pabA",
+        "pabB",
+        "pabC",
+        "folP",
+        "folC",
+        "folA"
+      ],
+      "route_components": [
+        "folate_GTPCH",
+        "folQ",
+        "folB",
+        "folK",
+        "pabA",
+        "pabB",
+        "pabC",
+        "folP",
+        "folC",
+        "folA"
+      ],
+      "extra_components": [
+        "folB2",
+        "folM"
+      ],
+      "target_genes": [
+        "pabB",
+        "pabC",
+        "folM",
+        "pabA",
+        "folate_GTPCH",
+        "folQ",
+        "folK",
+        "folA",
+        "folC",
+        "folB",
+        "folP",
+        "pabAB"
+      ],
+      "notes": "FolE or FolE2 initiates the pterin branch. FolB2 and nonorthologous phosphatase alternatives are not universal required genes. Chorismate supply is assumed; FolM does not substitute automatically for FolA.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "cobalamin_corrin_anaerobic",
+      "label": "B12 corrin ring (early cobalt)",
+      "vitamin": "B12",
+      "scored_components": [
+        "cobA_methyl",
+        "sirC",
+        "B12_cobalt_insertion",
+        "corrin_C20_methylase",
+        "corrin_C17_methylase",
+        "corrin_C11_methylase",
+        "cbiG",
+        "cbiD",
+        "corrin_6A_reduction",
+        "cbiE",
+        "cbiT",
+        "corrin_8_mutase",
+        "cbiA_cobB"
+      ],
+      "route_components": [
+        "cobA_methyl",
+        "sirC",
+        "B12_cobalt_insertion",
+        "corrin_C20_methylase",
+        "corrin_C17_methylase",
+        "corrin_C11_methylase",
+        "cbiG",
+        "cbiD",
+        "corrin_6A_reduction",
+        "cbiE",
+        "cbiT",
+        "corrin_8_mutase",
+        "cbiA_cobB"
+      ],
+      "extra_components": [
+        "hemA_C5",
+        "hemL",
+        "hemA_C4",
+        "hemB",
+        "hemC",
+        "hemD",
+        "cobG",
+        "cobZ_ring",
+        "cobF",
+        "cobN",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "cobW",
+        "cobR",
+        "B12_adenosylation",
+        "cbiP_cobQ",
+        "pduX",
+        "cobD",
+        "cbiB",
+        "cobU",
+        "cobS_loop",
+        "cobC",
+        "bluB",
+        "bzaA",
+        "bzaB",
+        "bzaC",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cblS",
+        "cbiZ"
+      ],
+      "target_genes": [
+        "hemA_C5",
+        "cbiD",
+        "cobS_loop",
+        "cbiP_cobQ",
+        "hemC",
+        "cbiA_cobB",
+        "corrin_8_mutase",
+        "corrin_C20_methylase",
+        "hemD",
+        "cbiE",
+        "cbiG",
+        "cobU",
+        "cobN",
+        "corrin_C17_methylase",
+        "hemL",
+        "sirC",
+        "cbiT",
+        "B12_adenosylation",
+        "corrin_6A_reduction",
+        "hemB",
+        "cysG",
+        "cobA_methyl",
+        "cobC",
+        "corrin_C11_methylase",
+        "B12_cobalt_insertion",
+        "bzaA",
+        "bzaB",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cbiB",
+        "cobD",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "hemA_C4",
+        "cobF",
+        "cobG",
+        "cobW",
+        "bluB"
+      ],
+      "notes": "Early-cobalt route from uroporphyrinogen III. Shared Cbi/Cob HMMs support one activity, not two enzymes. This phase alone does not establish cobalamin production.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "cobalamin_corrin_aerobic",
+      "label": "B12 corrin ring (late cobalt)",
+      "vitamin": "B12",
+      "scored_components": [
+        "cobA_methyl",
+        "corrin_C20_methylase",
+        "cobG",
+        "corrin_C17_methylase",
+        "corrin_C11_methylase",
+        "cobF",
+        "corrin_6A_reduction",
+        "cbiE",
+        "cbiT",
+        "corrin_8_mutase",
+        "cbiA_cobB",
+        "cobN",
+        "cobS_chelatase",
+        "cobT_chelatase"
+      ],
+      "route_components": [
+        "cobA_methyl",
+        "corrin_C20_methylase",
+        "cobG",
+        "corrin_C17_methylase",
+        "corrin_C11_methylase",
+        "cobF",
+        "corrin_6A_reduction",
+        "cbiE",
+        "cbiT",
+        "corrin_8_mutase",
+        "cbiA_cobB",
+        "cobN",
+        "cobS_chelatase",
+        "cobT_chelatase"
+      ],
+      "extra_components": [
+        "hemA_C5",
+        "hemL",
+        "hemA_C4",
+        "hemB",
+        "hemC",
+        "hemD",
+        "sirC",
+        "B12_cobalt_insertion",
+        "cbiG",
+        "cbiD",
+        "cobZ_ring",
+        "cobW",
+        "cobR",
+        "B12_adenosylation",
+        "cbiP_cobQ",
+        "pduX",
+        "cobD",
+        "cbiB",
+        "cobU",
+        "cobS_loop",
+        "cobC",
+        "bluB",
+        "bzaA",
+        "bzaB",
+        "bzaC",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cblS",
+        "cbiZ"
+      ],
+      "target_genes": [
+        "hemA_C5",
+        "cbiD",
+        "cobS_loop",
+        "cbiP_cobQ",
+        "hemC",
+        "cbiA_cobB",
+        "corrin_8_mutase",
+        "corrin_C20_methylase",
+        "hemD",
+        "cbiE",
+        "cbiG",
+        "cobU",
+        "cobN",
+        "corrin_C17_methylase",
+        "hemL",
+        "sirC",
+        "cbiT",
+        "B12_adenosylation",
+        "corrin_6A_reduction",
+        "hemB",
+        "cysG",
+        "cobA_methyl",
+        "cobC",
+        "corrin_C11_methylase",
+        "B12_cobalt_insertion",
+        "bzaA",
+        "bzaB",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cbiB",
+        "cobD",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "hemA_C4",
+        "cobF",
+        "cobG",
+        "cobW",
+        "bluB"
+      ],
+      "notes": "Late-cobalt/CobG route. The CbiE/T models assay the two activities provided by CobL; both are required. CobZ alternatives remain candidates. This phase alone does not establish cobalamin production.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "cobalamin_nucleotide_loop",
+      "label": "B12 nucleotide-loop assembly",
+      "vitamin": "B12",
+      "scored_components": [
+        "B12_adenosylation",
+        "cbiP_cobQ",
+        "cobD",
+        "cbiB",
+        "cobU",
+        "cobT_ligand",
+        "cobS_loop",
+        "cobC"
+      ],
+      "route_components": [
+        "cobR",
+        "B12_adenosylation",
+        "cbiP_cobQ",
+        "pduX",
+        "cobD",
+        "cbiB",
+        "cobU",
+        "cobT_ligand",
+        "cobS_loop",
+        "cobC"
+      ],
+      "extra_components": [
+        "hemA_C5",
+        "hemL",
+        "hemA_C4",
+        "hemB",
+        "hemC",
+        "hemD",
+        "cobA_methyl",
+        "sirC",
+        "B12_cobalt_insertion",
+        "corrin_C20_methylase",
+        "corrin_C17_methylase",
+        "corrin_C11_methylase",
+        "cbiG",
+        "cbiD",
+        "corrin_6A_reduction",
+        "cbiT",
+        "cbiE",
+        "corrin_8_mutase",
+        "cbiA_cobB",
+        "cobG",
+        "cobZ_ring",
+        "cobF",
+        "cobN",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "cobW",
+        "bluB",
+        "bzaA",
+        "bzaB",
+        "bzaC",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cblS",
+        "cbiZ"
+      ],
+      "target_genes": [
+        "hemA_C5",
+        "cbiD",
+        "cobS_loop",
+        "cbiP_cobQ",
+        "hemC",
+        "cbiA_cobB",
+        "corrin_8_mutase",
+        "corrin_C20_methylase",
+        "hemD",
+        "cbiE",
+        "cbiG",
+        "cobU",
+        "cobN",
+        "corrin_C17_methylase",
+        "hemL",
+        "sirC",
+        "cbiT",
+        "B12_adenosylation",
+        "corrin_6A_reduction",
+        "hemB",
+        "cysG",
+        "cobA_methyl",
+        "cobC",
+        "corrin_C11_methylase",
+        "B12_cobalt_insertion",
+        "bzaA",
+        "bzaB",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cbiB",
+        "cobD",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "hemA_C4",
+        "cobF",
+        "cobG",
+        "cobW",
+        "bluB"
+      ],
+      "notes": "Late assembly including aminopropanol supply. CobR/PduX are unassayed. Adenosylation and several loop enzymes also function in salvage. Corrin-ring and lower-ligand phases must be assessed separately.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "cobalamin_dmb_aerobic",
+      "label": "B12 DMB lower ligand (BluB)",
+      "vitamin": "B12",
+      "scored_components": [
+        "bluB"
+      ],
+      "route_components": [
+        "bluB"
+      ],
+      "extra_components": [
+        "hemA_C5",
+        "hemL",
+        "hemA_C4",
+        "hemB",
+        "hemC",
+        "hemD",
+        "cobA_methyl",
+        "sirC",
+        "B12_cobalt_insertion",
+        "corrin_C20_methylase",
+        "corrin_C17_methylase",
+        "corrin_C11_methylase",
+        "cbiG",
+        "cbiD",
+        "corrin_6A_reduction",
+        "cbiT",
+        "cbiE",
+        "corrin_8_mutase",
+        "cbiA_cobB",
+        "cobG",
+        "cobZ_ring",
+        "cobF",
+        "cobN",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "cobW",
+        "cobR",
+        "B12_adenosylation",
+        "cbiP_cobQ",
+        "pduX",
+        "cobD",
+        "cbiB",
+        "cobU",
+        "cobS_loop",
+        "cobC",
+        "bzaA",
+        "bzaB",
+        "bzaC",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cblS",
+        "cbiZ"
+      ],
+      "target_genes": [
+        "hemA_C5",
+        "cbiD",
+        "cobS_loop",
+        "cbiP_cobQ",
+        "hemC",
+        "cbiA_cobB",
+        "corrin_8_mutase",
+        "corrin_C20_methylase",
+        "hemD",
+        "cbiE",
+        "cbiG",
+        "cobU",
+        "cobN",
+        "corrin_C17_methylase",
+        "hemL",
+        "sirC",
+        "cbiT",
+        "B12_adenosylation",
+        "corrin_6A_reduction",
+        "hemB",
+        "cysG",
+        "cobA_methyl",
+        "cobC",
+        "corrin_C11_methylase",
+        "B12_cobalt_insertion",
+        "bzaA",
+        "bzaB",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cbiB",
+        "cobD",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "hemA_C4",
+        "cobF",
+        "cobG",
+        "cobW",
+        "bluB"
+      ],
+      "notes": "Oxygen-dependent DMB formation from reduced FMN: one selected reaction, not the whole B12 pathway. Other cobamides may have different lower ligands.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "cobalamin_dmb_bzaAB",
+      "label": "B12 DMB lower ligand (BzaAB)",
+      "vitamin": "B12",
+      "scored_components": [
+        "bzaA",
+        "bzaB",
+        "bzaD",
+        "bzaE"
+      ],
+      "route_components": [
+        "bzaA",
+        "bzaB",
+        "bzaC",
+        "bzaD",
+        "bzaE"
+      ],
+      "extra_components": [
+        "hemA_C5",
+        "hemL",
+        "hemA_C4",
+        "hemB",
+        "hemC",
+        "hemD",
+        "cobA_methyl",
+        "sirC",
+        "B12_cobalt_insertion",
+        "corrin_C20_methylase",
+        "corrin_C17_methylase",
+        "corrin_C11_methylase",
+        "cbiG",
+        "cbiD",
+        "corrin_6A_reduction",
+        "cbiT",
+        "cbiE",
+        "corrin_8_mutase",
+        "cbiA_cobB",
+        "cobG",
+        "cobZ_ring",
+        "cobF",
+        "cobN",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "cobW",
+        "cobR",
+        "B12_adenosylation",
+        "cbiP_cobQ",
+        "pduX",
+        "cobD",
+        "cbiB",
+        "cobU",
+        "cobS_loop",
+        "cobC",
+        "bluB",
+        "bzaF",
+        "cobT_ligand",
+        "cblS",
+        "cbiZ"
+      ],
+      "target_genes": [
+        "hemA_C5",
+        "cbiD",
+        "cobS_loop",
+        "cbiP_cobQ",
+        "hemC",
+        "cbiA_cobB",
+        "corrin_8_mutase",
+        "corrin_C20_methylase",
+        "hemD",
+        "cbiE",
+        "cbiG",
+        "cobU",
+        "cobN",
+        "corrin_C17_methylase",
+        "hemL",
+        "sirC",
+        "cbiT",
+        "B12_adenosylation",
+        "corrin_6A_reduction",
+        "hemB",
+        "cysG",
+        "cobA_methyl",
+        "cobC",
+        "corrin_C11_methylase",
+        "B12_cobalt_insertion",
+        "bzaA",
+        "bzaB",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cbiB",
+        "cobD",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "hemA_C4",
+        "cobF",
+        "cobG",
+        "cobW",
+        "bluB"
+      ],
+      "notes": "Anaerobic benzimidazole route initiated by BzaA plus BzaB. BzaC has no native cutoff in the published file and remains unassayed.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
+    },
+    {
+      "id": "cobalamin_dmb_bzaF",
+      "label": "B12 DMB lower ligand (BzaF)",
+      "vitamin": "B12",
+      "scored_components": [
+        "bzaF",
+        "bzaD",
+        "bzaE"
+      ],
+      "route_components": [
+        "bzaF",
+        "bzaC",
+        "bzaD",
+        "bzaE"
+      ],
+      "extra_components": [
+        "hemA_C5",
+        "hemL",
+        "hemA_C4",
+        "hemB",
+        "hemC",
+        "hemD",
+        "cobA_methyl",
+        "sirC",
+        "B12_cobalt_insertion",
+        "corrin_C20_methylase",
+        "corrin_C17_methylase",
+        "corrin_C11_methylase",
+        "cbiG",
+        "cbiD",
+        "corrin_6A_reduction",
+        "cbiT",
+        "cbiE",
+        "corrin_8_mutase",
+        "cbiA_cobB",
+        "cobG",
+        "cobZ_ring",
+        "cobF",
+        "cobN",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "cobW",
+        "cobR",
+        "B12_adenosylation",
+        "cbiP_cobQ",
+        "pduX",
+        "cobD",
+        "cbiB",
+        "cobU",
+        "cobS_loop",
+        "cobC",
+        "bluB",
+        "bzaA",
+        "bzaB",
+        "cobT_ligand",
+        "cblS",
+        "cbiZ"
+      ],
+      "target_genes": [
+        "hemA_C5",
+        "cbiD",
+        "cobS_loop",
+        "cbiP_cobQ",
+        "hemC",
+        "cbiA_cobB",
+        "corrin_8_mutase",
+        "corrin_C20_methylase",
+        "hemD",
+        "cbiE",
+        "cbiG",
+        "cobU",
+        "cobN",
+        "corrin_C17_methylase",
+        "hemL",
+        "sirC",
+        "cbiT",
+        "B12_adenosylation",
+        "corrin_6A_reduction",
+        "hemB",
+        "cysG",
+        "cobA_methyl",
+        "cobC",
+        "corrin_C11_methylase",
+        "B12_cobalt_insertion",
+        "bzaA",
+        "bzaB",
+        "bzaD",
+        "bzaE",
+        "bzaF",
+        "cobT_ligand",
+        "cbiB",
+        "cobD",
+        "cobS_chelatase",
+        "cobT_chelatase",
+        "hemA_C4",
+        "cobF",
+        "cobG",
+        "cobW",
+        "bluB"
+      ],
+      "notes": "Alternative initiation by BzaF replaces the BzaA/B pair. BzaC remains unassayed; the route cannot be declared supported without it.",
+      "route_scope": "Selected route/phase only. Panel coverage is the fraction of assayed activities; unassayed route steps remain unresolved."
     }
   ],
   "operon_templates": [
@@ -2081,6 +7959,80 @@
       "max_missing": 2,
       "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1885841/",
       "notes": "ThrA locus is represented by its homoserine dehydrogenase activity. Alternative split arrangements are allowed as evidence but differ from this reference template."
+    }
+  ],
+  "extra_libraries": [
+    {
+      "group": "vitamins_B1_1",
+      "path": "libraries/vitamins_B1_1.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B2_1",
+      "path": "libraries/vitamins_B2_1.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B3_1",
+      "path": "libraries/vitamins_B3_1.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B3_2",
+      "path": "libraries/vitamins_B3_2.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B5_1",
+      "path": "libraries/vitamins_B5_1.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B6_1",
+      "path": "libraries/vitamins_B6_1.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B7_1",
+      "path": "libraries/vitamins_B7_1.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B9_1",
+      "path": "libraries/vitamins_B9_1.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B12_1",
+      "path": "libraries/vitamins_B12_1.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B12_2",
+      "path": "libraries/vitamins_B12_2.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamins_B12_3",
+      "path": "libraries/vitamins_B12_3.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": false
+    },
+    {
+      "group": "vitamin_context",
+      "path": "libraries/vitamin_context.hmm",
+      "cutoff_mode": "trusted",
+      "context_only": true
     }
   ]
 }

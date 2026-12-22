@@ -22,7 +22,7 @@ import shutil
 import subprocess
 import sys
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 
 
 def sha256(path):
@@ -236,6 +236,9 @@ def load_panel(root, config, include_context=True):
     if include_context:
         specs += [('context_ncbi', 'libraries/context_ncbi.hmm', 'trusted'),
                   ('context_pfam', 'libraries/context_pfam.hmm', 'gathering')]
+    for library in config.get('extra_libraries', []):
+        if include_context or not library.get('context_only', False):
+            specs.append((library['group'], library['path'], library['cutoff_mode']))
     libraries = []
     models = {}
     for group, relative, cutoff in specs:
@@ -282,6 +285,16 @@ def validate_config(config):
     if config.get('schema_version') != 1:
         raise ValueError('Unsupported configuration schema')
     components = set(config['components'])
+    groups = {'main', 'context_ncbi', 'context_pfam'}
+    paths = {'libraries/pathway_gene_models.hmm', 'libraries/context_ncbi.hmm', 'libraries/context_pfam.hmm'}
+    for library in config.get('extra_libraries', []):
+        path = Path(library['path'])
+        if (not re.fullmatch(r'[A-Za-z0-9_.-]+', library['group']) or library['group'] in groups
+                or path.is_absolute() or '..' in path.parts or library['path'] in paths
+                or library['cutoff_mode'] not in ('trusted', 'gathering')):
+            raise ValueError('Invalid/duplicate extra HMM library: ' + str(library))
+        groups.add(library['group'])
+        paths.add(library['path'])
     for accession, rule in config['model_rules'].items():
         if rule['context_only'] and rule['components']:
             raise ValueError('Context-only models cannot confirm components: ' + accession)
