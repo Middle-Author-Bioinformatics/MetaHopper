@@ -106,10 +106,12 @@ Path(args[args.index('-o')+1]).write_text('Synthetic HMMER test output\n')
         out=self.root/'native'
         cmd=[sys.executable,str(SCRIPT),'--bin-dir',str(self.root),'--bin-ext','fasta','--out',str(out),
              '--bakta-annotations',str(manifest),'--hmmsearch',str(search),'--skip-context','-t','1']
+        config=json.loads((SCRIPT.parent/'pathwaygenie_config.json').read_text())
+        searches=1+sum(not lib['context_only'] for lib in config['extra_libraries'])
         for i in range(2):
             result=subprocess.run(cmd,capture_output=True,text=True,timeout=60)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            status=csv_read(out/'bin_qc.csv')[0];self.assertEqual(status['annotation_source'],'Bakta');self.assertEqual(status['searches_reused'],str(i))
+            status=csv_read(out/'bin_qc.csv')[0];self.assertEqual(status['annotation_source'],'Bakta');self.assertEqual(status['searches_reused'],str(i*searches))
         pseudo=[r for r in csv_read(out/'component_evidence.long.csv') if r['state']=='pseudogene']
         self.assertTrue(pseudo);self.assertTrue(all(r['value']=='0' and r['pseudogene_proteins']=='LOST_A' for r in pseudo))
         row=csv_read(out/'all_model_hits.csv')[0]

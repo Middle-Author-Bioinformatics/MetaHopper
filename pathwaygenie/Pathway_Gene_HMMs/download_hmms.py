@@ -15,18 +15,17 @@ def build_libraries(models, root):
     """Use accessions as unique NAMEs in bundles; preserve original individual files."""
     folder = root / 'libraries'
     folder.mkdir(parents=True, exist_ok=True)
-    groups = {
-        'pathway_gene_models.hmm': lambda m: m['group'] == 'function_models',
-        'context_ncbi.hmm': lambda m: m['group'] == 'context_only' and m['source_database'] != 'Pfam',
-        'context_pfam.hmm': lambda m: m['source_database'] == 'Pfam',
-    }
-    for filename, select in groups.items():
+    groups = {name: [] for name in ('pathway_gene_models.hmm', 'context_ncbi.hmm', 'context_pfam.hmm')}
+    for model in models:
+        filename = model.get('library') or ('context_pfam.hmm' if model['source_database'] == 'Pfam' else
+                    'pathway_gene_models.hmm' if model['group'] == 'function_models' else 'context_ncbi.hmm')
+        groups.setdefault(filename, []).append(model)
+    for filename, selected in groups.items():
         text = []
-        for model in models:
-            if select(model):
-                s = (root / model['relative_file']).read_text()
-                s = re.sub(r'^NAME\s+.+$', 'NAME  ' + model['accession'], s, count=1, flags=re.M)
-                text.append(s.rstrip() + '\n')
+        for model in selected:
+            s = (root / model['relative_file']).read_text()
+            s = re.sub(r'^NAME\s+.+$', 'NAME  ' + model['accession'], s, count=1, flags=re.M)
+            text.append(s.rstrip() + '\n')
         (folder / filename).write_text(''.join(text))
 
 
@@ -43,6 +42,11 @@ def fetch(model, root, force=False):
                     data = response.read()
                 if data.startswith(b'\x1f\x8b'):
                     data = gzip.decompress(data)
+                if model.get('derived_accession'):
+                    if hashlib.sha256(data).hexdigest() != model['upstream_sha256']:
+                        raise ValueError('Published source HMM changed: ' + model['accession'])
+                    data = re.sub(rb'(?m)^(NAME\s+[^\n]+\n)',
+                                  lambda m: m.group(1) + ('ACC   ' + model['accession'] + '\n').encode(), data, count=1)
             if hashlib.sha256(data).hexdigest() != model['sha256']:
                 raise ValueError('Checksum mismatch: file is incomplete or the source model has changed. '
                                  'Do not silently substitute a new model version.')

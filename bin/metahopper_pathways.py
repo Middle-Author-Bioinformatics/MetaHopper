@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Annotate genome bins with Bakta and PathwayGenie."""
+"""Annotate genome bins with Bakta and profile amino-acid and B-vitamin pathways."""
 from __future__ import annotations
 
 # Allow direct execution from any working directory.
