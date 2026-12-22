@@ -210,26 +210,29 @@ For an output directory called Sample01, the main report is Sample01/Sample01.ht
 
 | Path within the output directory | Contents |
 | --- | --- |
-| `Sample01.html` | Interactive report: PhyloFlash, Bin Summary, BinaRena, and Kraken2 if requested |
-| `run.json` | Saved settings and run status |
-| `pipeline.log`, `pipeline_status.json` | Analysis progress and stage status |
-| `logs/` | Detailed tool logs |
-| `phyloflash/` | SSU survey, HTML report and recovered sequences |
-| `recruited_reads/` | Raw reads recruited using `--trusted-contigs`, if supplied |
-| `qc/` | fastp reports and retained reads |
-| `megahit/` or `assembly/` | Initial assembly and available assembly graph |
-| `classification/`, `diamond/` | Initial contig taxonomy, protein predictions and DIAMOND results |
-| `reassembly/` | Optional pooled Unicycler assembly, if `--add-unicycler` was supplied |
-| `assembly.fasta` | The exact assembly represented in the report |
-| `contig_metrics.tsv` | Recorded circularity and assembler depth |
-| `classification/` | Taxonomy and predicted proteins for the retained assembly |
-| `binarena/` | Contig metrics and composition-based PCA coordinates |
-| `scg/` | Per-contig hits to the bacterial marker HMMs |
-| `bins/spraynpray/genus/` | SprayNPray taxonomic bin FASTAs |
-| `bins/metabat2_sensitive/`, `bins/metabat2_standard/`, `bins/metabat2_specific/` | Three MetaBAT2 bin sets |
-| `bins/comebin/`, `bins/taxvamb/` | Additional bin sets, if requested |
-| `quality/quality.tsv` | Automatic CheckM and QUAST results |
-| `work/` | Checkpoints and internal working files used for resume |
+| `Sample01.html` | Interactive report |
+| `assembly.fasta` | Exact final contig catalogue used by the report and exports |
+| `raw_assembly.fasta` | Original assembly before filtering and final renaming; original selected bins for expansion |
+| `raw_assembly.gfa` | Original graph, when generated or supplied |
+| `assembly.gfa` or `graphs/` | Retained source graphs for final contigs, when available |
+| `assembly_files.json` | Assembly/graph locations and identifier conventions |
+| `contig_provenance.tsv`, `contig_metrics.tsv` | Source mappings, circularity and assembler depth |
+| `bins/` | Candidate FASTAs grouped by method; expanded bins use `bins/curated/` |
+| `quality/` | CheckM and QUAST results |
+| `classification/`, `binarena/`, `scg/` | Final taxonomy, plot features and marker evidence |
+| `annotation/`, `pathways/` | Downstream results when requested separately |
+| `run.json` | Saved settings and status |
+| `intermediate_files/` | Retained reads, stage assemblies, preliminary taxonomy/searches, working files, checkpoints and logs |
+
+MEGAHIT's original contigs are retained before temporary working files are
+removed. Its GFA is generated from saved MEGAHIT sequences and overlaps; graph
+metadata records its scope. Graph segment IDs remain unchanged. Provenance and
+the report's graph mappings relate them to renamed final contigs. A supplied
+FASTA alone does not provide a native assembly graph.
+
+Repeat the command with the same `-o` to continue automatically. Keep
+`intermediate_files/` while continuation or expansion is needed. Existing runs
+retain their saved layout; all helpers recognize their older paths.
 
 Default binning is MetaBAT2 and SprayNPray. All candidate bin FASTAs are grouped under `bins/`. MetaBAT2 presets are alternative partitions of the same assembly; they should not be combined into one genome set.
 
