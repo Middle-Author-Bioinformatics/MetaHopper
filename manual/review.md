@@ -192,6 +192,13 @@ Click a starting segment, then click linked segments in order. A blue outline an
 the ordered segment names show the chosen path. **Undo last segment**, **Clear path**
 and **Reverse path** let you correct it. A pan gesture does not select a segment.
 
+Include gray connecting segments between the orange selected contigs. Green
+outlines and **Next linked segments** buttons show unambiguous continuations from
+the current oriented path end. Use those buttons for very short connectors;
+their length bars stay proportional while their invisible click targets are
+larger. Disconnected components cannot be joined, and a visible connection can
+require reversing the path before extending its other end.
+
 **Export path (.tsv)** saves segment IDs, order, strands, overlaps, lengths and
 available sequence fingerprints. **Export path (.fasta)** reads sequences from
 the loaded GFA and joins the explicitly chosen route, respecting reverse strands

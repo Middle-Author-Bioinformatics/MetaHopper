@@ -1,3 +1,8 @@
+## Selecting short graph connectors
+
+- Give graph segments larger invisible click targets while retaining bars proportional to segment length. Display buttons and green outlines for valid next segments, including tiny gray connectors.
+- Keep the current oriented path visible when a selection is rejected and identify its end in the message. Preserve GFA orientation, ambiguity and disconnection checks; connecting segments remain explicit path steps.
+
 ## Expansion failure diagnostics
 
 - Retain failed Unicycler working files, including its SPAdes logs, and report their directory. Remove native temporary files only after successful assembly processing.
