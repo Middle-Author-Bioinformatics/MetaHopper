@@ -69,7 +69,8 @@ with tempfile.TemporaryDirectory() as folder:
         box=hit.bounding_box()
         assert box['width']>=23 and box['height']>=27,box
         body=page.locator('[data-segment="tiny"] rect').first.bounding_box()
-        assert body['width']<3,body
+        assert float(page.locator('[data-segment="tiny"] rect').first.get_attribute('width'))==0.5
+        assert body['width']<box['width']/3,(body,box)
         # Click away from the actual narrow bar, inside its transparent target.
         hit.click(position=dict(x=box['width']-3,y=box['height']/2))
         assert page.locator('#graphPathStatus').inner_text()=='a+ → tiny-'
