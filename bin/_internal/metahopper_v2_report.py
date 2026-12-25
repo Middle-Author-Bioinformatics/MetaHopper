@@ -12,6 +12,7 @@ from bin._internal.metahopper_report_theme import THEME_CSS, THEME_SCRIPT
 from bin._internal.metahopper_profiles import survey_reports
 from bin._internal.metahopper_scg import report_markers
 from bin._internal.metahopper_state import report_path
+from bin._internal.metahopper_saved_paths import CandidatePaths
 
 
 def saved_assembly_graph(root, contig_ids, stage='final'):
@@ -59,7 +60,7 @@ def saved_assembly_graph(root, contig_ids, stage='final'):
 
 def report_data(root, registry, metrics, features=None):
     root = Path(root)
-    catalogue = Path(registry['catalogue'])
+    catalogue = CandidatePaths(root,registry).catalogue
     if b.sha(catalogue) != registry['catalogue_sha256']: raise ValueError('Report catalogue changed')
     from bin._internal.metahopper_layout import analysis_root
     rows=features if features is not None else b.read_table(run_path(analysis_root(root), 'final/binarena/binarena_input.tsv'),['ID'])
@@ -194,10 +195,11 @@ def refresh_report(root, output=None):
             raise ValueError('Candidate catalogue metadata changed')
         if registry['signature'] != state.get('candidate_signature'):
             raise ValueError('Candidate catalogue does not match the completed run')
-        if b.sha(b.within(registry['classification'], root)) != registry['classification_sha256']:
+        paths=CandidatePaths(root,registry)
+        if b.sha(paths.classification) != registry['classification_sha256']:
             raise ValueError('Candidate taxonomy changed')
         for row in registry['bins']:
-            if b.sha(b.within(row['fasta'], root)) != row['input_sha256']:
+            if b.sha(paths.resolve(row['fasta'])) != row['input_sha256']:
                 raise ValueError('Candidate FASTA changed: ' + row['id'])
         if state.get('candidate_quality') is False:
             return write_report(root, registry, {}, output=output)
