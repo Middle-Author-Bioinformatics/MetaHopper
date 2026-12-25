@@ -111,6 +111,9 @@ def cli(argv=None):
         if action.dest=='refresh_report':action.help='Refresh a completed curation report without running analyses'
     args=parser.parse_args(tokens)
     try:
+        from bin._internal.metahopper_phyloflash import prepare,run
+        survey=prepare(args,pipeline.supplied_options(parser,tokens),parser)
+        if survey is not None:return run(survey)
         if args.refresh_report:
             from bin._internal.metahopper_v2_report import refresh_report
             return refresh_report(Path(args.refresh_report).resolve())

@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from bin._internal import metahopper_pipeline as pipeline
-from bin._internal.core import Pools, stream_mapping, downsample_pool
+from bin._internal.core import Pools, stream_mapping, downsample_pool, route_group
 from bin._internal.metahopper_reads import ReadSet, fastq, finish_qc, load_qc, load_legacy_paired_qc
 from bin._internal.metahopper_recruit import bounded_walk
 
@@ -138,6 +138,51 @@ class ReadRetentionTests(unittest.TestCase):
             reads=ReadSet((root/'R1',root/'R2'),(root/'SE',))
             with patch.object(pipeline,'stage_megahit_graph',return_value=True): pipeline.stage_assembly(Runner(),args,root,reads,Proof())
             self.assertEqual(commands[0][:6],['-1',root/'R1','-2',root/'R2','-r',str(root/'SE')])
+
+
+class CompetitiveRecruitmentTests(unittest.TestCase):
+    def setUp(self):
+        import pysam
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.pool=Pools(Path(tmp.name));self.addCleanup(self.pool.close)
+        self.header=pysam.AlignmentHeader.from_references(['a','a2','b','decoy'],[100]*4)
+        self.owners={'a':'A','a2':'A','b':'B'}
+
+    def record(self,mate,reference,mapq=60):
+        import pysam
+        flag=(65 if mate==1 else 129) if mate else 0
+        if reference is None:flag|=4;mapq=0
+        return pysam.AlignedSegment.fromstring('\t'.join(map(str,['read',flag,reference or '*',
+               1 if reference else 0,mapq,'4M' if reference else '*','*',0,0,'ACGT','IIII'])),self.header)
+
+    def route(self,left,right):
+        return route_group([left,right],True,self.owners,self.pool,recruit_mates=True,minimum_mapq=10)
+
+    def test_same_bin_mates_and_an_unmapped_partner_are_retained_together(self):
+        self.assertEqual(self.route(self.record(1,'a'),self.record(2,'a2')),'accepted_template')
+        self.assertEqual(self.route(self.record(1,'b'),self.record(2,None)),'accepted_template')
+        self.pool.close()
+        self.assertEqual(dict(self.pool.counts),{'A':2,'B':2})
+        for owner in ('A','B'):
+            for suffix in ('R1','R2'):
+                self.assertEqual(len(list(fastq(self.pool.directory/f'{owner}.{suffix}.fq.gz'))),1)
+
+    def test_split_bins_unselected_competitors_and_ambiguous_mates_are_excluded(self):
+        for first,second,expected in [('a','b','cross_bin'),('a','decoy','unassigned'),
+                                      ('decoy',None,'unassigned'),(None,None,'unmapped_or_unselected')]:
+            with self.subTest(first=first,second=second):
+                self.assertEqual(self.route(self.record(1,first),self.record(2,second)),expected)
+        self.assertEqual(self.route(self.record(1,'a'),self.record(2,'b',mapq=0)),'unmapped_or_ambiguous')
+        self.assertEqual(self.route(self.record(1,'a',mapq=0),self.record(2,None)),'unmapped_or_ambiguous')
+        self.assertFalse(self.pool.counts)
+
+    def test_single_reads_require_a_confident_selected_alignment(self):
+        for reference,mapq,expected in [('a',60,'accepted'),('a',0,'unmapped_or_ambiguous'),
+                                        ('decoy',60,'unassigned'),(None,0,'unmapped_or_ambiguous')]:
+            with self.subTest(reference=reference,mapq=mapq):
+                self.assertEqual(route_group([self.record(None,reference,mapq)],False,self.owners,
+                                             self.pool,recruit_mates=True,minimum_mapq=10),expected)
+        self.assertEqual(dict(self.pool.counts),{'A':1})
 
 
 class BoundedRecruitmentTests(unittest.TestCase):

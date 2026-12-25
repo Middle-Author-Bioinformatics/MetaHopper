@@ -12,6 +12,26 @@ python /path/to/MetaHopper/MetaHopper.py \
 
 The launcher uses `metahopper-lean` if needed. Other tools use the launchers in config.json. See [installation](installation.md) and [configuration](configuration.md).
 
+## Run only phyloFlash
+
+```bash
+python /path/to/MetaHopper/MetaHopper.py \
+  -1 sample_R1.fq.gz -2 sample_R2.fq.gz \
+  -o Sample01_SSU -c config.json -t 24 --phyloflash-only
+```
+
+This runs the existing SPAdes/EMIRGE SSU survey on the original reads and stops.
+Read 1 is required; read 2 is optional. Only `phyloflash_db` and the
+`tools.phyloFlash.pl` launcher are needed from the configuration; NR, taxdump,
+CheckM and metagenome-assembly dependencies are not checked.
+
+Open `Sample01_SSU/phyloflash/sample.phyloFlash.html`. The same folder retains
+SSU sequences and native tables. Logs and checkpoints are under
+`intermediate_files/`. A failed survey exits with an error and keeps its logs.
+Repeat the command, or supply only `-o Sample01_SSU`, to reuse a verified result
+or retry unfinished work. Use a separate output directory from full analyses;
+other analysis options are rejected in this mode.
+
 ## Workflow and defaults
 
 The default run performs phyloFlash, fastp, MEGAHIT, protein-based taxonomy, contig filtering, candidate binning, CheckM/QUAST and the curation report. MetaBAT2 and SprayNPray are the default binning methods. COMEbin and TaxVAMB are optional. No automatic per-bin expansion or annotation happens in the main workflow.
@@ -73,4 +93,6 @@ Old curation outputs containing `v2_run.json` and `initial/` remain resumable wi
 
 ## phyloFlash failures
 
-phyloFlash still requests its rich SPAdes/EMIRGE survey. If it fails, MetaHopper records the error, continues with QC/assembly, and shows the failure plus `intermediate_files/logs/phyloflash.log` in the PhyloFlash tab. This does not mark the SSU survey as successful.
+In a full analysis, phyloFlash requests its rich SPAdes/EMIRGE survey. If it fails, MetaHopper records the error, continues with QC/assembly, and shows the failure plus `intermediate_files/logs/phyloflash.log` in the PhyloFlash tab. This does not mark the SSU survey as successful.
+
+With `--phyloflash-only`, a survey failure stops the command with a nonzero exit status.

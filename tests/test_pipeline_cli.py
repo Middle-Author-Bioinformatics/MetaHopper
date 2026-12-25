@@ -41,6 +41,7 @@ class PipelineCLITests(unittest.TestCase):
             self.assertIn('--assembly', output)
             self.assertIn('--qc-min-length', output)
             self.assertIn('--skip-phyloflash', output)
+            self.assertIn('--phyloflash-only', output)
             self.assertIn('none skips all binning', ' '.join(output.split()))
             self.assertIn('spraynpray makes genus-level', ' '.join(output.split()))
             self.assertNotIn('[inactive]', output)

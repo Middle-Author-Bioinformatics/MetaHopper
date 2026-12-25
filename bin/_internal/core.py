@@ -441,8 +441,14 @@ def route_group(records,paired,contig_bins,pools,mapped_orphans=False,recruit_ma
     if paired:
         if len(primary) != 2: raise RuntimeError('Expected two primary records per QNAME; check paired FASTQ synchronization and duplicate IDs.')
         if recruit_mates:
-            owners={contig_bins[r.reference_name] for r in good if r.reference_name in contig_bins}
+            # Both mapped mates must support the same selected owner. An
+            # unmapped mate may follow its confidently mapped partner, but a
+            # low-confidence or unselected alignment must not be hidden by it.
+            mapped=[r for r in primary if not r.is_unmapped]
+            if len(good)!=len(mapped):return 'unmapped_or_ambiguous'
+            owners={contig_bins.get(r.reference_name) for r in good}
             if not owners:return 'unmapped_or_unselected'
+            if None in owners:return 'unassigned'
             if len(owners)!=1:return 'cross_bin'
             bid=next(iter(owners))
             for record in primary:pools.write(bid,'R1' if record.is_read1 else 'R2',record)

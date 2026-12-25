@@ -389,5 +389,9 @@ def cli(argv=None):
         except ValueError:saved={}
         startup_retry=retryable_initial(Path(args.out)) and not saved.get('initial_arguments') and (args.read1 or args.assembly)
         if not startup_retry:args.resume=str(Path(args.out).resolve())
-    try: run(args, legacy.supplied_options(p, tokens))
+    try:
+        from bin._internal.metahopper_phyloflash import prepare,run as run_survey
+        survey=prepare(args,legacy.supplied_options(p,tokens),p)
+        if survey is not None:return run_survey(survey)
+        return run(args, legacy.supplied_options(p, tokens))
     except (ValueError, OSError, RuntimeError, KeyError, subprocess.SubprocessError) as exc: raise SystemExit('ERROR: ' + str(exc)) from None

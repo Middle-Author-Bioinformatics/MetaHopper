@@ -593,7 +593,7 @@ def validate(args, config):
 # ---------------------------------------------------------------------------------------
 # Stages
 # ---------------------------------------------------------------------------------------
-def stage_phyloflash(runner,args,config,out,ck):
+def stage_phyloflash(runner,args,config,out,ck,*,fatal=False):
     if args.skip_phyloflash or not args.read1:
         ck.skip('phyloflash','No reads supplied or --skip-phyloflash');return None
     status=run_path(out, 'phyloflash/status.json')
@@ -602,14 +602,15 @@ def stage_phyloflash(runner,args,config,out,ck):
             raise ValueError('phyloflash_db is missing or unavailable')
         _run_phyloflash(runner,args,config,out,ck)
         record=dict(status='completed',log=str(run_path(out, 'logs/phyloflash.log')))
-    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+    except (OSError,EOFError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
         log=run_path(out, 'logs/phyloflash.log');log.parent.mkdir(exist_ok=True)
         with log.open('a') as handle:handle.write('\nMetaHopper: '+str(exc)+'\n')
         record=dict(status='failed',error=str(exc),log=str(log),log_relative='logs/phyloflash.log')
         ck.fail('phyloflash',str(exc))
-        note('WARNING: phyloFlash failed; continuing with QC and assembly. Log: '+str(log))
+        note(('phyloFlash failed. Log: ' if fatal else 'WARNING: phyloFlash failed; continuing with QC and assembly. Log: ')+str(log))
     status.parent.mkdir(parents=True,exist_ok=True)
     atomic_json(status,record)
+    if fatal and record['status']=='failed':raise RuntimeError(record['error']+'; see '+record['log'])
     return record
 
 
@@ -902,6 +903,9 @@ def classify_assembly(runner, args, config, out, assembly, seqs, tax, ck, warnin
 
 
 def main(args):
+    if getattr(args,'phyloflash_only',False):
+        from bin._internal.metahopper_phyloflash import run
+        return run(args)
     if args.assembly and getattr(args, 'megahit_kmers', None):
         note('Supplied assembly: --megahit-kmers is ignored because MEGAHIT is not run.')
     if getattr(args, 'supervised_no_expansion', False):
@@ -1727,7 +1731,9 @@ def argument_parser(*, supervised=False, version=VERSION):
     g.add_argument('--binarena-force', action='store_true', help='Allow ordination above the contig limit')
     g.add_argument('--binarena-seed', type=int, default=42, help='Ordination random seed')
     g.add_argument('--binarena-include-excluded', action='store_true', help='Also ordinate excluded contigs; all remain listed in the feature table')
-    g.add_argument('--skip-phyloflash', action='store_true', help='Skip the phyloFlash SSU survey (SPAdes, EMIRGE, positional coverage and interactive HTML)')
+    survey=g.add_mutually_exclusive_group()
+    survey.add_argument('--skip-phyloflash', action='store_true', help='Skip the phyloFlash SSU survey (SPAdes, EMIRGE, positional coverage and interactive HTML)')
+    survey.add_argument('--phyloflash-only', action='store_true', help='Run only the phyloFlash SSU survey on raw reads, then stop; requires -1, -o and -c, with optional -2, -t and --memory')
     g = p.add_argument_group('pooled Unicycler second assembly (shared)')
     spades = g.add_mutually_exclusive_group()
     spades.add_argument('--add-unicycler', action='store_true',
@@ -1802,6 +1808,9 @@ def parse_args(argv=None):
     tokens = list(sys.argv[1:] if argv is None else argv)
     args = p.parse_args(tokens)
     try:
+        from bin._internal.metahopper_phyloflash import prepare
+        survey=prepare(args,supplied_options(p,tokens),p)
+        if survey is not None:return survey
         if args.out and (Path(args.out).expanduser()/'run.json').is_file():
             args.resume=str(Path(args.out).expanduser().resolve())
         if args.resume:

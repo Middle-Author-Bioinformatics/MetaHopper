@@ -27,6 +27,8 @@ python /path/to/MetaHopper/MetaHopper.py \
 MetaBAT2 and SprayNPray; COMEbin and TaxVAMB are optional. `--assembly FASTA`
 uses an existing assembly. Without reads, read-dependent analyses are skipped.
 `--add-unicycler` optionally adds one pooled second assembly before binning.
+`--phyloflash-only` runs only the SSU survey and writes its native report and
+sequences under `OUT/phyloflash/`; see [the survey-only command](docs/usage.md#run-only-phyloflash).
 
 Repeat the same command to continue automatically, or run:
 
@@ -75,8 +77,9 @@ Export requires exactly one of `--bins TSV` or `--path TSV`, plus `-i RUN`.
 It locates matching saved assemblies and graphs automatically. Graph-path
 exports check orientation, overlaps and recorded sequence identities.
 
-Expansion recruits independently to each bin and runs Unicycler once in normal
-mode by default. Recruited depth is capped internally at 200×, with no built-in
+Expansion recruits competitively against the full candidate assembly, assigns
+each confident template to at most one curated bin, and assembles each pool
+separately with Unicycler in normal mode by default. Recruited depth is capped internally at 200×, with no built-in
 time limit. Before/after quality results are in `bin_comparison.tsv`. A dedicated
 child output directory is supported; repeating the command continues compatible
 work while protecting original source files.

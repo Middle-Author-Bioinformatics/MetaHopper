@@ -737,7 +737,7 @@ class V2Tests(unittest.TestCase):
         (self.fixture/'qc/read_manifest.json').unlink()
         with self.assertRaisesRegex(SystemExit,'read_manifest'):self.imported_v2(['none'])
 
-    def test_imported_curated_selection_expands_from_individual_bins_and_original_reads(self):
+    def test_imported_curated_selection_expands_competitively_from_original_reads(self):
         original=self.legacy_source();registry=self.imported_v2(['none'])
         data=dict(schema='metahopper-v2-selection-1',catalogue_sha256=registry['catalogue_sha256'],candidate_signature=registry['signature'],baseline='taxonomy_genus',assignments={c:'Alpha' for c in original})
         selected=self.root/'imported_selection.json';selected.write_text(json.dumps(data));out=self.root/'expanded_import'
@@ -747,7 +747,7 @@ class V2Tests(unittest.TestCase):
             if pools:
                 self.assertEqual(set(contig_bins),set(original));self.assertNotIn('host',dict(b.fasta(reference)))
                 self.assertEqual(set(dict(b.fasta(reference))),set(contig_bins))
-                self.assertTrue(kwargs['recruit_mates']);self.assertEqual(kwargs['minimum_mapq'],0)
+                self.assertTrue(kwargs['recruit_mates']);self.assertEqual(kwargs['minimum_mapq'],10)
                 for bid in set(contig_bins.values()):
                     for suffix in ('R1','R2'):
                         with gzip.open(pools.directory/(bid+'.'+suffix+'.fq.gz'),'wt') as handle:handle.write('@r\nACGT\n+\nIIII\n')
@@ -1016,15 +1016,16 @@ elif name=='comebin':
             import pysam
             from bin._internal.core import route_group
             sequences=dict(b.fasta(reference))
-            self.assertEqual(set(sequences),set(contig_bins))
-            self.assertEqual(len(set(contig_bins.values())),1)
-            self.assertFalse(strict);self.assertTrue(kwargs['recruit_mates']);self.assertEqual(kwargs['minimum_mapq'],0)
-            cid=next(iter(sequences))
+            self.assertEqual(sequences,self.records)
+            self.assertTrue(set(contig_bins).issubset(sequences))
+            self.assertFalse(strict);self.assertTrue(kwargs['recruit_mates']);self.assertEqual(kwargs['minimum_mapq'],10)
             header=pysam.AlignmentHeader.from_references(list(sequences),list(map(len,sequences.values())))
-            # This same template can be recruited by each bin; its second mate is unmapped.
-            left=pysam.AlignedSegment.fromstring(f'shared\t73\t{cid}\t1\t0\t4M\t*\t0\t0\tACGT\tIIII',header)
-            right=pysam.AlignedSegment.fromstring(f'shared\t133\t{cid}\t1\t0\t*\t=\t1\t0\tTGCA\tIIII',header)
-            self.assertEqual(route_group([left,right],True,contig_bins,pools,recruit_mates=kwargs['recruit_mates'],minimum_mapq=kwargs['minimum_mapq']),'accepted_template')
+            for owner in dict.fromkeys(contig_bins.values()):
+                cid=next(cid for cid,bid in contig_bins.items() if bid==owner)
+                name='exclusive_'+owner
+                left=pysam.AlignedSegment.fromstring(f'{name}\t73\t{cid}\t1\t60\t4M\t*\t0\t0\tACGT\tIIII',header)
+                right=pysam.AlignedSegment.fromstring(f'{name}\t133\t{cid}\t1\t0\t*\t=\t1\t0\tTGCA\tIIII',header)
+                self.assertEqual(route_group([left,right],True,contig_bins,pools,recruit_mates=kwargs['recruit_mates'],minimum_mapq=kwargs['minimum_mapq']),'accepted_template')
         return {cid:10 for cid,_ in b.fasta(reference)},{}
 
     def test_expansion_defaults_to_one_normal_assembly_and_never_runs_functional_analysis(self):
@@ -1075,7 +1076,7 @@ elif name=='comebin':
  raise SystemExit(1)"""
         self.assertIn(successful, original)
         self.qtool.write_text(original.replace(successful, failed))
-        with patch.object(expansion, 'stream_mapping', side_effect=self.expansion_mapping):
+        with patch.object(expansion, 'stream_mapping', side_effect=self.expansion_mapping) as mapping:
             output = StringIO()
             with redirect_stdout(output), self.assertRaisesRegex(SystemExit, 'unicycler exited 1'):
                 expansion.cli(argv)
@@ -1095,6 +1096,7 @@ elif name=='comebin':
             self.assertFalse((out/(out.name+'.html')).exists())
             self.qtool.write_text(original)
             expansion.cli(argv)
+            self.assertEqual(sum(call.kwargs.get('pools') is not None for call in mapping.call_args_list),1)
         archived = list(stage.parent.glob('normal.previous-*'))
         self.assertEqual(len(archived), 1)
         self.assertIn('synthetic SPAdes failure', (archived[0]/'native/spades_assembly/spades.log').read_text())
@@ -1118,7 +1120,7 @@ elif name=='comebin':
         self.assertEqual(state['status'], 'failed')
         self.assertTrue((out/state['failed_work_directory']/'assembly.fasta').is_file())
 
-    def test_expansion_mode_choices_run_once_and_recruit_shared_templates_independently(self):
+    def test_expansion_mode_choices_map_once_and_assemble_exclusive_pools_separately(self):
         registry=self.prepare_v2(['none'])
         source=self.selection_text(registry,self.root/'selection.tsv',dict(zip(self.records,['Bin/one','Bin?one'])))
         for mode in ('conservative','bold'):
@@ -1129,17 +1131,66 @@ elif name=='comebin':
                         self.assertEqual(args[args.index('--mode')+1],mode)
                         received.append([gzip.open(args[args.index(flag)+1],'rt').read() for flag in ('-1','-2')])
                     return original_run(runner,tool,args,label,**kwargs)
-                with patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping),patch.object(legacy.Runner,'run',run):
+                with patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping) as mapping,patch.object(legacy.Runner,'run',run):
                     expansion.cli(['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config),'--mode',mode])
+                self.assertEqual(sum(call.kwargs.get('pools') is not None for call in mapping.call_args_list),1)
                 self.assertEqual(len(received),2)
-                for left,right in received:self.assertIn('@shared\nACGT',left);self.assertIn('@shared\nTGCA',right)
+                self.assertEqual(len({left.splitlines()[0] for left,_ in received}),2)
+                for left,right in received:
+                    self.assertEqual(left.splitlines()[0],right.splitlines()[0])
+                    self.assertIn('\nACGT\n',left);self.assertIn('\nTGCA\n',right)
                 registry_out=json.loads((out/'candidate_bins.json').read_text())
                 self.assertEqual({row['label'] for row in registry_out['bins']},{'Bin/one','Bin?one'})
                 self.assertEqual({Path(row['fasta']).name for row in registry_out['bins']},{'Bin_one.fasta','Bin_one_1.fasta'})
                 self.assertEqual(len({cid for row in registry_out['bins'] for cid in row['members']}),2)
                 recruitment=json.loads((out/'recruitment.json').read_text())
-                self.assertEqual(recruitment['reference_basis'],'independent_bins')
+                self.assertEqual(recruitment['reference_basis'],'full_candidate_catalogue')
+                self.assertTrue(recruitment['exclusive_templates']);self.assertEqual(recruitment['minimum_mapq'],10)
                 self.assertEqual([row['read_records'] for row in recruitment['bins'].values()],[2,2])
+
+    def test_competitive_reference_keeps_unselected_contigs_as_competitors(self):
+        registry=self.prepare_v2(['none']);cid=next(iter(self.records))
+        source=self.selection_text(registry,self.root/'selection.tsv',{cid:'Chosen'})
+        out=self.root/'expanded_subset'
+        before=b.sha(registry['catalogue'])
+        with patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping) as mapping:
+            expansion.cli(['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config)])
+        calls=[call for call in mapping.call_args_list if call.kwargs.get('pools') is not None]
+        self.assertEqual(len(calls),1);self.assertEqual(set(calls[0].kwargs['contig_bins']),{cid})
+        self.assertEqual(before,b.sha(registry['catalogue']))
+        self.assertFalse(Path(registry['catalogue']+'.bwt').exists())
+
+    def test_independent_expansion_outputs_cannot_be_reused_as_competitive_results(self):
+        registry=self.prepare_v2(['none']);source=self.selection_text(registry,self.root/'selection.tsv')
+        out=self.root/'expanded_policy'
+        argv=['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config)]
+        with patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping):expansion.cli(argv)
+        before=b.sha(out/'assembly.fasta')
+        state=json.loads((out/'expansion_run.json').read_text())
+        state['context']['recruitment']='independent_bins_retain_mates'
+        state['context'].pop('recruitment_reference')
+        state['signature']=expansion.digest(state['context'])
+        b.atomic_json(out/'expansion_run.json',state)
+        with self.assertRaisesRegex(SystemExit,'inputs/settings changed'):expansion.cli(argv)
+        self.assertEqual(before,b.sha(out/'assembly.fasta'))
+
+    def test_damaged_cached_pool_is_recruited_again_before_assembly_retry(self):
+        registry=self.prepare_v2(['none']);source=self.selection_text(registry,self.root/'selection.tsv')
+        out=self.root/'expanded_damaged_pool'
+        argv=['-i',str(self.output),'--bins',str(source),'-o',str(out),'-c',str(self.config)]
+        original=legacy.Runner.run;fail=[True]
+        def run(runner,tool,args,label,**kwargs):
+            if tool=='unicycler' and fail[0]:
+                fail[0]=False;raise RuntimeError('synthetic failed assembly')
+            return original(runner,tool,args,label,**kwargs)
+        with patch.object(expansion,'stream_mapping',side_effect=self.expansion_mapping) as mapping, \
+             patch.object(legacy.Runner,'run',run):
+            with self.assertRaisesRegex(SystemExit,'synthetic failed assembly'):expansion.cli(argv)
+            pool=next((out/'intermediate_files/work/read_pools').glob('*.R1.fq.gz'))
+            pool.write_bytes(b'incomplete replacement')
+            expansion.cli(argv)
+            self.assertEqual(sum(call.kwargs.get('pools') is not None for call in mapping.call_args_list),2)
+        self.assertEqual(json.loads((out/'expansion_run.json').read_text())['status'],'completed')
 
     def test_expansion_reports_only_new_assemblies_even_when_size_and_quality_are_worse(self):
         registry=self.prepare_v2(['none']);source=self.selection_text(registry,self.root/'selection.tsv');out=self.root/'expanded_worse'
