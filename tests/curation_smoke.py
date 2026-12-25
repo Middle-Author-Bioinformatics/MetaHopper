@@ -40,6 +40,15 @@ with tempfile.TemporaryDirectory() as folder:
         page.click('#phyloflashTab')
         assert 'EMIRGE failed' in page.locator('#phyloflashPanel').inner_text()
         assert '/data/Sample01/logs/phyloflash.log' in page.locator('#phyloflashPanel').inner_text()
+        page.click('#plotTab');page.uncheck('#hideSaved')
+        swatches=page.locator('#legend input[type="color"]')
+        assert swatches.count()==2
+        assert swatches.nth(0).input_value()!=swatches.nth(1).input_value()
+        swatch=page.get_by_label('Colour for Second',exact=True)
+        swatch.evaluate("node => {node.value='#123456';node.dispatchEvent(new Event('input',{bubbles:true}));}")
+        page.fill('#q','Second');assert page.get_by_label('Colour for Second',exact=True).input_value()=='#123456'
+        page.fill('#q','');assert page.get_by_label('Colour for Second',exact=True).input_value()=='#123456'
+        page.click('#resetColors');assert page.get_by_label('Colour for Second',exact=True).input_value()!='#123456'
 
         # A one-base connector must remain selectable without widening its length bar.
         graph_report=Path(folder)/'Graph.html'
@@ -58,6 +67,18 @@ with tempfile.TemporaryDirectory() as folder:
         page.click('#showGraph')
         page.wait_for_function("document.querySelectorAll('#graphStage [data-segment]').length === 4")
         assert '2 disconnected components' in page.locator('#graphStatus').inner_text()
+        routes=page.locator('#graphRouteList button')
+        assert routes.count()==1
+        assert routes.first.locator('strong').inner_text()=='a → tiny → b'
+        routes.first.click()
+        assert page.locator('#graphPathStatus').inner_text()=='a+ → tiny- → b+'
+        assert page.locator('[data-graph-edge][stroke="#258bd2"]').count()==2
+        assert page.locator('[data-segment="tiny"] [data-path-order]').text_content()=='2 ←'
+        page.select_option('#graphRouteStart','a');page.select_option('#graphRouteEnd','island')
+        assert page.locator('#graphRouteList button').count()==0
+        assert 'separate components' in page.locator('#graphRouteSummary').inner_text()
+        page.select_option('#graphRouteEnd','b');assert page.locator('#graphRouteList button').count()==1
+        page.click('#graphPathClear')
         page.locator('[data-segment="a"] [data-segment-hit]').click()
         assert 'a+' in page.locator('#graphPathStatus').inner_text()
         assert page.locator('[data-next-segment="tiny"]').inner_text()=='tiny- · 1 bp'
@@ -90,4 +111,4 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'No unambiguous continuation' in page.locator('#graphPathNext').inner_text()
         assert not errors,errors
         browser.close()
-print('Offline curation browser check passed: circularity, coverage, SCGs, PCA, survey and short-connector path selection/export.')
+print('Offline curation browser check passed: SCGs, PCA, survey, distinct/editable colours and graph route preview/selection/export.')

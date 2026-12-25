@@ -209,11 +209,49 @@ const V2Graph = (() => {
       if(path.slice(1).some(s=>!reversible(s.overlap)))throw Error('A path with complex overlaps cannot be reversed automatically. Export the TSV for review.');
       return path.map((s,i)=>({id:s.id,orientation:flip(s.orientation),overlap:i<path.length-1?path[i+1].overlap:''})).reverse();
     }
+    function possibleRoutes(nodes,edges,{start='',end='',maxRoutes=12,maxSteps=Math.max(2,nodes.length),maxStates=10000}={}) {
+      if(!Number.isInteger(maxRoutes)||maxRoutes<1||!Number.isInteger(maxSteps)||maxSteps<2||!Number.isInteger(maxStates)||maxStates<1)throw Error('Invalid route preview limits.');
+      const selected=new Set(nodes.filter(n=>n.selected).map(n=>n.id)),ids=new Set(nodes.map(n=>n.id));
+      if(start&&!selected.has(start)||end&&!selected.has(end))throw Error('Choose selected segments as route endpoints.');
+      const result={routes:[],limited:false,cycles:false,ambiguous:0,explored:0,found:0};
+      if(selected.size<2||start&&start===end)return result;
+      const adjacent=new Map(),key=(id,orientation)=>JSON.stringify([id,orientation]);
+      function add(id,orientation,step){const k=key(id,orientation);if(!adjacent.has(k))adjacent.set(k,new Map());adjacent.get(k).set(JSON.stringify(step),step);}
+      for(const e of edges){
+        if(!ids.has(e.source)||!ids.has(e.target))continue;
+        add(e.source,e.source_orient,{id:e.target,orientation:e.target_orient,overlap:e.overlap});
+        if(reversible(e.overlap))add(e.target,flip(e.target_orient),{id:e.source,orientation:flip(e.source_orient),overlap:e.overlap});
+      }
+      // Distinct orientations are explicit alternatives; contradictory overlaps need review.
+      for(const [k,steps]of adjacent){
+        const groups=new Map();for(const step of steps.values()){const id=key(step.id,step.orientation);if(!groups.has(id))groups.set(id,[]);groups.get(id).push(step);}
+        const supported=[];for(const group of groups.values())if(group.length===1)supported.push(group[0]);else result.ambiguous++;
+        adjacent.set(k,supported);
+      }
+      const starts=start?[start]:[...selected].sort(),queue=[];
+      for(const id of starts)for(const orientation of ['+','-'])if(queue.length<maxStates)queue.push([{id,orientation,overlap:''}]);else result.limited=true;
+      const found=new Map();
+      for(let at=0;at<queue.length;at++){
+        const path=queue[at],last=path.at(-1);result.explored++;
+        if(path.length>1&&selected.has(last.id)&&(!end||last.id===end)){
+          let signature=JSON.stringify(path);
+          try{const reverse=JSON.stringify(reversePath(path));if(reverse<signature)signature=reverse;}catch(error){/* Complex overlaps have no automatic reverse. */}
+          if(!found.has(signature))found.set(signature,{steps:path,selectedCount:path.filter(s=>selected.has(s.id)).length});
+        }
+        for(const step of adjacent.get(key(last.id,last.orientation))||[]){
+          if(path.some(s=>s.id===step.id)){result.cycles=true;continue;}
+          if(path.length>=maxSteps||queue.length>=maxStates){result.limited=true;continue;}
+          queue.push([...path,step]);
+        }
+      }
+      const routes=[...found].sort(([ka,a],[kb,b])=>b.selectedCount-a.selectedCount||a.steps.length-b.steps.length||ka.localeCompare(kb)).map(([,route])=>route);
+      result.found=routes.length;result.limited||=routes.length>maxRoutes;result.routes=routes.slice(0,maxRoutes);return result;
+    }
     function pathText(steps,metadata) {
       return '# metahopper-graph-path\t1\n# metadata\t'+JSON.stringify(metadata)+'\nstep\tsegment\torientation\toverlap_from_previous\tlength_bp\tsequence_sha256\n'+
         steps.map((s,i)=>[i+1,s.id,s.orientation,s.overlap,s.length??'',s.sha256||''].join('\t')).join('\n')+'\n';
     }
-    return {Parser, load, extract,extendPath,nextSteps,reversePath,pathText};
+    return {Parser, load, extract,extendPath,nextSteps,reversePath,possibleRoutes,pathText};
   }
   function workerMain(core) {
     let graph = null;
@@ -235,7 +273,7 @@ const V2Graph = (() => {
     const $ = id => document.getElementById(id), dialog = $('graphDialog'), stage = $('graphStage'), tip = $('graphTip');
     let worker = null, loaded = false, snapshot = [], requestId = 0, currentResult = null, svg = null, group = null, drag = null;
     let transform = {x:0,y:0,k:1}, bounds = null, source = '',chosenPath=[];
-    let displayedNodes=new Map();
+    let displayedNodes=new Map(),routePreviews=[];
     const sources=savedGraph?.graphs||(savedGraph?.gfa?[savedGraph]:[]);
     const sourceMembers=new Map(sources.map(g=>[g,new Set(g.mapped_contigs||[])]));
     let activeSource=null;
@@ -286,13 +324,45 @@ const V2Graph = (() => {
         const id=node.getAttribute('data-segment'),selected=chosenPath.some(s=>s.id===id),available=nextIds.has(id),rect=node.querySelector('rect');
         rect.setAttribute('stroke',selected?'#258bd2':available?'#36b68a':'#314853');rect.setAttribute('stroke-width',selected||available?'3':'1');rect.setAttribute('vector-effect','non-scaling-stroke');
         node.setAttribute('aria-label','Segment '+id+(selected?', in chosen path':'')+(available?', valid next segment':'')+'. Add to path');
+        node.querySelector('[data-path-order]').textContent=chosenPath.flatMap((s,i)=>s.id===id?[(i+1)+(s.orientation==='+'?' →':' ←')]:[]).join(', ');
       }
+      const edgeKey=(a,ao,b,bo,overlap)=>JSON.stringify([a,ao,b,bo,overlap]),used=new Set();
+      for(let i=1;i<chosenPath.length;i++){
+        const a=chosenPath[i-1],b=chosenPath[i];used.add(edgeKey(a.id,a.orientation,b.id,b.orientation,b.overlap));
+        if(b.overlap==='*'||/^\d+[M=]$/.test(b.overlap))used.add(edgeKey(b.id,b.orientation==='+'?'-':'+',a.id,a.orientation==='+'?'-':'+',b.overlap));
+      }
+      if(group)for(const edge of group.querySelectorAll('[data-graph-edge]')){
+        const selected=used.has(edge.getAttribute('data-graph-edge'));edge.setAttribute('stroke',selected?'#258bd2':'#879aa5');edge.setAttribute('stroke-width',selected?'4':'2');edge.setAttribute('vector-effect','non-scaling-stroke');
+      }
+      for(const button of $('graphRouteList').querySelectorAll('[data-route-index]'))button.setAttribute('aria-pressed',String(JSON.stringify(routePreviews[Number(button.getAttribute('data-route-index'))]?.steps)===JSON.stringify(chosenPath)));
+    }
+    function showRoutes(){
+      const nodes=[...displayedNodes.values()],selected=nodes.filter(n=>n.selected),edges=(currentResult?.edges||[]).filter(e=>displayedNodes.has(e.source)&&displayedNodes.has(e.target));
+      $('graphRouteList').replaceChildren();routePreviews=[];
+      if(selected.length<2){$('graphRouteSummary').textContent='Select at least two contigs to compare routes between their segments.';return;}
+      if($('graphRouteStart').value&&$('graphRouteStart').value===$('graphRouteEnd').value){$('graphRouteSummary').textContent='Choose different start and end segments.';return;}
+      const result=V2Graph.core.possibleRoutes(nodes,edges,{start:$('graphRouteStart').value,end:$('graphRouteEnd').value});
+      routePreviews=result.routes;
+      const a=displayedNodes.get($('graphRouteStart').value),b=displayedNodes.get($('graphRouteEnd').value);
+      const empty=a&&b&&a.component!==b.component?'These segments are in separate components; no link connects them in this view.':result.ambiguous?'Some links have conflicting overlaps and need review.':'No continuous route was found. A route must enter and leave each intermediate segment through opposite ends.';
+      $('graphRouteSummary').textContent=(result.routes.length?'Select a route below to highlight it and use it as your path.':empty)+
+        (result.limited?' Preview limit reached; choose Start and End to narrow the search.':'')+
+        (result.cycles?' Loops are present; previews visit each segment once.':'')+
+        (result.ambiguous?' Links with conflicting overlaps require manual review.':'');
+      if(!result.routes.length&&result.limited)$('graphRouteSummary').textContent='No route found within the preview limits. Choose Start and End to narrow the search.';
+      result.routes.forEach((route,index)=>{
+        const button=document.createElement('button');button.type='button';button.className='graph-route';button.setAttribute('data-route-index',index);button.setAttribute('aria-pressed','false');
+        const label=document.createElement('strong');label.textContent=route.steps.map(s=>s.id).join(' → ');
+        const detail=document.createElement('span');detail.textContent=route.selectedCount+' of '+selected.length+' selected segments · directions '+route.steps.map(s=>s.orientation==='+'?'→':'←').join(' ');
+        button.title=route.steps.map(s=>s.id+s.orientation).join(' → ');button.append(label,detail);button.onclick=()=>{chosenPath=route.steps.map(s=>({...s}));pathSummary();};$('graphRouteList').append(button);
+      });
+      pathSummary();
     }
     function choose(id) {
       if(!currentResult)return;
       try{chosenPath=V2Graph.core.extendPath(chosenPath,id,currentResult.edges);pathSummary();}catch(error){pathSummary(error.message);}
     }
-    function clear() { currentResult=null;displayedNodes.clear();$('graphComponent').disabled=true;stage.replaceChildren();tip.hidden=true;bounds=null;svg=null;group=null;$('graphDownload').disabled=true;pathSummary(); }
+    function clear() { currentResult=null;displayedNodes.clear();routePreviews=[];$('graphRouteList').replaceChildren();$('graphRouteSummary').textContent='';$('graphComponent').disabled=true;stage.replaceChildren();tip.hidden=true;bounds=null;svg=null;group=null;$('graphDownload').disabled=true;pathSummary(); }
     function request() {
       chosenPath=[];clear(); $('graphMapping').textContent = ''; if (!loaded) return;
       message('Finding connecting paths for ' + snapshot.length + ' selected contigs…');
@@ -340,6 +410,10 @@ const V2Graph = (() => {
       $('graphComponent').value=active;$('graphComponent').disabled=false;
       const shownNodes=[...nodes.values()].filter(n=>active==='all'||n.component===Number(active)), shownIds=new Set(shownNodes.map(n=>n.id));
       displayedNodes=new Map(shownNodes.map(n=>[n.id,n]));
+      for(const id of ['graphRouteStart','graphRouteEnd']){
+        const any=document.createElement('option');any.value='';any.textContent='Any selected segment';
+        $(id).replaceChildren(any,...shownNodes.filter(n=>n.selected).map(n=>{const option=document.createElement('option');option.value=n.id;option.textContent=n.id;return option;}));$(id).value='';
+      }
       const connectors=shownNodes.filter(n=>!n.selected).length;
       details.push(shownNodes.length+' segments displayed, including '+connectors+' connecting '+(connectors===1?'segment':'segments')+'.');
       if(active!=='all')details.push('Showing component '+(Number(active)+1)+' of '+components.length+' displayed groups.');
@@ -354,7 +428,7 @@ const V2Graph = (() => {
         const a=nodes.get(e.source), b=nodes.get(e.target), ax=a.x+(e.source_orient==='+'?a.width/2:-a.width/2), bx=b.x+(e.target_orient==='+'?-b.width/2:b.width/2);
         const d=a===b?'M '+ax+' '+a.y+' C '+(ax+45)+' '+(a.y-55)+' '+(bx-45)+' '+(b.y-55)+' '+bx+' '+b.y:
           'M '+ax+' '+a.y+' C '+(ax+(e.source_orient==='+'?45:-45))+' '+a.y+' '+(bx+(e.target_orient==='+'?-45:45))+' '+b.y+' '+bx+' '+b.y;
-        const path=element('path',{d,fill:'none',stroke:'#879aa5','stroke-width':2});
+        const path=element('path',{d,fill:'none',stroke:'#879aa5','stroke-width':2,'data-graph-edge':JSON.stringify([e.source,e.source_orient,e.target,e.target_orient,e.overlap])});
         path.append(element('title',{},e.source+e.source_orient+' → '+e.target+e.target_orient+'; overlap '+e.overlap)); group.append(path);
       }
       for (const n of shownNodes) {
@@ -362,6 +436,7 @@ const V2Graph = (() => {
         node.append(element('rect',{x:-n.width/2,y:-8,width:n.width,height:16,rx:3,fill:n.selected?'#c57a30':'#98a9b4',stroke:'#314853'}));
         node.append(element('rect',{'data-segment-hit':'',x:-n.width/2,y:-14,width:n.width,height:28,fill:'transparent','pointer-events':'all'}));
         node.append(element('text',{x:0,y:27,'text-anchor':'middle',fill:'var(--ink)','font-size':12},n.id));
+        node.append(element('text',{'data-path-order':'',x:0,y:-14,'text-anchor':'middle',fill:'#258bd2','font-size':11}));
         node.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(n.id);}};
         node.onpointermove = event => {
           tip.textContent = n.id+'\nLength: '+(n.length===null?'unknown':n.length.toLocaleString()+' bp')+
@@ -382,7 +457,7 @@ const V2Graph = (() => {
       svg.onpointermove=event => { if(!drag)return;const r=svg.getBoundingClientRect();transform.x=drag.tx+(event.clientX-drag.x)*w/r.width;transform.y=drag.ty+(event.clientY-drag.y)*h/r.height;apply(); };
       svg.onpointerup=event => {if(drag&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<4&&drag.node)choose(drag.node);drag=null;};
       svg.onpointercancel=()=>{drag=null;};
-      $('graphDownload').disabled=false;fit();pathSummary();
+      $('graphDownload').disabled=false;fit();showRoutes();pathSummary();
     }
     $('showGraph').onclick=() => {
       snapshot=getSelection().map(p => ({id:p.id,length:p.length,coverage:p.coverage}));
@@ -415,6 +490,7 @@ const V2Graph = (() => {
     }
     $('graphComponent').onchange=()=>{if(currentResult){chosenPath=[];render(currentResult,$('graphComponent').value);}};
     $('graphLimit').onchange=request; $('graphFit').onclick=fit;
+    $('graphRouteStart').onchange=showRoutes;$('graphRouteEnd').onchange=showRoutes;
     $('graphPathUndo').onclick=()=>{chosenPath.pop();pathSummary();};
     $('graphPathClear').onclick=()=>{chosenPath=[];pathSummary();};
     $('graphPathReverse').onclick=()=>{try{chosenPath=V2Graph.core.reversePath(chosenPath);pathSummary();}catch(error){pathSummary(error.message);}};
