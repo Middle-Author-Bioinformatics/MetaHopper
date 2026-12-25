@@ -1,7 +1,7 @@
 // GFA connectivity is independent of taxonomy and must never invent links.
 const assert=require('node:assert/strict'),{File}=require('node:buffer'),{gzipSync}=require('node:zlib'),{createHash,webcrypto}=require('node:crypto');
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-const {Parser,load,extract,extendPath,reversePath,pathText}=require('../bin/_internal/metahopper_v2_graph.js').core;
+const {Parser,load,extract,extendPath,nextSteps,reversePath,pathText}=require('../bin/_internal/metahopper_v2_graph.js').core;
 const sha=seq=>createHash('sha256').update(seq).digest('hex');
 const parse=(text,limits)=>{const p=new Parser([],limits);text.trimEnd().split('\n').forEach(line=>p.add(line));return p.finish();};
 const gfa=[
@@ -93,5 +93,21 @@ const points=[{id:'a',length:4,coverage:20},{id:'b',length:4,coverage:30},{id:'i
  assert.throws(()=>extendPath(selectedPath,'isolated',result.edges),/not linked/);
  assert.throws(()=>extendPath(selectedPath.slice(0,1),'bridge',[...result.edges,{source:'a',source_orient:'+',target:'bridge',target_orient:'-',overlap:'0M'}]),/Multiple/);
  assert(pathText(selectedPath,{schema:'metahopper-graph-path-1'}).includes('2\tbridge\t-\t1M'));
+ // A tiny connector must be an explicit step; undirected connectivity is insufficient.
+ const tiny=parse('S\t1\t*\tLN:i:500000\nS\t9\t*\tLN:i:1\nS\t5\t*\tLN:i:40000\nS\t6\t*\tLN:i:50000\nS\t4\t*\tLN:i:100000\nL\t1\t+\t9\t+\t0M\nL\t9\t+\t5\t+\t0M\nL\t9\t+\t6\t-\t0M\n');
+ const tinyView=extract(tiny,['1','5','6','4'].map(id=>({id,length:tiny.nodes.get(id).length})));
+ assert.equal(tinyView.components,2);
+ let route=extendPath([],'1',tinyView.edges);
+ assert.deepEqual(nextSteps(route,tinyView.edges),[{id:'9',orientation:'+',overlap:'0M'}]);
+ assert.throws(()=>extendPath(route,'5',tinyView.edges),/Segment 5 is not linked directly from path end 1\+/);
+ route=extendPath(route,'9',tinyView.edges);
+ assert.deepEqual(nextSteps(route,tinyView.edges),[{id:'5',orientation:'+',overlap:'0M'},{id:'6',orientation:'-',overlap:'0M'}]);
+ assert(!nextSteps(route,tinyView.edges).some(s=>s.id==='4'));
+ assert.equal(extendPath(route,'6',tinyView.edges).at(-1).orientation,'-');
+ assert.equal(nextSteps(extendPath(route,'5',tinyView.edges),tinyView.edges).length,0);
+ assert.deepEqual(nextSteps(reversePath(extendPath(route,'5',tinyView.edges)),tinyView.edges),[]);
+ assert.deepEqual(nextSteps([] ,tinyView.edges),[]);
+ const ambiguous=[...tinyView.edges,{source:'1',source_orient:'+',target:'9',target_orient:'-',overlap:'0M'}];
+ assert.deepEqual(nextSteps(route.slice(0,1),ambiguous),[],'ambiguous orientations must not become continuation buttons');
  console.log('V2 graph: streaming/gzip, verified mapping, real connecting paths, disconnected/unknown cases, limits, cycles, paths and malformed inputs passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

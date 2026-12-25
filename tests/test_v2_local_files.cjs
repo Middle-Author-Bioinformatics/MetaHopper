@@ -17,7 +17,7 @@ class Element {
  addEventListener(name,fn){this[name]=fn;}
  setAttribute(name,value){this.attributes[name]=String(value);}
  getAttribute(name){return this.attributes[name]??null;}
- querySelectorAll(selector){return this.children.flatMap(n=>[...(selector==='[data-segment]'?n.getAttribute?.('data-segment')!==null&&n.getAttribute?.('data-segment')!==undefined:n.tag===selector)?[n]:[],...n.querySelectorAll?.(selector)||[]]);}
+ querySelectorAll(selector){const attribute=/^\[([^\]]+)\]$/.exec(selector)?.[1];return this.children.flatMap(n=>[...(attribute?n.getAttribute?.(attribute)!==null&&n.getAttribute?.(attribute)!==undefined:n.tag===selector)?[n]:[],...n.querySelectorAll?.(selector)||[]]);}
  querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
  closest(selector){return selector==='[data-segment]'&&this.getAttribute('data-segment')!==null?this:this.parentNode?.closest(selector);}
  getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight};}
@@ -65,15 +65,22 @@ function graphClick(id,move=0){const svg=el('graphStage').children[0],node=svg.q
  assert(el('graphStatus').textContent.includes('2/2 contigs mapped'));
  assert(el('graphStage').children[0].querySelectorAll('[data-segment]').some(n=>n.getAttribute('data-segment')==='bridge'));
  const bridge=el('graphStage').children[0].querySelectorAll('[data-segment]').find(n=>n.getAttribute('data-segment')==='bridge');bridge.onpointermove({clientX:10,clientY:20});assert(el('graphTip').textContent.includes('4.00× (mapped contig)'),'unselected report contig supplies connector coverage');
- graphClick('raw_a',20);assert(el('graphPathStatus').textContent.includes('Click linked'),'panning cannot select a path');
- graphClick('raw_a');graphClick('bridge');graphClick('raw_b');assert.equal(el('graphPathStatus').textContent,'raw_a+ → bridge+ → raw_b+');
+ graphClick('raw_a',20);assert(el('graphPathStatus').textContent.includes('Click a segment'),'panning cannot select a path');
+ graphClick('raw_a');
+ assert.equal(el('graphPathNext').hidden,false);
+ assert.equal(el('graphPathNext').querySelectorAll('[data-next-segment]')[0].textContent,'bridge+ · 5 bp');
+ assert.equal(bridge.querySelector('rect').getAttribute('stroke'),'#36b68a');
+ graphClick('raw_b');assert(el('graphPathStatus').textContent.includes('not linked directly'));
+ assert(el('graphPathStatus').textContent.includes('Current path: raw_a+'));
+ el('graphPathNext').querySelectorAll('[data-next-segment]')[0].click();
+ graphClick('raw_b');assert.equal(el('graphPathStatus').textContent,'raw_a+ → bridge+ → raw_b+');
  click('graphPathReverse');assert.equal(el('graphPathStatus').textContent,'raw_b- → bridge- → raw_a-');click('graphPathReverse');
  click('graphPathTsv');await until(()=>downloads.some(d=>d.name==='metahopper_graph_path.tsv'));
  const tsv=await downloads.at(-1).blob.text();assert(tsv.includes('2\tbridge\t+\t2M\t5\t\n'));
  const metadata=JSON.parse(tsv.split('\n')[1].slice('# metadata\t'.length));
  assert.equal(metadata.source_graph,primaryGraph.name);assert.equal(metadata.source_sha256,primaryGraph.source_sha256);
  assert.equal(metadata.catalogue_sha256,data.catalogue_sha256);assert.equal(metadata.candidate_signature,data.candidate_signature);
- click('graphPathUndo');assert.equal(el('graphPathStatus').textContent,'raw_a+ → bridge+');click('graphPathClear');assert.equal(el('graphPathTsv').disabled,true);
+ click('graphPathUndo');assert.equal(el('graphPathStatus').textContent,'raw_a+ → bridge+');click('graphPathClear');assert.equal(el('graphPathTsv').disabled,true);assert.equal(el('graphPathNext').hidden,true);
  click('closeGraph');el('label').value='Saved';click('assign');assert.equal(el('exportFasta').disabled,true);
  el('assemblyFile').files=[new File(['>a\nACGTA\n>b\nCCGGG\n'],'wrong.fa')];await el('assemblyFile').onchange();assert(el('assemblyStatus').textContent.includes('sequence differs'));assert.equal(el('exportFasta').disabled,true);
  el('assemblyFile').files=[new File([Object.entries(seqs).map(([id,s])=>'>'+id+'\n'+s+'\n').join('')],'assembly.fa')];await el('assemblyFile').onchange();assert(el('assemblyStatus').textContent.includes('3 / 3'));assert.equal(el('exportFasta').disabled,false);

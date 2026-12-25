@@ -40,6 +40,54 @@ with tempfile.TemporaryDirectory() as folder:
         page.click('#phyloflashTab')
         assert 'EMIRGE failed' in page.locator('#phyloflashPanel').inner_text()
         assert '/data/Sample01/logs/phyloflash.log' in page.locator('#phyloflashPanel').inner_text()
+
+        # A one-base connector must remain selectable without widening its length bar.
+        graph_report=Path(folder)/'Graph.html'
+        graph_points=data['points']+[dict(id='island',length=5000,GC=45,coverage=0,coding_density=.7)]
+        gfa='\n'.join(['H\tVN:Z:1.0','S\ta\t*\tLN:i:10000','S\ttiny\t*\tLN:i:1',
+                       'S\tb\t*\tLN:i:20000','S\tisland\t*\tLN:i:5000',
+                       'L\ta\t+\ttiny\t-\t0M','L\ttiny\t-\tb\t+\t0M'])+'\n'
+        graph_data=dict(catalogue_sha256='fixture',candidate_signature='fixture',points=graph_points,
+                        bins=[dict(id='graph',label='Graph fixture',set='taxonomy_genus',
+                                   members=['a','b','island'],quality={})],
+                        assembly_graph=dict(name='synthetic.gfa',source_sha256='fixture',gfa=gfa,
+                                            mapped_contigs=['a','b','island']))
+        graph_report.write_text(render_report(graph_data,'Graph'))
+        page.goto(graph_report.as_uri())
+        page.get_by_role('button',name='Graph fixture',exact=True).click()
+        page.click('#showGraph')
+        page.wait_for_function("document.querySelectorAll('#graphStage [data-segment]').length === 4")
+        assert '2 disconnected components' in page.locator('#graphStatus').inner_text()
+        page.locator('[data-segment="a"] [data-segment-hit]').click()
+        assert 'a+' in page.locator('#graphPathStatus').inner_text()
+        assert page.locator('[data-next-segment="tiny"]').inner_text()=='tiny- · 1 bp'
+        assert page.locator('[data-next-segment="island"]').count()==0
+        page.locator('[data-segment="b"] [data-segment-hit]').click()
+        assert 'not linked directly' in page.locator('#graphPathStatus').inner_text()
+        assert 'Current path: a+' in page.locator('#graphPathStatus').inner_text()
+        hit=page.locator('[data-segment="tiny"] [data-segment-hit]')
+        box=hit.bounding_box()
+        assert box['width']>=23 and box['height']>=27,box
+        body=page.locator('[data-segment="tiny"] rect').first.bounding_box()
+        assert float(page.locator('[data-segment="tiny"] rect').first.get_attribute('width'))==0.5
+        assert body['width']<box['width']/3,(body,box)
+        # Click away from the actual narrow bar, inside its transparent target.
+        hit.click(position=dict(x=box['width']-3,y=box['height']/2))
+        assert page.locator('#graphPathStatus').inner_text()=='a+ → tiny-'
+        page.locator('[data-next-segment="b"]').click()
+        assert page.locator('#graphPathStatus').inner_text()=='a+ → tiny- → b+'
+        with page.expect_download() as download:
+            page.click('#graphPathTsv')
+        exported=Path(download.value.path()).read_text()
+        assert '2\ttiny\t-\t0M\t1\t' in exported
+        page.click('#graphPathReverse')
+        assert page.locator('#graphPathStatus').inner_text()=='b- → tiny+ → a-'
+        page.click('#graphPathUndo')
+        assert page.locator('[data-next-segment="a"]').count()==1
+        page.click('#graphPathClear')
+        assert page.locator('#graphPathNext').is_hidden()
+        page.locator('[data-segment="island"]').press('Enter')
+        assert 'No unambiguous continuation' in page.locator('#graphPathNext').inner_text()
         assert not errors,errors
         browser.close()
-print('Offline curation browser check passed: circularity, coverage, saved SCGs, undo, PCA and failed survey.')
+print('Offline curation browser check passed: circularity, coverage, SCGs, PCA, survey and short-connector path selection/export.')

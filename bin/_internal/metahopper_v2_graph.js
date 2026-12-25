@@ -192,9 +192,18 @@ const V2Graph = (() => {
       }
       let base=path.map(s=>({...s})),choices=candidates(base.at(-1));
       if(!choices.length&&base.length===1){base[0].orientation=flip(base[0].orientation);choices=candidates(base[0]);}
-      if(!choices.length)throw Error('That segment is not linked from the end of this oriented path. Choose a linked segment, undo, or clear the path.');
+      if(!choices.length)throw Error('Segment '+target+' is not linked directly from path end '+path.at(-1).id+path.at(-1).orientation+'. Include connecting segments in order, or reverse/clear the path.');
       if(choices.length!==1)throw Error('Multiple orientations or overlaps connect these segments. Choose another route or review the GFA on the backend.');
       return [...base,choices[0]];
+    }
+    function nextSteps(path,edges) {
+      if(!path.length)return [];
+      const last=path.at(-1).id,neighbors=new Set(),steps=[];
+      for(const e of edges){if(e.source===last)neighbors.add(e.target);if(e.target===last)neighbors.add(e.source);}
+      for(const id of neighbors){
+        try{steps.push(extendPath(path,id,edges).at(-1));}catch(error){/* Only offer unambiguous, supported continuations. */}
+      }
+      return steps;
     }
     function reversePath(path) {
       if(path.slice(1).some(s=>!reversible(s.overlap)))throw Error('A path with complex overlaps cannot be reversed automatically. Export the TSV for review.');
@@ -204,7 +213,7 @@ const V2Graph = (() => {
       return '# metahopper-graph-path\t1\n# metadata\t'+JSON.stringify(metadata)+'\nstep\tsegment\torientation\toverlap_from_previous\tlength_bp\tsequence_sha256\n'+
         steps.map((s,i)=>[i+1,s.id,s.orientation,s.overlap,s.length??'',s.sha256||''].join('\t')).join('\n')+'\n';
     }
-    return {Parser, load, extract,extendPath,reversePath,pathText};
+    return {Parser, load, extract,extendPath,nextSteps,reversePath,pathText};
   }
   function workerMain(core) {
     let graph = null;
@@ -241,7 +250,14 @@ const V2Graph = (() => {
     for(let i=0;i<sources.length;i++){const option=document.createElement('option');option.value=String(i);option.textContent=sources[i].name;$('graphSource').append(option);}
     function chooseSource(index){activeSource=sources[index];$('graphSource').value=String(index);if(activeSource)loadFile(new File([activeSource.gfa],activeSource.name));}
     $('graphSource').onchange=()=>chooseSource(Number($('graphSource').value));
-    function apply() { group?.setAttribute('transform','translate(' + transform.x + ' ' + transform.y + ') scale(' + transform.k + ')'); }
+    function apply() {
+      group?.setAttribute('transform','translate(' + transform.x + ' ' + transform.y + ') scale(' + transform.k + ')');
+      if(group)for(const node of group.querySelectorAll('[data-segment]')){
+        const body=node.querySelector('rect'),hit=node.querySelector('[data-segment-hit]');
+        const width=Math.max(Number(body.getAttribute('width')),24/transform.k),height=Math.max(16,28/transform.k);
+        hit.setAttribute('x',-width/2);hit.setAttribute('y',-height/2);hit.setAttribute('width',width);hit.setAttribute('height',height);
+      }
+    }
     function fit() {
       if (!bounds || !svg) return;
       const w = stage.clientWidth || 1000, h = svg.clientHeight || 500;
@@ -252,10 +268,24 @@ const V2Graph = (() => {
     function save(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
     function pathSummary(error='') {
       for(const id of ['graphPathUndo','graphPathClear','graphPathReverse','graphPathTsv'])$(id).disabled=!chosenPath.length;
-      $('graphPathStatus').textContent=error||(chosenPath.length?chosenPath.map(s=>s.id+s.orientation).join(' → '):'Click linked segments in order to select a path.');
+      const route=chosenPath.map(s=>s.id+s.orientation).join(' → ');
+      $('graphPathStatus').textContent=error?(error+(route?' Current path: '+route:'')):(route||'Click a segment to start, then follow directly linked segments, including gray connectors.');
+      const next=currentResult?V2Graph.core.nextSteps(chosenPath,currentResult.edges):[],nextIds=new Set(next.map(s=>s.id));
+      const controls=$('graphPathNext');controls.replaceChildren();controls.hidden=!chosenPath.length;
+      if(chosenPath.length){
+        const label=document.createElement('span');
+        label.textContent=next.length?'Next linked segments:':'No unambiguous continuation at this end. Reverse the path to try its other end, or clear it.';
+        controls.append(label);
+        for(const step of next){
+          const button=document.createElement('button'),node=displayedNodes.get(step.id);
+          button.textContent=step.id+step.orientation+(node?.length!==null&&node?.length!==undefined?' · '+node.length.toLocaleString()+' bp':'');
+          button.setAttribute('data-next-segment',step.id);button.onclick=()=>choose(step.id);controls.append(button);
+        }
+      }
       if(group)for(const node of group.querySelectorAll('[data-segment]')) {
-        const selected=chosenPath.some(s=>s.id===node.getAttribute('data-segment')),rect=node.querySelector('rect');
-        rect.setAttribute('stroke',selected?'#258bd2':'#314853');rect.setAttribute('stroke-width',selected?'3':'1');rect.setAttribute('vector-effect','non-scaling-stroke');
+        const id=node.getAttribute('data-segment'),selected=chosenPath.some(s=>s.id===id),available=nextIds.has(id),rect=node.querySelector('rect');
+        rect.setAttribute('stroke',selected?'#258bd2':available?'#36b68a':'#314853');rect.setAttribute('stroke-width',selected||available?'3':'1');rect.setAttribute('vector-effect','non-scaling-stroke');
+        node.setAttribute('aria-label','Segment '+id+(selected?', in chosen path':'')+(available?', valid next segment':'')+'. Add to path');
       }
     }
     function choose(id) {
@@ -330,6 +360,7 @@ const V2Graph = (() => {
       for (const n of shownNodes) {
         const node = element('g',{'data-segment':n.id,transform:'translate('+n.x+' '+n.y+')',role:'button',tabindex:0,'aria-label':'Add '+n.id+' to path'});
         node.append(element('rect',{x:-n.width/2,y:-8,width:n.width,height:16,rx:3,fill:n.selected?'#c57a30':'#98a9b4',stroke:'#314853'}));
+        node.append(element('rect',{'data-segment-hit':'',x:-n.width/2,y:-14,width:n.width,height:28,fill:'transparent','pointer-events':'all'}));
         node.append(element('text',{x:0,y:27,'text-anchor':'middle',fill:'var(--ink)','font-size':12},n.id));
         node.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(n.id);}};
         node.onpointermove = event => {
