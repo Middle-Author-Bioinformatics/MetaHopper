@@ -12,10 +12,10 @@ const data={catalogue_sha256:'catalogue',candidate_signature:'signature',backend
  {id:'set_d',set:'metabat2_standard',label:'Binner Beta',members:['contig_b'],quality:{}}]};
 
 function boot(input=data,animationFrames=false){
- const elements=new Map(),arcs=[],paths=[],texts=[],handlers={},windowHandlers={};let lastBlob,lastFilename,currentPath=[],currentArcs=[];
+ const elements=new Map(),arcs=[],paths=[],texts=[],handlers={},windowHandlers={};let lastBlob,lastFilename,currentPath=[],currentArcs=[],currentFills=[];
  const frames=[];
  const context=new Proxy({
-   arc:(...args)=>{arcs.push(args);currentArcs.push(args);},clearRect:()=>{currentArcs=[];},beginPath:()=>{currentPath=[];},
+   arc:(...args)=>{arcs.push(args);currentArcs.push(args);},clearRect:()=>{currentArcs=[];currentFills=[];},beginPath:()=>{currentPath=[];},fill:()=>currentFills.push(context.fillStyle),
    moveTo:(...args)=>currentPath.push(['M',...args]),lineTo:(...args)=>currentPath.push(['L',...args]),
    closePath:()=>currentPath.push(['Z']),stroke:()=>paths.push([...currentPath]),
    measureText:text=>({width:text.length*7}),fillText:(...args)=>texts.push(args)
@@ -38,7 +38,7 @@ function boot(input=data,animationFrames=false){
  vm.runInNewContext(code,{document,module:{exports:{}},window:{addEventListener:(name,fn)=>{windowHandlers[name]=fn;}},console,Blob,TextEncoder,TextDecoder,DataView,Uint8Array,Map,Set,
    devicePixelRatio:1,innerWidth:1200,innerHeight:900,confirm:()=>true,setTimeout:fn=>fn(),requestAnimationFrame:animationFrames?fn=>frames.push(fn):undefined,URL:{createObjectURL:blob=>{lastBlob=blob;return 'blob:x';},revokeObjectURL(){}},globalThis:{}});
  const el=id=>elements.get(id),click=id=>el(id).click();
- return {el,click,arcs,paths,texts,handlers,windowHandlers,document,currentArcs:()=>currentArcs,filename:()=>lastFilename,blob:()=>lastBlob,frames,flush:()=>{for(const fn of frames.splice(0))fn();}};
+ return {el,click,arcs,paths,texts,handlers,windowHandlers,document,currentArcs:()=>currentArcs,currentFills:()=>currentFills,filename:()=>lastFilename,blob:()=>lastBlob,frames,flush:()=>{for(const fn of frames.splice(0))fn();}};
 }
 
 async function exported(app,button='export'){
@@ -51,6 +51,25 @@ async function exported(app,button='export'){
 function selectFirst(app){const[x,y]=app.currentArcs()[0];app.el('canvas').onpointerdown({clientX:x,clientY:y,pointerId:1});app.el('canvas').onpointerup({clientX:x,clientY:y,pointerId:1});}
 
 (async()=>{
+ const names=['Candidatus_Karelsulcia','Candidatus_Vidania','Curtobacterium','Sodalis','Sphingomonas','Unclassified','unclassified_Bacteria','unclassified_Eukaryota','unclassified_Viruses'];
+ const palette=new V2.ColorPalette().ensure(names),originalColors=Object.fromEntries(names.map(n=>[n,palette.get(n)]));
+ assert.equal(new Set(Object.values(originalColors)).size,names.length,'screenshot bins must receive distinct colours');
+ const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+ for(let i=0;i<names.length;i++)for(let j=0;j<i;j++)assert(Math.hypot(...rgb(originalColors[names[i]]).map((v,k)=>v-rgb(originalColors[names[j]])[k]))>60,'screenshot colours must be visibly separated');
+ assert.deepEqual(Object.fromEntries(names.map(n=>[n,new V2.ColorPalette().ensure([...names].reverse()).get(n)])),originalColors,'allocation is independent of input ordering');
+ palette.ensure(['New bin']);for(const n of names)assert.equal(palette.get(n),originalColors[n],'new labels do not recolour existing bins');
+ palette.set('Sodalis','#123456');assert.equal(palette.get('Sodalis'),'#123456');palette.reset();palette.ensure(names);assert.equal(palette.get('Sodalis'),originalColors.Sodalis);
+ assert.throws(()=>palette.set('Sodalis','red'),/valid/);
+ const manyNames=Array.from({length:150},(_,i)=>'Bin '+i),manyColors=new V2.ColorPalette().ensure(manyNames);
+ assert.equal(new Set(manyNames.map(n=>manyColors.get(n))).size,manyNames.length,'large bin sets must not recycle identical colours');
+ const colorData={...data,points:names.map((name,i)=>({id:'color'+i,length:1000+i,GC:40+i,coverage:10+i})),bins:names.map((label,i)=>({id:'bin'+i,label,set:'taxonomy_genus',members:['color'+i],quality:{}}))};
+ const colored=boot(colorData);colored.click('plotTab');
+ const legend=()=>Object.fromEntries(colored.el('legend').children.map(item=>[item.children[1].textContent,item.children[0].value]));
+ assert.deepEqual(legend(),originalColors);assert.deepEqual(colored.currentFills(),colorData.points.map((p,i)=>originalColors[names[i]]));
+ colored.el('q').value='Sodalis';colored.el('q').oninput();assert.equal(legend().Sodalis,originalColors.Sodalis);
+ const swatch=colored.el('legend').children[0].children[0];swatch.value='#123456';swatch.oninput();assert.equal(colored.currentFills()[0],'#123456');
+ colored.el('q').value='';colored.el('q').oninput();assert.equal(legend().Sodalis,'#123456');
+ colored.click('resetColors');assert.deepEqual(legend(),originalColors);
  const expanded=boot({...data,phase:'expanded',sets:['curated_final'],bins:[{id:'curated_0001',set:'curated_final',label:'My symbiont',assembly_mode:'bold',members:['contig_a','contig_b'],quality:{num_contigs:2,total_length_bp:12,N50:8,completeness_percent:20,contamination_percent:15},original_quality:{num_contigs:3,total_length_bp:60,N50:30,completeness_percent:96,contamination_percent:1}}]});
  assert.equal(expanded.el('set').children[0].textContent,'Expanded bins');
  assert.equal(expanded.el('rows').children.length,1);

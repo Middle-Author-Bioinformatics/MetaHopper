@@ -1,7 +1,7 @@
 // GFA connectivity is independent of taxonomy and must never invent links.
 const assert=require('node:assert/strict'),{File}=require('node:buffer'),{gzipSync}=require('node:zlib'),{createHash,webcrypto}=require('node:crypto');
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-const {Parser,load,extract,extendPath,nextSteps,reversePath,pathText}=require('../bin/_internal/metahopper_v2_graph.js').core;
+const {Parser,load,extract,extendPath,nextSteps,reversePath,possibleRoutes,pathText}=require('../bin/_internal/metahopper_v2_graph.js').core;
 const sha=seq=>createHash('sha256').update(seq).digest('hex');
 const parse=(text,limits)=>{const p=new Parser([],limits);text.trimEnd().split('\n').forEach(line=>p.add(line));return p.finish();};
 const gfa=[
@@ -109,5 +109,29 @@ const points=[{id:'a',length:4,coverage:20},{id:'b',length:4,coverage:30},{id:'i
  assert.deepEqual(nextSteps([] ,tinyView.edges),[]);
  const ambiguous=[...tinyView.edges,{source:'1',source_orient:'+',target:'9',target_orient:'-',overlap:'0M'}];
  assert.deepEqual(nextSteps(route.slice(0,1),ambiguous),[],'ambiguous orientations must not become continuation buttons');
+ const previews=possibleRoutes(tinyView.nodes,tinyView.edges);
+ assert.equal(previews.limited,false);assert.equal(previews.found,2);
+ assert.deepEqual(new Set(previews.routes.map(r=>r.steps.map(s=>s.id).join(','))),new Set(['1,9,5','1,9,6']));
+ assert(previews.routes.every(r=>new Set(r.steps.map(s=>s.id)).size===r.steps.length));
+ assert.equal(possibleRoutes(tinyView.nodes,tinyView.edges,{start:'1',end:'6'}).routes[0].steps.at(-1).orientation,'-');
+ assert.equal(possibleRoutes(tinyView.nodes,tinyView.edges,{start:'1',end:'4'}).found,0,'disconnected pieces cannot become route suggestions');
+ assert.equal(possibleRoutes(tinyView.nodes,tinyView.edges,{start:'5',end:'6'}).found,0,'sharing a component is insufficient when links use the same segment end');
+ assert.equal(possibleRoutes(tinyView.nodes,tinyView.edges,{start:'5',end:'1'}).routes[0].steps[0].id,'5');
+ const three=[{id:'a',selected:true},{id:'b',selected:true},{id:'c',selected:true}];
+ const chainEdges=[{source:'a',source_orient:'+',target:'b',target_orient:'+',overlap:'0M'},{source:'b',source_orient:'+',target:'c',target_orient:'+',overlap:'0M'}];
+ assert.equal(possibleRoutes(three,chainEdges).routes[0].selectedCount,3,'routes spanning more selected segments are shown first');
+ const cycleRoutes=possibleRoutes(three,[...chainEdges,{source:'c',source_orient:'+',target:'a',target_orient:'+',overlap:'0M'}]);
+ assert.equal(cycleRoutes.cycles,true);assert(cycleRoutes.routes.every(r=>r.steps.length<=3));
+ const alternatives=possibleRoutes(three.slice(0,2),[chainEdges[0],{...chainEdges[0],target_orient:'-'}]);
+ assert.equal(alternatives.routes.length,2,'explicit route previews can distinguish alternative orientations');
+ const badOverlap=possibleRoutes(three.slice(0,2),[chainEdges[0],{...chainEdges[0],overlap:'1M'}]);
+ assert.equal(badOverlap.found,0);assert(badOverlap.ambiguous>0,'contradictory overlaps require review');
+ assert.equal(possibleRoutes(tinyView.nodes,tinyView.edges,{maxStates:1}).limited,true);
+ assert.equal(possibleRoutes(tinyView.nodes,tinyView.edges,{maxRoutes:1}).limited,true);
+ const longNodes=Array.from({length:80},(_,i)=>({id:'s'+i,selected:i===0||i===79}));
+ const longEdges=longNodes.slice(1).map((n,i)=>({source:'s'+i,source_orient:'+',target:n.id,target_orient:'+',overlap:'0M'}));
+ assert.equal(possibleRoutes(longNodes,longEdges).routes[0].steps.length,80);
+ const shortSearch=possibleRoutes(longNodes,longEdges,{maxSteps:10});assert.equal(shortSearch.found,0);assert.equal(shortSearch.limited,true);
+ assert.throws(()=>possibleRoutes(tinyView.nodes,tinyView.edges,{start:'missing'}),/endpoints/);
  console.log('V2 graph: streaming/gzip, verified mapping, real connecting paths, disconnected/unknown cases, limits, cycles, paths and malformed inputs passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

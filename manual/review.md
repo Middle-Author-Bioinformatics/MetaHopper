@@ -188,6 +188,14 @@ of four million segments and ten million links.
 
 ### Select and export a graph path
 
+**Possible routes** previews alternatives through the selected graph, including
+small gray connectors. Select a route to highlight its links and show the order
+and direction through each segment. **Start** and **End** narrow the list to a
+particular pair of selected segments. Previews do not repeat segments; loops
+are therefore not expanded indefinitely. Search/display limits and incompatible
+endpoints are reported explicitly. These alternatives describe graph topology,
+not independent evidence that a route is a complete chromosome.
+
 Click a starting segment, then click linked segments in order. A blue outline and
 the ordered segment names show the chosen path. **Undo last segment**, **Clear path**
 and **Reverse path** let you correct it. A pan gesture does not select a segment.

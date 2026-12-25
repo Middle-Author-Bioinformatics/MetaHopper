@@ -1,3 +1,8 @@
+## Graph route previews and distinct bin colors
+
+- Preview alternatives between selected graph segments, including connecting segments, and select a route to highlight its links, numbered order and direction. Start/end controls focus the search; repeated segments, conflicting overlaps and preview limits are handled explicitly.
+- Assign bin colors together for visual separation instead of hashing each name to a hue. Keep assignments stable during filtering and label additions; provide editable legend swatches and a reset for the current coloring mode.
+
 ## Selecting short graph connectors
 
 - Give graph segments larger invisible click targets while retaining bars proportional to segment length. Display buttons and green outlines for valid next segments, including tiny gray connectors.
