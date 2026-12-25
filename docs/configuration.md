@@ -27,6 +27,9 @@ line resolve from the current working directory. Executable strings in `tools`
 are passed directly as argument arrays, not interpreted by a shell; use an
 absolute executable path or a command on `PATH`.
 
+For `--phyloflash-only`, only `phyloflash_db` and the `tools.phyloFlash.pl` launcher
+are needed. The existing full configuration can also be used unchanged.
+
 A minimal configuration, **only for deliberately reduced workflows**, is:
 
 ```json

@@ -35,7 +35,7 @@ python /mnt/storage/users/symbio/software/MetaHopper/helper_scripts/metahopper_e
   -t 24 --memory 128
 ```
 
-Expansion maps retained reads independently to each selected bin and keeps both mates when either maps. Unicycler runs once per bin in normal mode. Use `--mode conservative` or `--mode bold` to choose another mode.
+Expansion maps retained reads once against the full candidate assembly, including unselected contigs as competitors. A mapped read must have MAPQ at least 10. Each pair is assigned to at most one curated bin; mapped mates must support the same bin, while an unmapped mate follows its confidently mapped partner. Ambiguous matches, cross-bin pairs and pairs with a mate assigned to an unselected contig are excluded. Single reads also need a confident selected alignment. Unicycler assembles each bin's exclusive pool once in normal mode. Use `--mode conservative` or `--mode bold` to choose another mode.
 
 CheckM and QUAST assess the original and expanded bins automatically. `bin_comparison.tsv` records before/after length, contig count, N50, L50, completeness and contamination. The output contains the expanded assemblies; quality scores do not automatically restore the original bin. Bakta and PathwayGenie run separately through `metahopper_annotate.py`.
 
@@ -49,7 +49,7 @@ CheckM and QUAST assess the original and expanded bins automatically. `bin_compa
 
 The expanded report uses the chosen sequences and recalculated coverage, composition and marker profiles. Keep its exported selections with the expanded run; contig identifiers may differ from the original run.
 
-Use a dedicated expansion directory, such as Sample01/curated_bins_expanded. It may be inside the original run, but must not overlap source files or curated input FASTAs. Repeat the same command to continue an interrupted expansion. No separate quality-assessment helper is needed.
+Use a dedicated expansion directory, such as Sample01/curated_bins_expanded. It may be inside the original run, but must not overlap source files or curated input FASTAs. Repeat the same command to continue an interrupted expansion; verified read pools are reused after an assembly failure. Use a new expansion directory for outputs originally generated with independent recruitment. No separate quality-assessment helper is needed.
 
 ## Genome annotation with Bakta and PathwayGenie
 

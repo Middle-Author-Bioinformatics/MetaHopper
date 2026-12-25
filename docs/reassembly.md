@@ -8,8 +8,10 @@ Recruitment for this pooled step uses standard BWA sensitivity. The successful p
 
 ## Manual genome expansion
 
-After curation, use [metahopper_expand.py](helpers.md#expand-the-chosen-bins). This separate helper recruits reads competitively against the matching full assembly, then assembles each selected bin with Unicycler. Conservative, normal and bold versions share one recruited pool, downsampled to approximately 200× when needed.
+After curation, use [metahopper_expand.py](helpers.md#expand-the-chosen-bins). This helper maps the retained reads once against the full candidate assembly, including unselected competitors. Reads need MAPQ at least 10. Each pair belongs to at most one curated bin: mapped mates must agree on that bin; an unmapped mate can follow its confident partner. Ambiguous mappings, cross-bin pairs and pairs with a mapped mate outside the chosen bins are excluded. Confidently selected single reads are retained.
 
-Original seeds and eligible versions receive CheckM/QUAST. Chosen versions must retain at least 95% of the seed sequence, stay within the 0.95–1.25 length ratio, improve contiguity and avoid a CheckM completeness loss or contamination increase greater than one percentage point. Otherwise the original seed is retained.
+Each bin's exclusive read pool is assembled separately with Unicycler, once in normal mode by default. Choose another mode with `--mode conservative` or `--mode bold`. Pools are downsampled to approximately 200× when needed, and verified pools can be reused after an assembly failure. Existing independent-recruitment expansions require a new output directory.
+
+Original and expanded bins receive CheckM/QUAST, with before/after values in `bin_comparison.tsv`. The output contains the expanded assemblies; quality scores do not automatically substitute an original seed. Annotation is a separate command.
 
 The expansion output contains its own named HTML report and fresh coverage, composition/PCA and marker estimates for the chosen sequences. See [downstream commands](manual/downstream.md).

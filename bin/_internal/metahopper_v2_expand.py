@@ -1,4 +1,4 @@
-"""Expand each curated bin with independent read recruitment and one Unicycler assembly."""
+"""Recruit reads competitively, then assemble each curated bin with Unicycler."""
 from __future__ import annotations
 import argparse
 import json
@@ -22,6 +22,8 @@ from bin._internal.metahopper_v2_import import read_source, source_lock, verify_
 
 MODES = ('conservative', 'normal', 'bold')
 TARGET_COVERAGE=200
+MINIMUM_MAPQ=10
+RECRUITMENT_POLICY='competitive_catalogue_retain_unmapped_mates_v1'
 
 
 def parse_fasta_text(text):
@@ -158,12 +160,55 @@ def inherited_taxonomy(members, calls):
     return result
 
 
-def expand_versions(root, out, selected, config, args, context):
+def recruit_reads(root, out, selected, runner, args, context):
+    """One competitive mapping pass; cache verified pools for assembly retries."""
     work = run_path(out, 'work'); work.mkdir(exist_ok=True)
     pooldir = work / 'read_pools'
+    signature=digest(dict(context=context,stage='competitive_recruitment'))
+    proof=pooldir/'result.json'
+    if valid_record(proof,signature):
+        legacy.note('Reuse verified competitive read pools')
+        record=json.loads(proof.read_text())
+        b.atomic_json(out/'recruitment.json',{k:v for k,v in record.items() if k!='files'})
+        return record
     if pooldir.exists(): shutil.rmtree(pooldir)
-    runner = legacy.Runner(config, out, args.memory)
+    pool=Pools(pooldir)
+    reference=Path(context['recruitment_reference']['path'])
+    # Keep the source assembly immutable, including its BWA index sidecars.
+    mapping_reference=work/'recruitment_reference.fasta'
+    shutil.copyfile(reference,mapping_reference)
     reads = b.read_libraries([read_source(root)])[0]['reads']
+    owners={cid:seed['id'] for seed in selected for cid in seed['members']}
+    legacy.note('Recruit QC reads competitively against the full candidate assembly; assign each template to at most one curated bin')
+    try:
+        _,routing=stream_mapping(runner,mapping_reference,reads,args.threads,'competitive_recruitment',
+                                contig_bins=owners,pools=pool,recruit_mates=True,minimum_mapq=MINIMUM_MAPQ)
+    finally:pool.close()
+    bins={}
+    for seed in selected:
+        bid=seed['id'];counts=dict(pool.suffix_counts.get(bid,{}))
+        bins[bid]=dict(label=seed['label'],read_records=pool.counts.get(bid,0),
+                       read_bases=pool.bases.get(bid,0),suffix_counts=dict(counts))
+        depth=pool.bases.get(bid,0)/sum(len(s) for _,s in seed['records'])
+        if depth>args.target_coverage:
+            fraction=args.target_coverage/depth
+            if counts.get('R1'):counts['R1']=counts['R2']=downsample_pool(pooldir,bid,['R1','R2'],fraction)
+            if counts.get('SE'):counts['SE']=downsample_pool(pooldir,bid,['SE'],fraction)
+        bins[bid]['assembly_suffix_counts']=counts
+    record=dict(status='completed',signature=signature,reference_basis='full_candidate_catalogue',
+                reference=context['recruitment_reference'],policy=RECRUITMENT_POLICY,
+                minimum_mapq=MINIMUM_MAPQ,retain_mates=True,exclusive_templates=True,
+                routing=routing,bins=bins,files={p.name:b.sha(p) for p in pooldir.glob('*.fq.gz')})
+    b.atomic_json(proof,record)
+    b.atomic_json(out/'recruitment.json',{k:v for k,v in record.items() if k!='files'})
+    mapping_reference.unlink()
+    return record
+
+
+def expand_versions(root, out, selected, config, args, context):
+    runner = legacy.Runner(config, out, args.memory)
+    pooldir=run_path(out,'work/read_pools')
+    pooled=None
     all_rows, recruitment = [], {}
     for seed in selected:
         bid = seed['id']; folder = run_path(out, 'versions') / bid; folder.mkdir(parents=True, exist_ok=True)
@@ -176,21 +221,9 @@ def expand_versions(root, out, selected, config, args, context):
             saved = json.loads((directory / 'result.json').read_text())
             all_rows.append(saved['candidate']); recruitment[bid] = saved['recruitment']
             continue
-        pool = Pools(pooldir)
-        legacy.note('Recruit QC reads to ' + seed['label'] + ' independently; retain both mates when either maps')
-        try:
-            stream_mapping(runner, seed_path, reads, args.threads, bid + '_recruitment',
-                           contig_bins={cid:bid for cid in seed['members']}, pools=pool,
-                           recruit_mates=True, minimum_mapq=0)
-        finally: pool.close()
-        recruitment[bid] = dict(label=seed['label'], reference=str(seed_path), reference_sha256=b.sha(seed_path),
-                                read_records=pool.counts.get(bid, 0), read_bases=pool.bases.get(bid, 0),
-                                suffix_counts=dict(pool.suffix_counts.get(bid, {})))
-        counts = dict(pool.suffix_counts.get(bid, {})); depth = pool.bases.get(bid, 0) / sum(len(s) for _, s in seed['records'])
-        if depth > args.target_coverage:
-            fraction = args.target_coverage / depth
-            if counts.get('R1'): counts['R1'] = counts['R2'] = downsample_pool(pooldir, bid, ['R1', 'R2'], fraction)
-            if counts.get('SE'): counts['SE'] = downsample_pool(pooldir, bid, ['SE'], fraction)
+        if pooled is None:pooled=recruit_reads(root,out,selected,runner,args,context)
+        recruitment[bid]=pooled['bins'][bid]
+        counts=recruitment[bid]['assembly_suffix_counts']
         archive_directory(directory); directory.mkdir()
         candidate = dict(id=bid + '__' + mode, seed=bid, mode=mode, label=seed['label'], evaluate=True)
         record = dict(status='running', signature=signature, recruitment=recruitment[bid])
@@ -229,7 +262,11 @@ def expand_versions(root, out, selected, config, args, context):
             if record['status'] == 'completed':
                 shutil.rmtree(native, ignore_errors=True)
             b.atomic_json(directory / 'result.json', record)
-    b.atomic_json(out / 'recruitment.json', dict(reference_basis='independent_bins', retain_mates=True, bins=recruitment))
+    audit=json.loads((out/'recruitment.json').read_text()) if (out/'recruitment.json').is_file() else {}
+    audit.update(reference_basis='full_candidate_catalogue',
+                  reference=context['recruitment_reference'],policy=RECRUITMENT_POLICY,
+                  minimum_mapq=MINIMUM_MAPQ,retain_mates=True,exclusive_templates=True,bins=recruitment)
+    b.atomic_json(out / 'recruitment.json',audit)
     shutil.rmtree(pooldir, ignore_errors=True)
     return all_rows
 
@@ -336,7 +373,8 @@ def run(args):
     context=dict(candidate_signature=registry['signature'],selection=[{k:v for k,v in r.items() if k!='records'} for r in selected],
                  reads=[r['files'] for r in libraries],tools=identities,
                  tool_prefixes={key:tools.get(key,[key]) for key in ('bwa','unicycler','prodigal')},mode=args.mode,
-                 recruitment='independent_bins_retain_mates',
+                 recruitment=RECRUITMENT_POLICY,
+                 recruitment_reference=dict(path=registry['catalogue'],sha256=registry['catalogue_sha256']),
                  min_contig=args.min_contig_len,target_coverage=args.target_coverage,timeout=previous_context.get('timeout',0))
     signature=digest(context)
     out.mkdir(parents=True,exist_ok=True)

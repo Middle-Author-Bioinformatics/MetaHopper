@@ -5,7 +5,7 @@ The public `helper_scripts/` directory contains four commands:
 | Helper | Input | Result |
 | --- | --- | --- |
 | `metahopper_export.py` | Bin TSV or graph-path TSV plus its saved run | Bin FASTA directory or graph-path FASTA |
-| `metahopper_expand.py` | Completed run and selected bin FASTAs/TSV | Per-bin recruitment, Unicycler, automatic CheckM/QUAST and final report |
+| `metahopper_expand.py` | Completed run and selected bin FASTAs/TSV | Competitive recruitment, separate per-bin Unicycler assemblies, automatic QC and report |
 | `metahopper_annotate.py` | Folder of bin FASTAs | Bakta, pathway HMM evidence, pseudogene-aware heatmap and tables |
 | `metahopper_summary.py` | Parent of pathway-analysis output folders | Master spreadsheet and interactive cross-sample heatmap |
 
@@ -29,13 +29,17 @@ python helper_scripts/metahopper_expand.py \
   -o /data/Sample01/curated_bins_expanded -c /data/config.json -t 24 --memory 128
 ```
 
-Expansion maps retained reads independently to each selected bin, keeping both
-mates when either maps. It runs Unicycler once per bin in normal mode; use
+Expansion maps retained reads once against the full candidate assembly, with
+unselected contigs as competitors. Each pair goes to at most one curated bin:
+mapped mates must agree on the bin and have MAPQ at least 10; an unmapped mate
+can follow its confident partner. Ambiguous mappings, cross-bin pairs and pairs
+with a mapped mate outside the selection are excluded. Single reads need the
+same confidence threshold. It runs Unicycler separately for each bin in normal mode; use
 `--mode conservative` or `--mode bold` to choose another mode. Original and
 expanded bins receive automatic CheckM/QUAST, with before/after results in
 `bin_comparison.tsv`. The output contains the expanded assemblies; quality
 scores do not automatically restore the original bin. Repeat the same command
-to continue an interrupted expansion. A dedicated child output folder is allowed; source files remain protected. The internal depth cap is 200× and no execution timeout is imposed.
+to continue an interrupted expansion; verified recruitment pools are reused after assembly failure. Use a new output directory for older independent-recruitment expansions. A dedicated child output folder is allowed; source files remain protected. The internal depth cap is 200× and no execution timeout is imposed.
 
 Run `metahopper_annotate.py` separately for Bakta and PathwayGenie annotation.
 

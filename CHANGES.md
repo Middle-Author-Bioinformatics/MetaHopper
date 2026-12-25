@@ -1,3 +1,9 @@
+## Competitive expansion and phyloFlash-only surveys
+
+- Map retained reads once against the full candidate catalogue, keeping unselected contigs as competitors. Require MAPQ >= 10, assign each template to at most one curated bin, and exclude ambiguous/cross-bin/unselected-mate assignments. Retain unmapped partners of confident selected reads and assemble each bin separately.
+- Reuse verified competitive read pools after an assembly failure; distinguish the new policy from older independent-recruitment outputs. Keep per-bin depth caps and before/after CheckM/QUAST results.
+- Add `MetaHopper.py --phyloflash-only` with paired or single reads. Run only the existing rich SSU survey, require only its configuration/dependencies, retain public native results under `phyloflash/`, and continue automatically from the same output folder. Survey-only failures return an error; full-workflow survey failures remain nonfatal.
+
 ## Graph route previews and distinct bin colors
 
 - Preview alternatives between selected graph segments, including connecting segments, and select a route to highlight its links, numbered order and direction. Start/end controls focus the search; repeated segments, conflicting overlaps and preview limits are handled explicitly.

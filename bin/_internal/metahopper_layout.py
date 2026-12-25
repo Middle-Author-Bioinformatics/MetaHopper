@@ -66,6 +66,8 @@ def run_path(root, relative):
         return root/'intermediate_files' if modern(root) else root
     if not modern(root):return root/relative
     parts=relative.parts
+    if parts and parts[0]=='phyloflash' and (root/'run.json').is_file():
+        if state(root).get('workflow')=='phyloflash_only':return root/relative
     if parts and parts[0]=='final':
         parts=parts[1:]
         if parts and parts[0]=='assembly':

@@ -47,6 +47,7 @@ Run `python MetaHopper.py --help_all` for the installed option reference. The ta
 | `--binarena-seed` | `42` | Ordination random seed |
 | `--binarena-include-excluded` | `False` | Also ordinate excluded contigs; all remain listed in the feature table |
 | `--skip-phyloflash` | `False` | Skip the phyloFlash SSU survey (SPAdes, EMIRGE, positional coverage and interactive HTML) |
+| `--phyloflash-only` | `False` | Run only the phyloFlash SSU survey on raw reads, then stop; requires -1, -o and -c, with optional -2, -t and --memory |
 | `--add-unicycler` | `False` | Add one pooled Unicycler assembly of QC reads mapped to classified SprayNPray contigs, then bin that assembly; off by default |
 | `--skip-reassembly` | `False` | Bin the initial assembly; the default when --add-unicycler is omitted |
 | `--reassemble-rank` | `genus` | SprayNPray rank used to collect classified seed contigs into one read pool |
@@ -66,6 +67,7 @@ Run `python MetaHopper.py --help_all` for the installed option reference. The ta
 | `helper_scripts/metahopper_annotate.py -i FASTA_DIR -o OUT -c CONFIG` | Bakta, pathway evidence and interactive heatmap |
 | `helper_scripts/metahopper_summary.py -i PATHWAY_PARENT -o OUT` | Cross-sample workbook and interactive heatmap |
 | `MetaHopper.py --refresh-report RUN` | Refresh a completed candidate HTML without rerunning analysis |
+| `MetaHopper.py --phyloflash-only -1 READS -o OUT -c CONFIG` | SSU survey only; native report and sequences under OUT/phyloflash/ |
 
 See [the workflow](usage.md), [output layout](results.md) and [helpers](helpers.md).
 
