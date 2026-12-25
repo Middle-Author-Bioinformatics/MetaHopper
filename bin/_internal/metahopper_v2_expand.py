@@ -19,6 +19,7 @@ from bin._internal.metahopper_state import digest, output_lock
 from bin._internal.metahopper_v2 import load_config, valid_record, archive_directory
 from bin._internal import metahopper_v2_quality as quality
 from bin._internal.metahopper_v2_import import read_source, source_lock, verify_import
+from bin._internal.metahopper_saved_paths import CandidatePaths
 
 MODES = ('conservative', 'normal', 'bold')
 TARGET_COVERAGE=200
@@ -74,11 +75,12 @@ def validate_curation_identity(manifest, registry):
         raise ValueError('Invalid curation baseline')
 
 
-def import_selection(source, registry, calls):
+def import_selection(source, registry, calls, *, catalogue_path=None):
     """Never extract arbitrary archive members. Validate every selected sequence and owner."""
     source = Path(source)
-    if b.sha(registry['catalogue']) != registry['catalogue_sha256']: raise ValueError('Candidate catalogue changed')
-    catalogue = dict(b.fasta(registry['catalogue']))
+    catalogue_path=Path(catalogue_path or registry['catalogue'])
+    if b.sha(catalogue_path) != registry['catalogue_sha256']: raise ValueError('Candidate catalogue changed')
+    catalogue = dict(b.fasta(catalogue_path))
     candidates, manifest = [], None
     if source.is_dir():
         if (source / 'selection.json').is_file():
@@ -339,7 +341,7 @@ def final_outputs(root, out, selected, versions, metrics, calls, config, args):
 def run(args):
     root=args.input.expanduser().resolve();out=args.out.expanduser().resolve()
     if out==root or root.is_relative_to(out):raise ValueError('Expansion output must not be the input run or a parent of it')
-    from bin._internal.metahopper_layout import state,analysis_root,initialize,modern
+    from bin._internal.metahopper_layout import state,initialize,modern
     previous_context={}
     if (out/'expansion_run.json').is_file():
         previous_context=json.loads((out/'expansion_run.json').read_text()).get('context',{})
@@ -349,18 +351,19 @@ def run(args):
     manifest=state(root)
     if manifest.get('status')!='completed' or manifest.get('phase')!='awaiting_curation': raise ValueError('Complete the candidate run first')
     registry=json.loads((root / 'candidate_bins.json').read_text())
+    if registry['signature'] != digest({k:v for k,v in registry.items() if k!='signature'}) or registry['signature'] != manifest['candidate_signature']: raise ValueError('Candidate registry changed')
+    paths=CandidatePaths(root,registry)
     selection_source=args.bins.expanduser().resolve()
-    protected=[Path(registry['catalogue']).parent,Path(registry['classification']).parent,
+    protected=[paths.catalogue.parent,paths.classification.parent,
                root/'bins',root/'quality',run_path(root,'work'),root/'intermediate_files',selection_source]
     for path in protected:
         if path==root:continue
         if out==path or out.is_relative_to(path) or path.is_relative_to(out):
             raise ValueError('Expansion output overlaps source data: '+str(path))
-    if registry['signature'] != digest({k:v for k,v in registry.items() if k!='signature'}) or registry['signature'] != manifest['candidate_signature']: raise ValueError('Candidate registry changed')
-    if b.sha(registry['catalogue'])!=registry['catalogue_sha256']: raise ValueError('Candidate catalogue changed')
-    if b.sha(registry['classification'])!=registry['classification_sha256']: raise ValueError('Candidate classification changed')
-    calls={r['contig']:r for r in b.read_table(run_path(analysis_root(root), 'final/classification/contig_classification.tsv'),['contig'])}
-    selected=import_selection(args.bins.expanduser().resolve(),registry,calls)
+    if b.sha(paths.catalogue)!=registry['catalogue_sha256']: raise ValueError('Candidate catalogue changed')
+    if b.sha(paths.classification)!=registry['classification_sha256']: raise ValueError('Candidate classification changed')
+    calls={r['contig']:r for r in b.read_table(paths.classification,['contig'])}
+    selected=import_selection(selection_source,registry,calls,catalogue_path=paths.catalogue)
     libraries=b.read_libraries([read_source(root)])
     if not any(library['reads'] for library in libraries):
         raise ValueError('Bin expansion requires retained reads. This is an assembly-only run; create a run with reads before expanding bins.')
@@ -374,7 +377,7 @@ def run(args):
                  reads=[r['files'] for r in libraries],tools=identities,
                  tool_prefixes={key:tools.get(key,[key]) for key in ('bwa','unicycler','prodigal')},mode=args.mode,
                  recruitment=RECRUITMENT_POLICY,
-                 recruitment_reference=dict(path=registry['catalogue'],sha256=registry['catalogue_sha256']),
+                 recruitment_reference=dict(path=str(paths.catalogue),sha256=registry['catalogue_sha256']),
                  min_contig=args.min_contig_len,target_coverage=args.target_coverage,timeout=previous_context.get('timeout',0))
     signature=digest(context)
     out.mkdir(parents=True,exist_ok=True)

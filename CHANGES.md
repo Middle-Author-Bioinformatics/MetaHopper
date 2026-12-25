@@ -1,3 +1,9 @@
+## Resolve moved candidate runs from their current directory
+
+- Resolve catalogue, taxonomy and candidate-bin paths inside the supplied run folder, including legacy `initial/final/` and current layouts. Preserve the original registry, candidate signature and exported curation identity; verify the same file hashes.
+- Use the current copy even when an older copy still exists. Reject changed files and paths escaping the selected run. Cover moved/renamed native-run expansion, retained QC reads, FASTA export and report refresh.
+- Clarify that `--bins` must name the actual exported directory, which can be beside the run folder.
+
 ## Competitive expansion and phyloFlash-only surveys
 
 - Map retained reads once against the full candidate catalogue, keeping unselected contigs as competitors. Require MAPQ >= 10, assign each template to at most one curated bin, and exclude ambiguous/cross-bin/unselected-mate assignments. Retain unmapped partners of confident selected reads and assemble each bin separately.

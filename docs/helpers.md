@@ -43,6 +43,11 @@ to continue an interrupted expansion; verified recruitment pools are reused afte
 
 Run `metahopper_annotate.py` separately for Bakta and PathwayGenie annotation.
 
+For a moved or renamed native run, pass its current directory with `-i` and the
+actual curated-bin directory with `--bins`, wherever that directory was exported.
+Internal paths are resolved within the selected run while its recorded signatures
+and sequence checks remain unchanged. See [moved runs](troubleshooting.md#expansion-looks-for-an-old-absolute-path).
+
 The optional main-workflow `--add-unicycler` step is separate: it recruits one pool
 with standard BWA sensitivity, then performs one pooled Unicycler assembly and fresh
 binning. Coverage mapping uses its own stringent settings.

@@ -1,5 +1,18 @@
 # Troubleshooting
 
+## Expansion looks for an old absolute path
+
+If the error names a missing directory while the same FASTA exists inside the
+folder supplied with `-i`, saved metadata may still contain the run's previous
+absolute location. Update MetaHopper and pass the current run directory. Expansion
+and report refresh resolve internal paths under that directory and verify the
+original file hashes without rewriting the candidate registry or invalidating
+previously exported selections. Keep the whole run, including its retained reads.
+
+The curated-bin directory is a separate input. For a layout such as
+`Sample01/curated_bins/` beside `Sample01/metahopper_Sample01/`, use
+`--bins Sample01/curated_bins`, not a nonexistent folder inside the run.
+
 ## No source graph mapping
 
 A missing graph mapping means the report cannot connect the selected final

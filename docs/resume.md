@@ -27,6 +27,16 @@ python MetaHopper.py --refresh-report /data/Sample01
 This verifies the catalogue and saved quality results, then updates the HTML.
 Exported assignments remain tied to their matching catalogue.
 
+## Move a completed run
+
+For export, expansion and report refresh, supply the run's current directory.
+Native runs can be moved, copied or renamed with their complete directory tree,
+including older `initial/final/` layouts. Internal catalogue, taxonomy and bin
+paths are resolved within this copy; metadata and recorded identities are kept
+unchanged, and original file hashes are still checked. An imported run also
+requires its explicitly linked external source and retained reads to remain
+available.
+
 ## Saved state
 
 | Path | Contents |
