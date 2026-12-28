@@ -56,6 +56,101 @@ def finite(value):
         return None
 
 
+def searched_model_catalog(config, manifest, panel_root=None):
+    """Recover only the HMMs recorded as searched in this completed run."""
+    rules = config.get('model_rules', {})
+    libraries = manifest.get('libraries', [])
+    groups = {row['group'] for row in libraries}
+    catalog = manifest.get('model_catalog')
+    if catalog is None:
+        # Older runs recorded bundle hashes rather than individual models.
+        # Read a local bundle only after its exact recorded checksum matches.
+        root = Path(panel_root) if panel_root else Path(__file__).resolve().parents[2] / 'pathwaygenie/Pathway_Gene_HMMs'
+        specs = {'main': 'libraries/pathway_gene_models.hmm',
+                 'context_ncbi': 'libraries/context_ncbi.hmm',
+                 'context_pfam': 'libraries/context_pfam.hmm'}
+        specs.update({row['group']: row['path'] for row in config.get('extra_libraries', [])})
+        if not libraries:
+            raise ValueError('Run manifest has no searched HMM inventory; regenerate annotation outputs')
+        catalog = []
+        for library in libraries:
+            relative = specs.get(library['group'])
+            if relative is None:
+                raise ValueError('Unknown recorded HMM library: ' + library['group'])
+            path = safe_path(root / relative, root)
+            if not path.is_file() or sha256(path) != library.get('sha256'):
+                raise ValueError('Recorded HMM library is unavailable or changed: ' + library['group'])
+            accessions = re.findall(r'^ACC\s+(\S+)', path.read_text(), re.M)
+            if not accessions:
+                raise ValueError('Recorded HMM library has no model accessions: ' + library['group'])
+            catalog.extend(dict(accession=accession, target=rules.get(accession, {}).get('target'),
+                                search_group=library['group']) for accession in accessions)
+    if not isinstance(catalog, list) or not catalog:
+        raise ValueError('Run manifest has an empty searched HMM inventory')
+    seen = set()
+    result = []
+    for row in catalog:
+        accession = row.get('accession')
+        rule = rules.get(accession)
+        if accession in seen or rule is None or not rule.get('target'):
+            raise ValueError('Unknown or duplicate searched HMM: ' + str(accession))
+        if row.get('target') != rule['target'] or row.get('search_group') not in groups:
+            raise ValueError('Searched HMM does not match its recorded rule/library: ' + accession)
+        seen.add(accession)
+        result.append(dict(row, accession=accession, target=rule['target']))
+    return sorted(result, key=lambda row: row['accession'])
+
+
+def build_gene_presence(config, bins, hits, catalog, min_hmm_coverage=0.6):
+    """One binary call per actual searched gene target, independent of route inference."""
+    floor = finite(min_hmm_coverage)
+    if floor is None:
+        floor = 0.6
+    if not 0 <= floor <= 1:
+        raise ValueError('HMM coverage threshold is outside 0–1')
+    models = {row['accession']: row for row in catalog}
+    target_models = {}
+    for model in catalog:
+        target_models.setdefault(model['target'], []).append(model['accession'])
+    definitions = []
+    for target, accessions in target_models.items():
+        pathways = [row['id'] for row in config.get('pathways', []) if target in row.get('target_genes', [])]
+        pathways = pathways or ['other']
+        definitions.append(dict(component=target, label=target, pathway=pathways[0], pathways=pathways,
+                                model_accessions=accessions, assay_scope='targeted'))
+    pathway_order = {row['id']: index for index, row in enumerate(config.get('pathways', []))}
+    definitions.sort(key=lambda row: (pathway_order.get(row['pathway'], len(pathway_order)), row['component'].casefold()))
+    bin_key = lambda row: (row.get('sample', ''), row['bin_id'])
+    valid_bins = {bin_key(row) for row in bins if row.get('source_state') == 'current' and row.get('status') == 'ok'}
+    matched = {}
+    for hit in hits:
+        accession = hit.get('model_accession')
+        if bin_key(hit) not in valid_bins or accession not in models:
+            continue
+        coverage = finite(hit.get('hmm_coverage'))
+        required = max(floor, finite(config['model_rules'][accession].get('min_hmm_coverage')) or 0)
+        # Context/ambiguity flags govern reaction assignment, not whether a
+        # profile matched. Fragment candidates have not passed coverage.
+        if hit.get('status') == 'fragment_candidate' or coverage is None or coverage < required:
+            continue
+        target = models[accession]['target']
+        record = matched.setdefault((bin_key(hit), target), dict(proteins=set(), models=set()))
+        record['proteins'].add(hit['protein'])
+        record['models'].add(accession)
+    calls = []
+    for row in bins:
+        if bin_key(row) not in valid_bins:
+            continue
+        for definition in definitions:
+            match = matched.get((bin_key(row), definition['component']))
+            calls.append(dict(definition, **{k: row[k] for k in ('sample', 'symbiont') if k in row},
+                              bin_id=row['bin_id'], state='detected' if match else 'not_detected',
+                              proteins=';'.join(sorted(match['proteins'])) if match else '',
+                              model_accessions=sorted(match['models']) if match else [],
+                              matched_models=';'.join(sorted(match['models'])) if match else ''))
+    return definitions, calls
+
+
 def read_text(path, boundary, observed):
     path = safe_path(path, boundary)
     before = path.stat()
@@ -269,8 +364,16 @@ def read_results(directory, sample_root, stage='final', rank='genus', verify_inp
     parameters = {key: arguments.get(key) for key in ('prodigal_mode', 'min_hmm_coverage', 'ambiguity_margin',
                   'overlap_fraction', 'max_intervening_genes', 'max_neighborhood_bp', 'operon_order',
                   'operon_strand', 'operon_max_missing', 'operon_min_fraction', 'skip_context')}
+    catalog, gene_definitions, gene_presence = [], [], []
+    try:
+        catalog = searched_model_catalog(config, manifest)
+        gene_definitions, gene_presence = build_gene_presence(config, data['bins'], data['hits'], catalog,
+                                                               parameters.get('min_hmm_coverage'))
+    except (OSError, ValueError, KeyError) as error:
+        warnings.append('Gene presence matrix unavailable: ' + str(error))
     return dict(data, schema=SCHEMA, run_name=root.name, stage=stage, rank=rank,
                 directory=directory.relative_to(root).as_posix(), pathways=ordered, panel_genes=panel_genes, proteins=proteins,
+                model_catalog=catalog, gene_definitions=gene_definitions, gene_presence=gene_presence,
                 files=assets, inputs=inputs, warnings=warnings, parameters=parameters,
                 version=manifest.get('version', ''), finished_utc=manifest.get('finished_utc', ''),
                 tool_versions=manifest.get('versions', {}), preview=not verify_inputs)

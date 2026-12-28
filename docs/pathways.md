@@ -80,14 +80,22 @@ older expansion output with a different expansion algorithm.
 | Black: Present | A qualifying HMM sequence match |
 | White: Absent | No qualifying match in a completed search |
 
-Only targeted, tested genes from current, successful analyses are compared.
-Untested genes, fusion-only assays and failed or stale bins are excluded. A gene
-column is omitted when any displayed bin lacks a valid result for it; narrowing
-the sample/bin filters can make that column available again.
+Every configured HMM is searched. The current bundled panel contains 545 HMMs
+for 190 gene targets. Each gene appears once in the matrix; all alternative HMMs
+for that gene contribute to its present/absent result. Click a gene to see every
+HMM searched for it, including models with no hits. Shared genes remain visible
+under each applicable pathway filter.
 
-Presence includes qualifying pseudogene and partial CDS matches; Bakta flags
-remain available in the evidence details. Below-threshold candidates do not count
-as present. Presence establishes sequence evidence, not functional activity.
+The gene matrix records model matches using each HMM's cutoff and coverage floor.
+A qualifying supporting-family or overlapping-model match is still a detected
+HMM match, even when it cannot establish a particular pathway reaction. Bakta
+pseudogene and partial CDS flags remain in the evidence details. Pathway activity
+placeholders without HMMs are not genes and do not appear in this matrix.
+
+Completed runs record the full searched-model inventory. Older saved reports can
+be upgraded when their recorded library checksums match the installed panel.
+An unavailable inventory or failed analysis is reported separately and never
+converted to an absent gene call.
 
 Completeness is the fraction of configured **scored components** supported by
 intact accepted matches. Pseudogene-only and partial-only components do not count
@@ -113,15 +121,15 @@ python helper_scripts/metahopper_summary.py \
 Outputs are **`Pathway_summary.html`**, **`pathway_master.xlsx`**,
 `pathway_summary.csv`, `gene_states.csv` and `summary.json`. The gene CSV and the
 spreadsheet's **Gene states** sheet contain only `present` / `absent` calls for
-the tested comparison columns. The original detailed evidence remains in the
+the searched gene targets. The original detailed evidence remains in the
 saved JSON profile and native PathwayGenie tables. The spreadsheet also has a
 completeness matrix, bin status and methods. The HTML compares
 pathways within samples and the same named symbiont across samples. Distinct bins
 remain distinct; matching labels are not proof of strain identity.
 
 Matching panel definitions, HMM libraries and scoring/neighborhood settings are
-required. Failed/missing results are excluded from presence/absence calls. Changed evidence and duplicate
-sample names are rejected. The helper also retains its older saved-run summary
+required. Failed/missing results are excluded from presence/absence calls. Changed evidence
+and duplicate sample names are rejected. The helper also retains its older saved-run summary
 interface for folders without pathway profiles.
 
 ## Saved MetaHopper bins

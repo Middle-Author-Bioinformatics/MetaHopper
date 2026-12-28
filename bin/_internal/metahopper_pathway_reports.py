@@ -5,7 +5,7 @@ import hashlib
 import html
 import json
 from pathlib import Path
-from bin._internal.metahopper_pathway_view import sha256
+from bin._internal.metahopper_pathway_view import sha256, searched_model_catalog, build_gene_presence
 
 SCHEMA = 'metahopper-pathway-profile-1'
 SUMMARY_FIELDS = ['sample', 'symbiont', 'bin_id', 'pathway', 'panel_percent', 'panel_status', 'route_status',
@@ -15,15 +15,38 @@ GENE_FIELDS = ['sample', 'symbiont', 'bin_id', 'pathway', 'component', 'label', 
 PRESENCE_STATES = dict(detected='present', pseudogene='present', partial='present',
                        not_detected='absent', candidate_only='absent')
 PRESENCE_METHODS = dict(
-    gene_presence='Present: a qualifying HMM sequence match, including a flagged pseudogene or partial CDS. Absent: no qualifying match.',
-    absence='Only tested genes from current, successful analyses are shown. Untested genes and incomplete results are excluded; absent is not proof of biological absence in an incomplete genome.')
+    gene_presence='One entry per searched gene target. Present means at least one HMM match meets its model cutoff and coverage requirement; absent means no qualifying match. All alternative HMMs for a gene are searched.',
+    absence='The gene matrix contains actual searched targets, not hypothetical pathway activities. Failed or incomplete analyses cannot supply absence calls. An HMM match does not by itself establish enzyme function.')
+
+
+def with_gene_presence(data):
+    """Upgrade saved profiles only when their searched panel can be verified."""
+    if all(k in data for k in ('gene_definitions', 'gene_presence', 'model_catalog')):
+        return data
+    result = dict(data, warnings=list(data.get('warnings', [])))
+    try:
+        config_path = Path(__file__).resolve().parents[2] / 'pathwaygenie' / 'pathwaygenie_config.json'
+        panel = data.get('panel_identity', {})
+        if sha256(config_path) != panel.get('config'):
+            raise ValueError('The saved HMM configuration differs from this installation; regenerate the sample report')
+        config = json.loads(config_path.read_text())
+        manifest = dict(libraries=panel.get('libraries', []))
+        catalog = searched_model_catalog(config, manifest)
+        minimum = (panel.get('parameters') or {}).get('min_hmm_coverage') or 0.6
+        definitions, calls = build_gene_presence(config, data['bins'], data['hits'], catalog, minimum)
+        result.update(model_catalog=catalog, gene_definitions=definitions, gene_presence=calls)
+    except (OSError, ValueError, KeyError) as error:
+        result.update(model_catalog=[], gene_definitions=[], gene_presence=[])
+        result['warnings'].append('Gene presence inventory unavailable: ' + str(error))
+    return result
 
 
 def gene_presence_rows(data):
     """Binary display rows; retain the original evidence and intact scoring."""
+    data = with_gene_presence(data)
     bins = [r for r in data['bins'] if r.get('source_state') == 'current' and r.get('status') == 'ok']
-    definitions = [r for r in data['definitions'] if r.get('assay_scope') == 'targeted']
-    evidence = {(r['sample'], r['bin_id'], r['pathway'], r['component']): r for r in data['components']}
+    definitions = data['gene_definitions']
+    evidence = {(r['sample'], r['bin_id'], r['pathway'], r['component']): r for r in data['gene_presence']}
     # An untested/missing result is never converted to absence. Omit a whole
     # comparison column when any displayed bin lacks a valid result for it.
     definitions = [d for d in definitions if all(
@@ -94,6 +117,9 @@ def sample_report(data, native_output, root, report_directory=None):
                        **PRESENCE_METHODS,
                        proximity='GenBank CDS coordinates and intervening CDS count; no numeric locus-tag assumptions or cross-contig links',
                        **data.get('parameters',{})))
+    profile.update(model_catalog=data.get('model_catalog', []),
+                   gene_definitions=data.get('gene_definitions', []),
+                   gene_presence=[common(r) for r in data.get('gene_presence', [])])
     for row in bins:
         if row.get('pseudogene_assessment','').startswith('not_assessed'):
             profile['warnings'].append(row['symbiont']+': pseudogene detection unavailable ('+row['pseudogene_assessment']+'). Use the full Bakta database without --skip-pseudo for gene-loss analysis.')
@@ -134,20 +160,23 @@ def load_profile(directory):
 
 
 def collect_profiles(directories):
-    profiles=[load_profile(p) for p in directories]
+    profiles=[with_gene_presence(load_profile(p)) for p in directories]
     if not profiles:raise ValueError('No completed pathway output folders found')
     if len({p['panel_signature'] for p in profiles})!=1:
         raise ValueError('Pathway panels, thresholds or neighborhood settings differ; rerun samples with matching settings before combining')
     names=[n for p in profiles for n in p['samples']]
     if len(names)!=len(set(names)):raise ValueError('Duplicate sample names; give each sample a distinct output directory name')
-    combined={k:profiles[0][k] for k in ('schema','panel_signature','panel_identity','pathways','definitions','methods')}
+    if any(p['gene_definitions'] != profiles[0]['gene_definitions'] or p['model_catalog'] != profiles[0]['model_catalog'] for p in profiles[1:]):
+        raise ValueError('Searched gene/HMM inventories differ; regenerate matching sample reports before combining')
+    combined={k:profiles[0][k] for k in ('schema','panel_signature','panel_identity','pathways','definitions','methods','gene_definitions','model_catalog')}
     combined['samples']=names
-    for k in ('bins','summary','components','hits','warnings'):combined[k]=[r for p in profiles for r in p[k]]
+    for k in ('bins','summary','components','hits','warnings','gene_presence'):combined[k]=[r for p in profiles for r in p[k]]
     return combined
 
 
 def write_workbook(data, path):
     """Standard XLSX output usable on ordinary MetaHopper installations."""
+    data = with_gene_presence(data)
     from openpyxl import Workbook
     from openpyxl.styles import Alignment,Font,PatternFill
     from openpyxl.utils import get_column_letter
@@ -192,6 +221,7 @@ def cohort_report(directories, output):
 
 
 def write_html(data, path, cohort=False):
+    data = with_gene_presence(data)
     data = dict(data, methods={**data.get('methods', {}), **PRESENCE_METHODS})
     css=Path(__file__).with_name('metahopper_pathway_heatmap.css').read_text()
     script=Path(__file__).with_name('metahopper_pathway_heatmap.js').read_text()
@@ -203,14 +233,14 @@ def write_html(data, path, cohort=False):
 <label>Sample<select id="sample"><option value="">All samples</option></select></label>
 <label>Symbiont / bin<select id="symbiont"><option value="">All symbionts</option></select></label>
 <label>Pathway<select id="pathway"><option value="">All pathways</option></select></label>
-<label>Find gene or component<input id="query" type="search" placeholder="Gene, model, component…"></label>
+<label>Find gene<input id="query" type="search" placeholder="Gene or HMM accession…"></label>
 <label>View<select id="view"><option value="genes">Gene presence</option><option value="pathways">Pathway completeness</option></select></label>
 <label>Cell size<input id="size" type="range" min="13" max="42" value="21"></label><button id="reset">Reset</button></section>
 <section class="toolbar"><div id="legend"></div><div><button id="download-tsv">Export table</button> <button id="download-svg">Export SVG</button></div></section>
 <div class="matrix-card"><div id="viewport" tabindex="0" aria-label="Scrollable interactive pathway heatmap"><div id="spacer"></div><canvas id="heatmap" role="img" aria-label="Click a heatmap cell to inspect evidence"></canvas></div><div id="empty" hidden>No bins or genes match these filters.</div></div>
 <div class="foot"><span id="shown"></span><span>Click a cell for loci, coordinates and HMM evidence.</span></div>
 <section id="detail" aria-live="polite"><div class="detail-heading"><h2>Evidence</h2><button id="close-detail" hidden>Clear</button></div><p>Select a gene or pathway cell above.</p></section>
-<details class="methods"><summary>Methods and interpretation</summary><dl id="methods"></dl><p>Present means a qualifying HMM sequence match; absent means no qualifying match. Untested genes and failed or incomplete results are excluded. Presence includes pseudogene and partial CDS matches and does not establish function. Pathway completeness counts intact accepted matches.</p><div id="warnings"></div></details>
+<details class="methods"><summary>Methods and interpretation</summary><dl id="methods"></dl><p>Every configured HMM is searched. Each gene appears once; alternative HMMs for the same gene are grouped. Present means a model cutoff and coverage requirement were met; absent means no qualifying match. Pathway completeness retains its separate reaction-level scoring.</p><div id="warnings"></div></details>
 <footer><a href="pathway_summary.csv" download>Pathway table</a> · <a href="gene_states.csv" download>Gene presence</a>'''+(' · <a href="pathway_master.xlsx" download>Master spreadsheet (.xlsx)</a>' if cohort else '')+'''<span>MetaHopper / PathwayGenie</span></footer></main>
 <script type="application/json" id="pathway-data">'''+payload+'''</script><script>'''+script+'''</script></body></html>'''
     atomic_text(path,content);return Path(path)

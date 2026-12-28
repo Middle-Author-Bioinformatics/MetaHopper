@@ -71,6 +71,93 @@ class PathwayTests(unittest.TestCase):
         self.assertEqual(states['A', 'c3']['state'], 'not_assayed')
         self.assertEqual(set(states['Zero', 'c2']), {'bin_id', 'component', 'state', 'has_hits'})
 
+    def test_gene_matrix_contains_actual_searched_targets_and_all_negative_calls(self):
+        data = self.data()
+        self.assertEqual([d['component'] for d in data['gene_definitions']], ['g1', 'g2'])
+        self.assertEqual({r['bin_id'] for r in data['gene_presence']}, {'A', 'Zero'})
+        self.assertEqual({(r['bin_id'], r['component'], r['state']) for r in data['gene_presence']},
+                         {('A', 'g1', 'detected'), ('A', 'g2', 'detected'),
+                          ('Zero', 'g1', 'not_detected'), ('Zero', 'g2', 'not_detected')})
+        self.assertTrue(any(r['state'] == 'not_assayed' for r in data['components']))
+        self.assertEqual(len(data['model_catalog']), 2)
+
+    def test_gene_presence_uses_hmm_matches_independently_of_route_adjudication(self):
+        rules = {
+            'one': dict(target='g1'), 'alternate': dict(target='g1', min_hmm_coverage=0.9),
+            'context': dict(target='g2', context_only=True), 'ambiguous': dict(target='g3'),
+            'competing': dict(target='g4'), 'fragment': dict(target='g5'),
+            'strict': dict(target='g6', min_hmm_coverage=0.9), 'unsearched': dict(target='g7')}
+        config = dict(model_rules=rules, components={'placeholder': {'assay_scope': 'not_assayed'}},
+                      pathways=[dict(id='p1', target_genes=['g1', 'g2', 'g3', 'g4', 'g5', 'g6']),
+                                dict(id='p2', target_genes=['g1'])])
+        catalog = [dict(accession=a, target=r['target'], search_group='main')
+                   for a, r in rules.items() if a != 'unsearched']
+        bins = [dict(bin_id='A', status='ok', source_state='current'),
+                dict(bin_id='Zero', status='ok', source_state='current'),
+                dict(bin_id='Failed', status='failed', source_state='current')]
+        def hit(accession, status='accepted', coverage=0.8):
+            return dict(bin_id='A', model_accession=accession, protein=accession, status=status,
+                        hmm_coverage=coverage, pseudogene=True, annotation_partial=True)
+        hits = [hit('one'), hit('alternate'), hit('context', 'context_candidate'),
+                hit('ambiguous', 'ambiguous'), hit('competing', 'competing_hit'),
+                hit('fragment', 'fragment_candidate', 0.6), hit('strict'), hit('unsearched')]
+        before = json.dumps([config, bins, hits, catalog], sort_keys=True)
+        definitions, calls = view.build_gene_presence(config, bins, hits, catalog)
+        self.assertEqual([d['component'] for d in definitions], ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'])
+        self.assertEqual(definitions[0]['pathways'], ['p1', 'p2'])
+        self.assertEqual(definitions[0]['model_accessions'], ['one', 'alternate'])
+        actual = {r['component']: r for r in calls if r['bin_id'] == 'A'}
+        self.assertEqual([actual[f'g{i}']['state'] for i in range(1, 7)],
+                         ['detected'] * 4 + ['not_detected'] * 2)
+        self.assertEqual(actual['g1']['model_accessions'], ['one'])
+        self.assertTrue(all(r['state'] == 'not_detected' for r in calls if r['bin_id'] == 'Zero'))
+        self.assertFalse(any(r['bin_id'] == 'Failed' for r in calls))
+        self.assertEqual(json.dumps([config, bins, hits, catalog], sort_keys=True), before)
+
+    def test_same_bin_name_in_different_samples_does_not_share_gene_calls(self):
+        config = dict(model_rules={'m': dict(target='gene')}, pathways=[])
+        catalog = [dict(accession='m', target='gene', search_group='main')]
+        bins = [dict(bin_id='same', sample=s, symbiont=s, status='ok', source_state='current')
+                for s in ['Sample1', 'Sample2']]
+        hits = [dict(sample='Sample1', bin_id='same', model_accession='m', protein='p',
+                     status='accepted', hmm_coverage=0.8)]
+        definitions, calls = view.build_gene_presence(config, bins, hits, catalog)
+        self.assertEqual(definitions[0]['pathway'], 'other')
+        self.assertEqual([(r['sample'], r['symbiont'], r['state']) for r in calls],
+                         [('Sample1', 'Sample1', 'detected'), ('Sample2', 'Sample2', 'not_detected')])
+
+    def test_catalog_uses_recorded_models_and_verifies_legacy_bundle_checksums(self):
+        config = dict(model_rules={'one': dict(target='g1'), 'context': dict(target='g2')})
+        panel = Path(self.tmp.name) / 'panel'
+        (panel / 'libraries').mkdir(parents=True)
+        source = panel / 'libraries/pathway_gene_models.hmm'
+        source.write_text('HMMER3/f\nNAME one\nACC one\n//\n')
+        manifest = dict(libraries=[dict(group='main', sha256=view.sha256(source))])
+        catalog = view.searched_model_catalog(config, manifest, panel)
+        self.assertEqual(catalog, [dict(accession='one', target='g1', search_group='main')])
+        with source.open('a') as handle:
+            handle.write('# changed\n')
+        with self.assertRaisesRegex(ValueError, 'unavailable or changed'):
+            view.searched_model_catalog(config, manifest, panel)
+        # A recorded portable catalog remains usable without local bundles.
+        manifest['model_catalog'] = catalog
+        self.assertEqual(view.searched_model_catalog(config, manifest, panel), catalog)
+        manifest['model_catalog'] = catalog + catalog
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            view.searched_model_catalog(config, manifest, panel)
+
+    def test_missing_searched_inventory_never_creates_absent_calls(self):
+        path = self.output / 'run_manifest.json'
+        manifest = json.loads(path.read_text())
+        manifest.pop('model_catalog', None)
+        manifest.pop('libraries', None)
+        path.write_text(json.dumps(manifest))
+        data = self.data()
+        self.assertEqual(data['gene_definitions'], [])
+        self.assertEqual(data['gene_presence'], [])
+        self.assertTrue(any('Gene presence matrix unavailable' in w for w in data['warnings']))
+        self.assertEqual(len(data['summary']), 4)
+
     def test_legacy_results_are_discovered_without_running_tools(self):
         legacy=self.root/'final/bins/pathwaygenie';shutil.move(str(self.output),legacy)
         layout=report.RunLayout(self.root,'final');data=view.collect_pathways(layout)

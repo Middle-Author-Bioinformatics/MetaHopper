@@ -42,7 +42,9 @@ def fixture(root, output=None):
         (folder/'proteins.faa').write_text('>c0000001_1\nMK*\n');(folder/'genes.fna').write_text('>c0000001_1\nATGAAATAA\n')
         for component in (['c1','c2'] if name!='Zero' else ['']):
             hits.append(dict(bin_id=name,protein='c0000001_1',contig=name+'_contig',start=1,end=9,strand=1,orf_rank=0,partial='00',protein_length=2,model_accession='SYNTHETIC_'+(component or 'AAT'),source_database='Synthetic',source_product='Synthetic product',target_gene='AAT' if name=='Zero' else 'g1' if component=='c1' else 'g2',target_call='shared_family' if component=='c2' else 'specific',source_group='context' if name=='Zero' else 'function_models',status='context_candidate' if name=='Zero' else 'accepted',reason='Synthetic fixture only',components=component,sequence_bit_score=100,domain_bit_score=95,sequence_evalue='1e-20',independent_evalue='2e-20',hmm_coverage=.8,hmm_intervals='[[1,2]]',protein_intervals='[[1,2]]',normalized_cutoff_margin=.2))
-    manifest=dict(program='PathwayGenie',version='synthetic-test',finished_utc='2026-01-01T00:00:00+00:00',bin_inputs=inputs,config_sha256=hashlib.sha256(config_bytes).hexdigest(),arguments={},versions={})
+    manifest=dict(program='PathwayGenie',version='synthetic-test',finished_utc='2026-01-01T00:00:00+00:00',bin_inputs=inputs,config_sha256=hashlib.sha256(config_bytes).hexdigest(),arguments={},versions={},
+                  libraries=[dict(group='main',sha256=hashlib.sha256(b'synthetic').hexdigest(),cutoff_mode='trusted')],
+                  model_catalog=[dict(accession=a,target=r['target'],search_group='main') for a,r in config['model_rules'].items()])
     (output/'run_manifest.json').write_text(json.dumps(manifest))
     write_csv(output/'bin_qc.csv',qc,list(qc[0]))
     write_csv(output/'pathway_summary.long.csv',summary,list(summary[0]))

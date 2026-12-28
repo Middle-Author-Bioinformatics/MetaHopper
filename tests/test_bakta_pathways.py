@@ -105,13 +105,16 @@ Path(args[args.index('-o')+1]).write_text('Synthetic HMMER test output\n')
 ''');search.chmod(0o755)
         out=self.root/'native'
         cmd=[sys.executable,str(SCRIPT),'--bin-dir',str(self.root),'--bin-ext','fasta','--out',str(out),
-             '--bakta-annotations',str(manifest),'--hmmsearch',str(search),'--skip-context','-t','1']
+             '--bakta-annotations',str(manifest),'--hmmsearch',str(search),'-t','1']
         config=json.loads((SCRIPT.parent/'pathwaygenie_config.json').read_text())
-        searches=1+sum(not lib['context_only'] for lib in config['extra_libraries'])
+        searches=3+len(config['extra_libraries'])
         for i in range(2):
             result=subprocess.run(cmd,capture_output=True,text=True,timeout=60)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             status=csv_read(out/'bin_qc.csv')[0];self.assertEqual(status['annotation_source'],'Bakta');self.assertEqual(status['searches_reused'],str(i*searches))
+            inventory=json.loads((out/'run_manifest.json').read_text())['model_catalog']
+            self.assertEqual({r['accession'] for r in inventory},set(config['model_rules']))
+            self.assertEqual(len(inventory),545)
         pseudo=[r for r in csv_read(out/'component_evidence.long.csv') if r['state']=='pseudogene']
         self.assertTrue(pseudo);self.assertTrue(all(r['value']=='0' and r['pseudogene_proteins']=='LOST_A' for r in pseudo))
         row=csv_read(out/'all_model_hits.csv')[0]
@@ -141,8 +144,8 @@ class PathwayReportTests(unittest.TestCase):
         rows=csv_read(one/'gene_states.csv')
         self.assertEqual(list(rows[0]),reports.GENE_FIELDS)
         self.assertEqual({(r['bin_id'],r['component'],r['state']) for r in rows},
-                         {('A','c1','present'),('A','c2','present'),
-                          ('Zero','c1','absent'),('Zero','c2','absent')})
+                         {('A','g1','present'),('A','g2','present'),
+                          ('Zero','g1','absent'),('Zero','g2','absent')})
         reports.cohort_report([one,two],self.root/'master')
         combined=csv_read(self.root/'master/gene_states.csv')
         self.assertEqual(len(combined),8)
@@ -154,6 +157,8 @@ class PathwayReportTests(unittest.TestCase):
         self.assertNotIn('copies',values[0]);self.assertNotIn('value',values[0])
         # The binary table does not replace the detailed source evidence.
         profile=reports.load_profile(one)
+        self.assertEqual(len(profile['gene_definitions']),2)
+        self.assertEqual({r['component'] for r in profile['gene_definitions']},{'g1','g2'})
         self.assertEqual(next(r for r in profile['components'] if r['bin_id']=='Failed')['state'],'unknown')
         self.assertTrue(any(r['state']=='not_assayed' for r in profile['components']))
 
@@ -169,9 +174,9 @@ class PathwayReportTests(unittest.TestCase):
         self.assertEqual(json.dumps(data,sort_keys=True),original)
         self.assertEqual(data['summary'][0]['panel_percent'],100)
         # An unknown cell cannot become an absent call for either comparison bin.
-        next(r for r in data['components'] if r['bin_id']=='Zero' and r['component']=='c2')['state']='unknown'
-        self.assertEqual({r['component'] for r in reports.gene_presence_rows(data)},{'c1'})
-        data['components']=[r for r in data['components'] if not (r['bin_id']=='Zero' and r['component']=='c1')]
+        next(r for r in data['gene_presence'] if r['bin_id']=='Zero' and r['component']=='g2')['state']='unknown'
+        self.assertEqual({r['component'] for r in reports.gene_presence_rows(data)},{'g1'})
+        data['gene_presence']=[r for r in data['gene_presence'] if not (r['bin_id']=='Zero' and r['component']=='g1')]
         self.assertEqual(reports.gene_presence_rows(data),[])
 
     def test_changed_results_incompatible_panels_and_duplicate_names_fail(self):

@@ -1052,6 +1052,9 @@ def main(argv=None):
                     'config_sha256': sha256(args.config),
                     'metadata_sha256': sha256(args.hmm_dir / 'gene_model_map.tsv'),
                     'ncbi_release': manifest.get('ncbi_release'), 'libraries': libraries,
+                    'model_catalog': [dict(accession=accession, target=config['model_rules'][accession]['target'],
+                                           search_group=model['search_group'])
+                                      for accession, model in sorted(models.items())],
                     'bin_inputs': [{'bin_id': bid, 'path': str(path), 'sha256': sha256(path)} for bid, path in bins]}
         write_json(out / 'run_manifest.json', run_info)
         print(f'PathwayGenie {VERSION}: {len(bins)} bins; {args.jobs} jobs; {args.cpus_per_job} HMMER CPUs/job.', flush=True)
