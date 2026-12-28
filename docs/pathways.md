@@ -77,16 +77,17 @@ older expansion output with a different expansion algorithm.
 
 | Cell | Evidence |
 | --- | --- |
-| Black | Qualifying HMM match on a CDS without a Bakta pseudogene/partial flag |
-| Red | Qualifying match on a confirmed pseudogene, without an intact copy |
-| Gray | Qualifying match only on a partial/truncated CDS |
-| White | No qualifying hit in this bin |
-| Cream | Candidate evidence below the acceptance rules |
-| Blue-gray | Unassessed component, failed analysis or stale input |
+| Black: Present | A qualifying HMM sequence match |
+| White: Absent | No qualifying match in a completed search |
 
-An intact copy plus a pseudogene copy counts once as detected; a small red mark
-and the evidence details retain the pseudogene copy. Partial CDSs are **not**
-called pseudogenes just because Bakta emits a generic `/pseudo` qualifier.
+Only targeted, tested genes from current, successful analyses are compared.
+Untested genes, fusion-only assays and failed or stale bins are excluded. A gene
+column is omitted when any displayed bin lacks a valid result for it; narrowing
+the sample/bin filters can make that column available again.
+
+Presence includes qualifying pseudogene and partial CDS matches; Bakta flags
+remain available in the evidence details. Below-threshold candidates do not count
+as present. Presence establishes sequence evidence, not functional activity.
 
 Completeness is the fraction of configured **scored components** supported by
 intact accepted matches. Pseudogene-only and partial-only components do not count
@@ -110,13 +111,16 @@ python helper_scripts/metahopper_summary.py \
 ```
 
 Outputs are **`Pathway_summary.html`**, **`pathway_master.xlsx`**,
-`pathway_summary.csv`, `gene_states.csv` and `summary.json`. The spreadsheet has
-long tables, a completeness matrix, bin status and methods. The HTML compares
+`pathway_summary.csv`, `gene_states.csv` and `summary.json`. The gene CSV and the
+spreadsheet's **Gene states** sheet contain only `present` / `absent` calls for
+the tested comparison columns. The original detailed evidence remains in the
+saved JSON profile and native PathwayGenie tables. The spreadsheet also has a
+completeness matrix, bin status and methods. The HTML compares
 pathways within samples and the same named symbiont across samples. Distinct bins
 remain distinct; matching labels are not proof of strain identity.
 
 Matching panel definitions, HMM libraries and scoring/neighborhood settings are
-required. Failed/missing results stay unassessed. Changed evidence and duplicate
+required. Failed/missing results are excluded from presence/absence calls. Changed evidence and duplicate
 sample names are rejected. The helper also retains its older saved-run summary
 interface for folders without pathway profiles.
 

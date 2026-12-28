@@ -23,6 +23,7 @@ jobs:
           node tests/test_graph_components.cjs
           node tests/test_annotation_browser.cjs
           node tests/test_pathway_browser.cjs
+          node tests/test_pathway_heatmap.cjs
           node tests/test_report_controls.cjs
           node tests/test_sequence_actions.cjs
           node tests/test_portable_browser.cjs

@@ -1,0 +1,65 @@
+// Synthetic regression data: binary presence, assessment exclusions and portable exports.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const code=fs.readFileSync(path.join(__dirname,'../bin/_internal/metahopper_pathway_heatmap.js'),'utf8');
+const states=['detected','pseudogene','partial','candidate_only','not_detected'];
+const bins=['A','B','Failed','Stale','Unverified','Running'].map(bin_id=>({sample:'Synthetic',symbiont:bin_id,bin_id,status:bin_id==='Failed'?'failed':bin_id==='Running'?'running':'ok',source_state:bin_id==='Stale'?'stale_input':bin_id==='Unverified'?'unverified':'current'}));
+const definition=(component,assay_scope='targeted')=>({pathway:'p1',component,label:component,assay_scope});
+const definitions=[...states.map(component=>definition(component)),definition('mixed'),definition('unknown'),definition('missing'),definition('untested','not_assayed'),definition('fusion','fusion_only')];
+const components=bins.flatMap(bin=>definitions.filter(d=>d.component!=='missing').map(d=>({...bin,...d,state:d.component==='mixed'?(bin.bin_id==='A'?'detected':'not_detected'):d.component==='unknown'?(bin.bin_id==='A'?'detected':'unknown'):d.component==='untested'?'not_assayed':d.component==='fusion'?'fusion_only_not_detected':d.component,copies:d.component==='detected'?1:0,proteins:d.component==='detected'?'INTACT':'',pseudogene_proteins:d.component==='pseudogene'?'PSEUDO':'',partial_proteins:d.component==='partial'?'PARTIAL':''})));
+const hit=(component,extra={})=>({sample:'Synthetic',bin_id:'A',components:component,protein:component.toUpperCase(),target_gene:component,contig:'synthetic_contig',start:1,end:300,strand:1,model_accession:'SYNTHETIC_'+component,status:'accepted',sequence_bit_score:100,hmm_coverage:0.8,...extra});
+const data={samples:['Synthetic'],bins,definitions,components,pathways:[{id:'p1',label:'Synthetic pathway'},{id:'p2',label:'Unscored pathway'}],summary:bins.flatMap(b=>[{...b,pathway:'p1',panel_percent:b.bin_id==='A'?60:0},{...b,pathway:'p2',panel_percent:null}]),hits:[hit('detected'),hit('pseudogene',{pseudogene:true}),hit('partial',{annotation_partial:true}),hit('candidate_only',{status:'fragment_candidate'})],methods:{},warnings:[]};
+class Element {
+  constructor(tag){this.tagName=tag;this.children=[];this.listeners={};this.style={};this.value='';this._text='';this.hidden=false;this.clientWidth=1200;this.clientHeight=600;this.scrollLeft=0;this.scrollTop=0;}
+  set textContent(value){this._text=String(value);this.children=[];}
+  get textContent(){return this._text+this.children.map(c=>c.textContent).join('');}
+  append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}}
+  replaceChildren(...nodes){this.children=[];this._text='';this.append(...nodes);}
+  get lastChild(){return this.children.at(-1);}
+  remove(){this.parent.children.splice(this.parent.children.indexOf(this),1);}
+  addEventListener(type,fn){(this.listeners[type]||=[]).push(fn);}
+  click(){this.onclick?.();for(const fn of this.listeners.click||[])fn();if(this.tagName==='a')filename=this.download;}
+  getBoundingClientRect(){return {left:0,top:0};}
+}
+let downloaded,filename;
+const fills=[];
+const context={fillRect(x,y,w,h){fills.push({x,y,w,h,color:this.fillStyle});},measureText(text){return {width:String(text).length*5};}};
+for(const name of ['setTransform','save','beginPath','rect','clip','strokeRect','moveTo','lineTo','stroke','restore','fillText','translate','rotate'])context[name]=()=>{};
+const elements=new Map();
+for(const id of ['pathway-data','sample','symbiont','pathway','view','query','size','reset','counts','methods','warnings','viewport','heatmap','spacer','empty','shown','detail','close-detail','legend','download-tsv','download-svg'])elements.set(id,new Element(id==='heatmap'?'canvas':'div'));
+const el=id=>elements.get(id);
+el('pathway-data').textContent=JSON.stringify(data);el('view').value='genes';el('size').value='21';el('detail').append(new Element('div'));
+el('heatmap').getContext=()=>context;
+const document={getElementById:el,createElement:tag=>new Element(tag),createTextNode:text=>{const node=new Element('#text');node.textContent=text;return node;}};
+vm.runInNewContext(code,{document,window:{devicePixelRatio:1,addEventListener(){}},requestAnimationFrame:fn=>fn(),Blob,URL:{createObjectURL(blob){downloaded=blob;return 'blob:synthetic';},revokeObjectURL(){}},setTimeout:fn=>fn()});
+const input=(id,value)=>{el(id).value=value;for(const fn of el(id).listeners.input||[])fn();};
+const inspect=(row,col)=>el('heatmap').listeners.click[0]({clientX:300+col*21+5,clientY:170+row*25+5});
+const tsv=async()=>{el('download-tsv').click();assert.equal(filename,'pathway_selection.tsv');const text=await downloaded.text();const [header,...lines]=text.trim().split('\n').map(l=>l.split('\t'));return lines.map(line=>Object.fromEntries(header.map((k,i)=>[k,line[i]])));};
+(async()=>{
+  assert.deepEqual(el('legend').children.map(c=>c.textContent),['Present','Absent']);
+  assert(el('shown').textContent.startsWith('2 bins × 6 gene components'));
+  assert(el('shown').textContent.includes('4 bins without valid results omitted'));
+  assert(el('shown').textContent.includes('4 untested genes omitted'));
+  const cells=fills.filter(c=>c.w===18&&c.h===19);
+  assert.equal(cells.length,12);assert(cells.every(c=>['#161c1a','#ffffff'].includes(c.color)));
+  assert.deepEqual(cells.slice(0,6).map(c=>c.color),['#161c1a','#161c1a','#161c1a','#ffffff','#ffffff','#161c1a']);
+  assert(!fills.some(c=>c.w===4&&c.h===4),'there must be no pseudogene category marker');
+  let rows=await tsv();assert.equal(rows.length,12);
+  assert(rows.every(r=>r.bin_id==='A'||r.bin_id==='B'));
+  assert.deepEqual(Object.keys(rows[0]),['sample','symbiont','bin_id','pathway','component','label','state']);
+  assert.deepEqual(rows.filter(r=>r.bin_id==='A').map(r=>r.state),['present','present','present','absent','absent','present']);
+  assert(rows.every(r=>!['unknown','missing','untested','fusion'].includes(r.component)));
+  inspect(0,1);assert(el('detail').textContent.includes('Present.'));assert(el('detail').textContent.includes('Pseudogene'));
+  inspect(0,3);assert(el('detail').textContent.includes('Absent.'));
+  el('download-svg').click();const svg=await downloaded.text();assert.equal(filename,'pathway_heatmap.svg');
+  assert(svg.includes('Black: present; white: absent'));assert(!svg.includes('blue-gray'));assert(!svg.includes('fill="#d33d3d"'));
+  input('symbiont','A');assert(el('shown').textContent.startsWith('1 bins × 7 gene components'));
+  rows=await tsv();assert(rows.some(r=>r.component==='unknown'&&r.state==='present'),'a gene with a valid result is restored when the comparison is narrowed');
+  input('query','candidate_only');rows=await tsv();assert.equal(rows.length,1);assert.equal(rows[0].state,'absent');
+  el('reset').click();assert(el('shown').textContent.startsWith('2 bins × 6'));
+  input('view','pathways');assert.deepEqual(el('legend').children.map(c=>c.textContent),['0%','100% of scored components']);
+  assert(el('shown').textContent.startsWith('2 bins × 1 pathways'));assert(el('shown').textContent.includes('1 unscored pathways omitted'));
+  rows=await tsv();assert.deepEqual(rows.map(r=>r.panel_percent),['60','0'],'pathway completeness retains intact-only percentages');
+  input('symbiont','Failed');assert.equal(el('viewport').hidden,true);rows=await tsv();assert.equal(rows.length,0);
+  el('reset').click();input('query','not-a-synthetic-gene');assert.equal(el('empty').hidden,false);
+  console.log('Binary pathway heatmap passed: status mapping, valid assessment filters, evidence, canvas, TSV/SVG and pathway percentages.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

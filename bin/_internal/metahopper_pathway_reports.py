@@ -11,8 +11,31 @@ SCHEMA = 'metahopper-pathway-profile-1'
 SUMMARY_FIELDS = ['sample', 'symbiont', 'bin_id', 'pathway', 'panel_percent', 'panel_status', 'route_status',
                   'detected_scored_components', 'total_scored_components', 'pseudogene_components',
                   'partial_components', 'operon_support', 'error']
-GENE_FIELDS = ['sample', 'symbiont', 'bin_id', 'pathway', 'component', 'label', 'state', 'value', 'copies',
-               'proteins', 'pseudogene_proteins', 'partial_proteins', 'candidate_proteins', 'assay_scope', 'in_heatmap_denominator']
+GENE_FIELDS = ['sample', 'symbiont', 'bin_id', 'pathway', 'component', 'label', 'state']
+PRESENCE_STATES = dict(detected='present', pseudogene='present', partial='present',
+                       not_detected='absent', candidate_only='absent')
+PRESENCE_METHODS = dict(
+    gene_presence='Present: a qualifying HMM sequence match, including a flagged pseudogene or partial CDS. Absent: no qualifying match.',
+    absence='Only tested genes from current, successful analyses are shown. Untested genes and incomplete results are excluded; absent is not proof of biological absence in an incomplete genome.')
+
+
+def gene_presence_rows(data):
+    """Binary display rows; retain the original evidence and intact scoring."""
+    bins = [r for r in data['bins'] if r.get('source_state') == 'current' and r.get('status') == 'ok']
+    definitions = [r for r in data['definitions'] if r.get('assay_scope') == 'targeted']
+    evidence = {(r['sample'], r['bin_id'], r['pathway'], r['component']): r for r in data['components']}
+    # An untested/missing result is never converted to absence. Omit a whole
+    # comparison column when any displayed bin lacks a valid result for it.
+    definitions = [d for d in definitions if all(
+        evidence.get((b['sample'], b['bin_id'], d['pathway'], d['component']), {}).get('state') in PRESENCE_STATES
+        for b in bins)]
+    rows = []
+    for b in bins:
+        for d in definitions:
+            row = evidence[(b['sample'], b['bin_id'], d['pathway'], d['component'])]
+            rows.append({**{k: row.get(k, d.get(k, '')) for k in GENE_FIELDS},
+                         'state': PRESENCE_STATES[row['state']]})
+    return rows
 
 
 def atomic_text(path, value):
@@ -68,7 +91,7 @@ def sample_report(data, native_output, root, report_directory=None):
                        coordinates='1-based inclusive; compound locations retained as separate parts',
                        completion='Percent of scored components with a qualifying match on a CDS without a Bakta pseudogene/partial flag',
                        pseudogenes='Bakta-confirmed flags on HMM-matched CDSs. Partial CDSs are separate; unflagged is not proof of function.',
-                       absence='No qualifying hit in this bin; not proof of biological absence in an incomplete genome',
+                       **PRESENCE_METHODS,
                        proximity='GenBank CDS coordinates and intervening CDS count; no numeric locus-tag assumptions or cross-contig links',
                        **data.get('parameters',{})))
     for row in bins:
@@ -82,7 +105,7 @@ def sample_report(data, native_output, root, report_directory=None):
     sources[profile_path.name] = sha256(profile_path)
     atomic_text(destination/'pathway_profile_manifest.json',json.dumps(dict(schema=SCHEMA,files=sources),indent=2)+'\n')
     write_csv(destination/'pathway_summary.csv',profile['summary'],SUMMARY_FIELDS)
-    write_csv(destination/'gene_states.csv',components,GENE_FIELDS)
+    write_csv(destination/'gene_states.csv',gene_presence_rows(profile),GENE_FIELDS)
     write_csv(destination/'gene_hits.csv',profile['hits'],['sample','symbiont']+list(dict.fromkeys(k for r in profile['hits'] for k in r if k not in ('sample','symbiont'))))
     return write_html(profile,destination/(destination.name+'.html'))
 
@@ -142,7 +165,7 @@ def write_workbook(data, path):
         for i,k in enumerate(fields,1):ws.column_dimensions[get_column_letter(i)].width=min(45,max(16,len(k)+2))
         return ws
     sheet('Pathway completeness',data['summary'],SUMMARY_FIELDS)
-    sheet('Gene states',data['components'],GENE_FIELDS)
+    sheet('Gene states',gene_presence_rows(data),GENE_FIELDS)
     pids=[p['id'] for p in data['pathways']]
     lookup={(r['sample'],r['bin_id'],r['pathway']):r.get('panel_percent') for r in data['summary']}
     matrix=[dict(sample=r['sample'],symbiont=r['symbiont'],bin_id=r['bin_id'],
@@ -152,7 +175,7 @@ def write_workbook(data, path):
         ws.conditional_formatting.add(f'D2:{get_column_letter(ws.max_column)}{ws.max_row}',ColorScaleRule(
             start_type='num',start_value=0,start_color='F5F7F6',end_type='num',end_value=100,end_color='21685B'))
     sheet('Samples and bins',data['bins'],['sample','symbiont','bin_id','status','source_state','annotation_source','pseudogene_assessment','bases','orfs','error'])
-    sheet('Methods',[dict(item=k,value=v if isinstance(v,str) else json.dumps(v)) for k,v in data['methods'].items()],['item','value'])
+    sheet('Methods',[dict(item=k,value=v if isinstance(v,str) else json.dumps(v)) for k,v in {**data['methods'],**PRESENCE_METHODS}.items()],['item','value'])
     temp=Path(path).with_name('.'+Path(path).name+'.tmp');workbook.save(temp);temp.replace(path)
 
 
@@ -162,13 +185,14 @@ def cohort_report(directories, output):
         raise ValueError('Summary output must be separate from input sample folders')
     data=collect_profiles(directories);output.mkdir(parents=True,exist_ok=True)
     write_csv(output/'pathway_summary.csv',data['summary'],SUMMARY_FIELDS)
-    write_csv(output/'gene_states.csv',data['components'],GENE_FIELDS)
+    write_csv(output/'gene_states.csv',gene_presence_rows(data),GENE_FIELDS)
     atomic_text(output/'summary.json',json.dumps(data,indent=2)+'\n')
     write_workbook(data,output/'pathway_master.xlsx')
     return write_html(data,output/(output.name+'.html'),cohort=True)
 
 
 def write_html(data, path, cohort=False):
+    data = dict(data, methods={**data.get('methods', {}), **PRESENCE_METHODS})
     css=Path(__file__).with_name('metahopper_pathway_heatmap.css').read_text()
     script=Path(__file__).with_name('metahopper_pathway_heatmap.js').read_text()
     payload=json.dumps(data,separators=(',',':')).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
@@ -180,13 +204,13 @@ def write_html(data, path, cohort=False):
 <label>Symbiont / bin<select id="symbiont"><option value="">All symbionts</option></select></label>
 <label>Pathway<select id="pathway"><option value="">All pathways</option></select></label>
 <label>Find gene or component<input id="query" type="search" placeholder="Gene, model, component…"></label>
-<label>View<select id="view"><option value="genes">Gene evidence</option><option value="pathways">Pathway completeness</option></select></label>
+<label>View<select id="view"><option value="genes">Gene presence</option><option value="pathways">Pathway completeness</option></select></label>
 <label>Cell size<input id="size" type="range" min="13" max="42" value="21"></label><button id="reset">Reset</button></section>
 <section class="toolbar"><div id="legend"></div><div><button id="download-tsv">Export table</button> <button id="download-svg">Export SVG</button></div></section>
 <div class="matrix-card"><div id="viewport" tabindex="0" aria-label="Scrollable interactive pathway heatmap"><div id="spacer"></div><canvas id="heatmap" role="img" aria-label="Click a heatmap cell to inspect evidence"></canvas></div><div id="empty" hidden>No bins or genes match these filters.</div></div>
 <div class="foot"><span id="shown"></span><span>Click a cell for loci, coordinates and HMM evidence.</span></div>
 <section id="detail" aria-live="polite"><div class="detail-heading"><h2>Evidence</h2><button id="close-detail" hidden>Clear</button></div><p>Select a gene or pathway cell above.</p></section>
-<details class="methods"><summary>Methods and interpretation</summary><dl id="methods"></dl><p>A missing hit is not proof of biological absence in an incomplete genome. Pseudogene calls come from Bakta; partial CDSs and HMM candidates remain separate. No phylogeny is inferred.</p><div id="warnings"></div></details>
-<footer><a href="pathway_summary.csv" download>Pathway table</a> · <a href="gene_states.csv" download>Gene states</a>'''+(' · <a href="pathway_master.xlsx" download>Master spreadsheet (.xlsx)</a>' if cohort else '')+'''<span>MetaHopper / PathwayGenie</span></footer></main>
+<details class="methods"><summary>Methods and interpretation</summary><dl id="methods"></dl><p>Present means a qualifying HMM sequence match; absent means no qualifying match. Untested genes and failed or incomplete results are excluded. Presence includes pseudogene and partial CDS matches and does not establish function. Pathway completeness counts intact accepted matches.</p><div id="warnings"></div></details>
+<footer><a href="pathway_summary.csv" download>Pathway table</a> · <a href="gene_states.csv" download>Gene presence</a>'''+(' · <a href="pathway_master.xlsx" download>Master spreadsheet (.xlsx)</a>' if cohort else '')+'''<span>MetaHopper / PathwayGenie</span></footer></main>
 <script type="application/json" id="pathway-data">'''+payload+'''</script><script>'''+script+'''</script></body></html>'''
     atomic_text(path,content);return Path(path)

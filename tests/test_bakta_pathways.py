@@ -136,6 +136,44 @@ class PathwayReportTests(unittest.TestCase):
         self.assertIn('Completeness matrix',wb.sheetnames)
         moved=self.root/'moved';one.rename(moved);self.assertEqual(reports.load_profile(moved)['samples'],['Sample01'])
 
+    def test_gene_exports_are_binary_and_exclude_untested_or_invalid_results(self):
+        one,two=self.profile('Sample01'),self.profile('Sample02')
+        rows=csv_read(one/'gene_states.csv')
+        self.assertEqual(list(rows[0]),reports.GENE_FIELDS)
+        self.assertEqual({(r['bin_id'],r['component'],r['state']) for r in rows},
+                         {('A','c1','present'),('A','c2','present'),
+                          ('Zero','c1','absent'),('Zero','c2','absent')})
+        reports.cohort_report([one,two],self.root/'master')
+        combined=csv_read(self.root/'master/gene_states.csv')
+        self.assertEqual(len(combined),8)
+        self.assertEqual({r['state'] for r in combined},{'present','absent'})
+        workbook=load_workbook(self.root/'master/pathway_master.xlsx')
+        values=list(workbook['Gene states'].values)
+        self.assertEqual(values[0],tuple(reports.GENE_FIELDS))
+        self.assertEqual(values[1:], [tuple(r[k] for k in reports.GENE_FIELDS) for r in combined])
+        self.assertNotIn('copies',values[0]);self.assertNotIn('value',values[0])
+        # The binary table does not replace the detailed source evidence.
+        profile=reports.load_profile(one)
+        self.assertEqual(next(r for r in profile['components'] if r['bin_id']=='Failed')['state'],'unknown')
+        self.assertTrue(any(r['state']=='not_assayed' for r in profile['components']))
+
+    def test_flagged_sequence_matches_are_present_without_changing_intact_scores(self):
+        one=self.profile('Sample01');data=reports.load_profile(one)
+        for row in data['components']:
+            if row['bin_id']=='A' and row['component'] in ('c1','c2'):
+                row.update(state='pseudogene' if row['component']=='c1' else 'partial',value=0,copies=0)
+            if row['bin_id']=='Zero' and row['component']=='c1':row['state']='candidate_only'
+        original=json.dumps(data,sort_keys=True)
+        rows=reports.gene_presence_rows(data)
+        self.assertEqual([r['state'] for r in rows],['present','present','absent','absent'])
+        self.assertEqual(json.dumps(data,sort_keys=True),original)
+        self.assertEqual(data['summary'][0]['panel_percent'],100)
+        # An unknown cell cannot become an absent call for either comparison bin.
+        next(r for r in data['components'] if r['bin_id']=='Zero' and r['component']=='c2')['state']='unknown'
+        self.assertEqual({r['component'] for r in reports.gene_presence_rows(data)},{'c1'})
+        data['components']=[r for r in data['components'] if not (r['bin_id']=='Zero' and r['component']=='c1')]
+        self.assertEqual(reports.gene_presence_rows(data),[])
+
     def test_changed_results_incompatible_panels_and_duplicate_names_fail(self):
         one,two=self.profile('Sample01'),self.profile('Sample02')
         with self.assertRaisesRegex(ValueError,'Duplicate sample'):reports.collect_profiles([one,one])

@@ -21,21 +21,31 @@ with tempfile.TemporaryDirectory() as tmp:
         browser=p.chromium.launch(**options);page=browser.new_page(viewport={'width':1400,'height':1000})
         errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(report.as_uri())
-        assert page.locator('#shown').inner_text().startswith('8 bins × 3 gene components')
+        assert page.locator('#shown').inner_text().startswith('4 bins × 2 gene components')
+        assert page.locator('#legend .key').all_text_contents()==['Present','Absent']
+        assert 'omitted' in page.locator('#shown').inner_text().lower()
         page.select_option('#sample','Sample01');page.select_option('#symbiont','A')
-        assert page.locator('#shown').inner_text().startswith('1 bins × 3')
+        assert page.locator('#shown').inner_text().startswith('1 bins × 2')
         page.locator('#heatmap').click(position={'x':310,'y':180})
         assert 'c0000001_1' in page.locator('#detail').inner_text()
+        assert 'Present' in page.locator('#detail').inner_text()
         with page.expect_download() as download:page.click('#download-tsv')
         path=root/'filtered.tsv';download.value.save_as(path)
-        assert len(path.read_text().splitlines())==4
+        assert len(path.read_text().splitlines())==3
+        import csv
+        with path.open() as handle:
+            assert {r['state'] for r in csv.DictReader(handle,delimiter='\t')}=={'present'}
         with page.expect_download() as download:page.click('#download-svg')
         path=root/'filtered.svg';download.value.save_as(path)
         assert '<svg' in path.read_text()
+        assert 'Black: present; white: absent' in path.read_text()
         page.select_option('#view','pathways')
         assert page.locator('#shown').inner_text().startswith('1 bins × 1 pathways')
         page.click('#reset')
         assert 'Select a gene or pathway cell' in page.locator('#detail').inner_text()
+        page.select_option('#symbiont','Failed')
+        assert page.locator('#empty').is_visible()
+        page.click('#reset')
         page.fill('#query','NO_SUCH_TARGET_928371')
         assert page.locator('#empty').is_visible()
         page.click('#reset');page.set_viewport_size({'width':650,'height':850})
