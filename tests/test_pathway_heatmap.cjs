@@ -1,5 +1,7 @@
 // Synthetic regression data: binary presence, assessment exclusions and portable exports.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const targetsOnly=process.argv.includes('--targets');
+if(!targetsOnly)require('node:child_process').execFileSync(process.execPath,[__filename,'--targets'],{stdio:'inherit'});
 const code=fs.readFileSync(path.join(__dirname,'../bin/_internal/metahopper_pathway_heatmap.js'),'utf8');
 const states=['detected','pseudogene','partial','candidate_only','not_detected'];
 const bins=['A','B','Failed','Stale','Unverified','Running'].map(bin_id=>({sample:'Synthetic',symbiont:bin_id,bin_id,status:bin_id==='Failed'?'failed':bin_id==='Running'?'running':'ok',source_state:bin_id==='Stale'?'stale_input':bin_id==='Unverified'?'unverified':'current'}));
@@ -8,6 +10,12 @@ const definitions=[...states.map(component=>definition(component)),definition('m
 const components=bins.flatMap(bin=>definitions.filter(d=>d.component!=='missing').map(d=>({...bin,...d,state:d.component==='mixed'?(bin.bin_id==='A'?'detected':'not_detected'):d.component==='unknown'?(bin.bin_id==='A'?'detected':'unknown'):d.component==='untested'?'not_assayed':d.component==='fusion'?'fusion_only_not_detected':d.component,copies:d.component==='detected'?1:0,proteins:d.component==='detected'?'INTACT':'',pseudogene_proteins:d.component==='pseudogene'?'PSEUDO':'',partial_proteins:d.component==='partial'?'PARTIAL':''})));
 const hit=(component,extra={})=>({sample:'Synthetic',bin_id:'A',components:component,protein:component.toUpperCase(),target_gene:component,contig:'synthetic_contig',start:1,end:300,strand:1,model_accession:'SYNTHETIC_'+component,status:'accepted',sequence_bit_score:100,hmm_coverage:0.8,...extra});
 const data={samples:['Synthetic'],bins,definitions,components,pathways:[{id:'p1',label:'Synthetic pathway'},{id:'p2',label:'Unscored pathway'}],summary:bins.flatMap(b=>[{...b,pathway:'p1',panel_percent:b.bin_id==='A'?60:0},{...b,pathway:'p2',panel_percent:null}]),hits:[hit('detected'),hit('pseudogene',{pseudogene:true}),hit('partial',{annotation_partial:true}),hit('candidate_only',{status:'fragment_candidate'})],methods:{},warnings:[]};
+if(targetsOnly){
+  data.gene_definitions=[{component:'geneA',label:'geneA',pathway:'p1',pathways:['p1','p2'],model_accessions:['MODEL_A1','MODEL_A2']},{component:'geneB',label:'geneB',pathway:'p1',pathways:['p1'],model_accessions:['CONTEXT_B']},{component:'geneC',label:'geneC',pathway:'other',pathways:['other'],model_accessions:['ZERO_C']}];
+  data.model_catalog=['MODEL_A1','MODEL_A2','CONTEXT_B','ZERO_C'].map(accession=>({accession}));
+  data.gene_presence=bins.flatMap(b=>data.gene_definitions.map(d=>({...b,...d,state:(b.bin_id==='A'&&d.component==='geneA')||(b.bin_id==='B'&&d.component==='geneB')?'detected':'not_detected'})));
+  data.hits=[hit('',{target_gene:'geneA',model_accession:'MODEL_A2'}),hit('',{bin_id:'B',target_gene:'geneB',model_accession:'CONTEXT_B',status:'context_candidate'})];
+}
 class Element {
   constructor(tag){this.tagName=tag;this.children=[];this.listeners={};this.style={};this.value='';this._text='';this.hidden=false;this.clientWidth=1200;this.clientHeight=600;this.scrollLeft=0;this.scrollTop=0;}
   set textContent(value){this._text=String(value);this.children=[];}
@@ -35,6 +43,22 @@ const input=(id,value)=>{el(id).value=value;for(const fn of el(id).listeners.inp
 const inspect=(row,col)=>el('heatmap').listeners.click[0]({clientX:300+col*21+5,clientY:170+row*25+5});
 const tsv=async()=>{el('download-tsv').click();assert.equal(filename,'pathway_selection.tsv');const text=await downloaded.text();const [header,...lines]=text.trim().split('\n').map(l=>l.split('\t'));return lines.map(line=>Object.fromEntries(header.map((k,i)=>[k,line[i]])));};
 (async()=>{
+  if(targetsOnly){
+    assert.deepEqual(el('legend').children.map(c=>c.textContent),['Present','Absent']);
+    assert(el('counts').textContent.includes('4 HMMs · 3 genes'));
+    assert(el('shown').textContent.startsWith('2 bins × 3 genes'));
+    assert(!el('shown').textContent.includes('untested'));
+    let rows=await tsv();assert.equal(rows.length,6);
+    assert.equal(rows.filter(r=>r.component==='geneA').length,2,'alternative models produce one gene column');
+    assert.equal(rows.find(r=>r.bin_id==='B'&&r.component==='geneB').state,'present');
+    inspect(0,0);assert(el('detail').textContent.includes('MODEL_A1, MODEL_A2'));
+    inspect(1,1);assert(el('detail').textContent.includes('Present.'));assert(el('detail').textContent.includes('CONTEXT_B'));
+    input('pathway','p2');rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.component==='geneA'));
+    el('reset').click();input('query','ZERO_C');rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.state==='absent'));
+    el('reset').click();input('pathway','other');rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.component==='geneC'));
+    console.log('Searched gene targets passed: one column per gene, all alternative HMMs, context hits, zero hits and pathway aliases.');
+    return;
+  }
   assert.deepEqual(el('legend').children.map(c=>c.textContent),['Present','Absent']);
   assert(el('shown').textContent.startsWith('2 bins × 6 gene components'));
   assert(el('shown').textContent.includes('4 bins without valid results omitted'));

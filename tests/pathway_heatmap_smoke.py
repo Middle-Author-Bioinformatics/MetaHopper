@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
         browser=p.chromium.launch(**options);page=browser.new_page(viewport={'width':1400,'height':1000})
         errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(report.as_uri())
-        assert page.locator('#shown').inner_text().startswith('4 bins × 2 gene components')
+        assert page.locator('#shown').inner_text().startswith('4 bins × 2 genes')
         assert page.locator('#legend .key').all_text_contents()==['Present','Absent']
         assert 'omitted' in page.locator('#shown').inner_text().lower()
         page.select_option('#sample','Sample01');page.select_option('#symbiont','A')
