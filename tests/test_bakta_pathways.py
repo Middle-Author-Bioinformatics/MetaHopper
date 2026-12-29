@@ -144,8 +144,8 @@ class PathwayReportTests(unittest.TestCase):
         rows=csv_read(one/'gene_states.csv')
         self.assertEqual(list(rows[0]),reports.GENE_FIELDS)
         self.assertEqual({(r['bin_id'],r['component'],r['state']) for r in rows},
-                         {('A','g1','present'),('A','g2','present'),
-                          ('Zero','g1','absent'),('Zero','g2','absent')})
+                         {('A','c1','present'),('A','c2','present'),
+                          ('Zero','c1','absent'),('Zero','c2','absent')})
         reports.cohort_report([one,two],self.root/'master')
         combined=csv_read(self.root/'master/gene_states.csv')
         self.assertEqual(len(combined),8)
@@ -174,9 +174,9 @@ class PathwayReportTests(unittest.TestCase):
         self.assertEqual(json.dumps(data,sort_keys=True),original)
         self.assertEqual(data['summary'][0]['panel_percent'],100)
         # An unknown cell cannot become an absent call for either comparison bin.
-        next(r for r in data['gene_presence'] if r['bin_id']=='Zero' and r['component']=='g2')['state']='unknown'
-        self.assertEqual({r['component'] for r in reports.gene_presence_rows(data)},{'g1'})
-        data['gene_presence']=[r for r in data['gene_presence'] if not (r['bin_id']=='Zero' and r['component']=='g1')]
+        next(r for r in data['core_gene_presence'] if r['bin_id']=='Zero' and r['component']=='c2')['state']='unknown'
+        self.assertEqual({r['component'] for r in reports.gene_presence_rows(data)},{'c1'})
+        data['core_gene_presence']=[r for r in data['core_gene_presence'] if not (r['bin_id']=='Zero' and r['component']=='c1')]
         self.assertEqual(reports.gene_presence_rows(data),[])
 
     def test_changed_results_incompatible_panels_and_duplicate_names_fail(self):
