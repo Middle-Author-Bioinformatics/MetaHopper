@@ -80,17 +80,22 @@ older expansion output with a different expansion algorithm.
 | Black: Present | A qualifying HMM sequence match |
 | White: Absent | No qualifying match in a completed search |
 
-Every configured HMM is searched. The current bundled panel contains 545 HMMs
-for 190 gene targets. Each gene appears once in the matrix; all alternative HMMs
-for that gene contribute to its present/absent result. Click a gene to see every
-HMM searched for it, including models with no hits. Shared genes remain visible
-under each applicable pathway filter.
+The report opens on **tryptophan**, the first amino-acid section. Use the
+**Section** selector to switch between amino acids and B vitamins. Each section
+shows only its principal scored biosynthesis components, rather than one long
+plot containing all gene targets.
 
-The gene matrix records model matches using each HMM's cutoff and coverage floor.
-A qualifying supporting-family or overlapping-model match is still a detected
-HMM match, even when it cannot establish a particular pathway reaction. Bakta
-pseudogene and partial CDS flags remain in the evidence details. Pathway activity
-placeholders without HMMs are not genes and do not appear in this matrix.
+Alternative-fusion labels, supporting domains, regulators, downstream activation
+and salvage targets are omitted as separate columns. Their HMM searches are
+retained. A qualifying fusion match contributes to its constituent core
+components: for example, RibBA evidence supports RibA and RibB without adding a
+separate RibBA column. The riboflavin section therefore shows only RibA, RibB,
+RibD, RibH and riboflavin synthase (the panel's RibC/RibE target).
+
+All 545 configured HMMs remain searchable; the complete 190-target inventory and
+original hit tables are retained in the saved evidence. Click a displayed gene
+for contributing model accessions and locus details. Present/absent remains a
+model-match result, not experimental proof of an active pathway.
 
 Completed runs record the full searched-model inventory. Older saved reports can
 be upgraded when their recorded library checksums match the installed panel.
@@ -104,9 +109,9 @@ A 100% panel score is not proof of function. No hit is not proof of biological
 absence in an incomplete genome. Model-specific HMM cutoffs and coverage floors
 are preserved; Bakta gene names alone do not assign pathway membership.
 
-Filter by sample, symbiont/bin, pathway or gene. Click cells for Bakta locus tags,
+Select a section, then filter by sample, symbiont/bin or gene. Click cells for Bakta locus tags,
 coordinates, strand, HMM scores/coverage and pseudogene notes. Switch to pathway
-completeness or export the filtered TSV and SVG. Reports work offline. The compact,
+completeness or export the current section as TSV and SVG. Reports work offline. The compact,
 grouped gene columns follow the supplied paper's style; no phylogeny is invented.
 
 ## Compare samples
@@ -121,7 +126,7 @@ python helper_scripts/metahopper_summary.py \
 Outputs are **`Pathway_summary.html`**, **`pathway_master.xlsx`**,
 `pathway_summary.csv`, `gene_states.csv` and `summary.json`. The gene CSV and the
 spreadsheet's **Gene states** sheet contain only `present` / `absent` calls for
-the searched gene targets. The original detailed evidence remains in the
+the displayed core biosynthesis components. The original detailed evidence remains in the
 saved JSON profile and native PathwayGenie tables. The spreadsheet also has a
 completeness matrix, bin status and methods. The HTML compares
 pathways within samples and the same named symbiont across samples. Distinct bins
