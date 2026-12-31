@@ -56,9 +56,11 @@ const inspect=(row,col)=>el('heatmap').listeners.click[0]({clientX:300+col*21+5,
 const tsv=async()=>{el('download-tsv').click();assert.equal(filename,'pathway_selection.tsv');const text=await downloaded.text();const [header,...lines]=text.trim().split('\n').map(l=>l.split('\t'));return lines.map(line=>Object.fromEntries(header.map((k,i)=>[k,line[i]])));};
 (async()=>{
   assert.equal(el('pathway').value,'p1','the first amino acid opens by default');
-  assert(el('pathway').children.every(c=>c.tagName==='optgroup'),'there is no All pathways option');
+  assert.equal(el('pathway').children[0].value,'__all_pathways__');
+  assert.equal(el('pathway').children[0].textContent,'All pathways');
+  assert(el('pathway').children.slice(1).every(c=>c.tagName==='optgroup'),'individual sections retain their groups');
   if(coreOnly){
-    assert.deepEqual(el('pathway').children.map(c=>c.label),['Amino acids','B vitamins']);
+    assert.deepEqual(el('pathway').children.slice(1).map(c=>c.label),['Amino acids','B vitamins']);
     assert.equal(el('section-title').textContent,'Tryptophan');
     assert(el('shown').textContent.startsWith('2 bins × 1 genes'));
     let rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.component==='geneA'));
@@ -72,7 +74,16 @@ const tsv=async()=>{el('download-tsv').click();assert.equal(filename,'pathway_se
     el('reset').click();assert.equal(el('pathway').value,'p1');assert.equal(el('section-title').textContent,'Tryptophan');
     input('pathway','p2');rows=await tsv();assert(rows.every(r=>r.component==='geneB'));
     el('viewport').scrollLeft=200;input('pathway','b2');assert.equal(el('viewport').scrollLeft,0,'section switches reset the matrix scroll');
-    console.log('Core biosynthesis sections passed: amino-acid default, vitamin toggles, fusion evidence, scoped exports and reset.');
+    input('pathway','__all_pathways__');assert.equal(el('section-title').textContent,'All pathways');
+    assert(el('shown').textContent.startsWith('2 bins × 3 genes'));
+    rows=await tsv();assert.equal(rows.length,6);assert.deepEqual([...new Set(rows.map(r=>r.pathway))],['p1','p2','b2']);
+    assert(!rows.some(r=>['ribBA','ribF','geneC'].includes(r.component)),'All pathways keeps the core biosynthesis columns');
+    el('download-svg').click();const allSvg=await downloaded.text();assert(allSvg.includes('All pathways'));assert(allSvg.includes('geneA'));assert(allSvg.includes('ribA'));
+    input('query','ribA');rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.component==='ribA'));
+    input('query','');input('symbiont','B');rows=await tsv();assert.equal(rows.length,3);assert(rows.every(r=>r.bin_id==='B'&&r.state==='absent'));
+    input('symbiont','');input('view','pathways');rows=await tsv();assert.equal(rows.length,6);assert.deepEqual([...new Set(rows.map(r=>r.pathway))],['b2','p1','p2']);
+    el('reset').click();assert.equal(el('pathway').value,'p1');assert.equal(el('view').value,'genes');assert.equal(el('section-title').textContent,'Tryptophan');
+    console.log('Core biosynthesis sections passed: amino-acid default, vitamin toggles, All pathways, fusion evidence, filters, TSV/SVG and reset.');
     return;
   }
   if(targetsOnly){
@@ -87,6 +98,12 @@ const tsv=async()=>{el('download-tsv').click();assert.equal(filename,'pathway_se
     inspect(1,1);assert(el('detail').textContent.includes('Present.'));assert(el('detail').textContent.includes('CONTEXT_B'));
     input('pathway','p2');rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.component==='geneA'));
     el('reset').click();input('query','ZERO_C');rows=await tsv();assert.equal(rows.length,0,'search remains limited to the current section');
+    el('reset').click();assert.equal(el('pathway').value,'p1');
+    input('pathway','__all_pathways__');rows=await tsv();assert.equal(rows.length,6);
+    assert.equal(rows.filter(r=>r.component==='geneA').length,2,'All pathways does not duplicate genes with pathway aliases');
+    input('query','ZERO_C');rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.component==='geneC'));
+    input('query','');input('view','pathways');rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.pathway==='p1'));
+    assert(el('shown').textContent.includes('1 unscored pathways omitted'));
     el('reset').click();assert.equal(el('pathway').value,'p1');
     console.log('Searched gene targets passed: one column per gene, all alternative HMMs, context hits, zero hits and pathway aliases.');
     return;
@@ -115,6 +132,8 @@ const tsv=async()=>{el('download-tsv').click();assert.equal(filename,'pathway_se
   input('view','pathways');assert.deepEqual(el('legend').children.map(c=>c.textContent),['0%','100% of scored components']);
   assert(el('shown').textContent.startsWith('2 bins × 1 pathways'));assert(!el('shown').textContent.includes('unscored pathways omitted'));
   rows=await tsv();assert.deepEqual(rows.map(r=>r.panel_percent),['60','0'],'pathway completeness retains intact-only percentages');
+  input('pathway','__all_pathways__');rows=await tsv();assert.equal(rows.length,2);assert(rows.every(r=>r.pathway==='p1'));
+  assert(el('shown').textContent.includes('1 unscored pathways omitted'));
   input('symbiont','Failed');assert.equal(el('viewport').hidden,true);rows=await tsv();assert.equal(rows.length,0);
   el('reset').click();input('query','not-a-synthetic-gene');assert.equal(el('empty').hidden,false);
   console.log('Binary pathway heatmap passed: status mapping, valid assessment filters, evidence, canvas, TSV/SVG and pathway percentages.');

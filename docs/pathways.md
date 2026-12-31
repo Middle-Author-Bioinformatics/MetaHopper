@@ -81,9 +81,11 @@ older expansion output with a different expansion algorithm.
 | White: Absent | No qualifying match in a completed search |
 
 The report opens on **tryptophan**, the first amino-acid section. Use the
-**Section** selector to switch between amino acids and B vitamins. Each section
-shows only its principal scored biosynthesis components, rather than one long
-plot containing all gene targets.
+**Section** selector to switch between amino acids and B vitamins, or choose
+**All pathways** to view them together. Both the individual-sample report and
+the cross-sample summary support this option in gene presence and pathway
+completeness views. Each section shows only its principal scored biosynthesis
+components; All pathways retains these same core components across sections.
 
 Alternative-fusion labels, supporting domains, regulators, downstream activation
 and salvage targets are omitted as separate columns. Their HMM searches are
@@ -122,6 +124,23 @@ Put the pathway output folders under one parent, then run:
 python helper_scripts/metahopper_summary.py \
   -i /data/pathways -o /data/Pathway_summary
 ```
+
+When the parent also contains earlier annotation attempts, choose the desired
+outputs explicitly with repeated `--run` arguments. For example, from a folder
+containing `annotated2_Sample01/`, `annotated2_Sample02/`, and older results:
+
+```bash
+inputs=()
+for directory in annotated2_*/; do inputs+=(--run "$directory"); done
+metahopper_summary.py "${inputs[@]}" -o Pathway_summary
+```
+
+The summary reads saved profiles and rebuilds the HTML using the installed
+report viewer; it does not rerun Bakta or HMM searches. Updating MetaHopper and
+repeating this summary command adds current report controls to the combined
+report without repeating annotation. Existing standalone HTML files retain the
+viewer embedded when they were created; repeat their original annotation
+command to refresh them while reusing compatible completed results.
 
 Outputs are **`Pathway_summary.html`**, **`pathway_master.xlsx`**,
 `pathway_summary.csv`, `gene_states.csv` and `summary.json`. The gene CSV and the

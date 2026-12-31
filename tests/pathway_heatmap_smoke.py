@@ -43,6 +43,20 @@ with tempfile.TemporaryDirectory() as tmp:
         with selected.open() as handle:
             rows=list(csv.DictReader(handle,delimiter='\t'))
             assert len(rows)==4 and {r['pathway'] for r in rows}=={'b2'}
+        page.select_option('#pathway','__all_pathways__')
+        assert page.locator('#section-title').inner_text()=='All pathways'
+        assert page.locator('#shown').inner_text().startswith('4 bins × 3 genes')
+        with page.expect_download() as download:page.click('#download-tsv')
+        all_table=root/'all.tsv';download.value.save_as(all_table)
+        with all_table.open() as handle:
+            rows=list(csv.DictReader(handle,delimiter='\t'))
+            assert len(rows)==12 and {r['pathway'] for r in rows}=={'p1','b2'}
+        with page.expect_download() as download:page.click('#download-svg')
+        all_svg=root/'all.svg';download.value.save_as(all_svg)
+        assert 'All pathways' in all_svg.read_text()
+        page.select_option('#view','pathways')
+        assert page.locator('#shown').inner_text().startswith('4 bins × 2 pathways')
+        page.select_option('#view','genes')
         page.select_option('#pathway','p1')
         assert page.locator('#legend .key').all_text_contents()==['Present','Absent']
         assert 'omitted' in page.locator('#shown').inner_text().lower()
@@ -76,4 +90,4 @@ with tempfile.TemporaryDirectory() as tmp:
         page.wait_for_timeout(100)
         assert not errors,errors
         browser.close()
-print('Offline pathway sections: amino-acid default, grouped vitamin navigation, core evidence, scoped exports, reset and resize passed.')
+print('Offline pathway sections: amino-acid default, All pathways, grouped vitamin navigation, core evidence, TSV/SVG, reset and resize passed.')

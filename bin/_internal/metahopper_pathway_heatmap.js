@@ -7,8 +7,10 @@ const percent=r=>r&&r.panel_percent!==null&&r.panel_percent!==''&&Number.isFinit
 const coreMode=Array.isArray(D.core_gene_definitions)&&Array.isArray(D.core_gene_presence);
 const targetMode=coreMode||(Array.isArray(D.gene_definitions)&&Array.isArray(D.gene_presence)),geneDefs=coreMode?D.core_gene_definitions:targetMode?D.gene_definitions:D.definitions;
 const defaultSection=(D.pathways.find(p=>!p.vitamin)||D.pathways[0])?.id||'';
+const ALL_PATHWAYS='__all_pathways__';
 const P=new Map(D.pathways.map(p=>[p.id,p.label||p.id.replaceAll('_',' ')]));
 P.set('other','Other genes');
+P.set(ALL_PATHWAYS,'All pathways');
 const key=(...x)=>JSON.stringify(x), comp=new Map(), summary=new Map(), hits=new Map(), terms=new Map();
 (coreMode?D.core_gene_presence:targetMode?D.gene_presence:D.components).forEach(r=>comp.set(key(r.sample,r.bin_id,r.pathway,r.component),r));
 D.summary.forEach(r=>summary.set(key(r.sample,r.bin_id,r.pathway),r));
@@ -16,6 +18,7 @@ D.hits.forEach(r=>{const k=key(r.sample,r.bin_id);if(!hits.has(k))hits.set(k,[])
 function option(id,v,label,parent=$(id)){const o=document.createElement('option');o.value=v;o.textContent=label||v;parent.append(o);}
 D.samples.forEach(s=>option('sample',s)); [...new Set(D.bins.map(r=>r.symbiont))].sort().forEach(s=>option('symbiont',s));
 $('pathway').replaceChildren();
+option('pathway',ALL_PATHWAYS,'All pathways');
 for(const [label,paths] of [['Amino acids',D.pathways.filter(p=>!p.vitamin)],['B vitamins',D.pathways.filter(p=>p.vitamin)]]){if(!paths.length)continue;const group=document.createElement('optgroup');group.label=label;paths.forEach(p=>option('pathway',p.id,P.get(p.id),group));$('pathway').append(group);}
 $('pathway').value=defaultSection;
 $('counts').textContent=`${D.samples.length} sample${D.samples.length===1?'':'s'} · ${D.bins.length} bins\n${targetMode?`${D.model_catalog.length} HMMs · `:''}${D.pathways.length} sections`;
@@ -28,9 +31,9 @@ function state(row,col){const r=call(row,col);return mode==='genes'?presence(r):
 function fill(row,col){const r=call(row,col);if(mode==='pathways'){const n=Math.max(0,Math.min(1,Number(r.panel_percent)/100));return `rgb(${Math.round(247-214*n)},${Math.round(249-145*n)},${Math.round(245-154*n)})`;}return C[state(row,col)];}
 function label(c){return mode==='genes'?c.label||c.component:P.get(c.pathway);}
 function legend(){const items=mode==='genes'?[[C.present,'Present'],[C.absent,'Absent']]:[['#f7f9f5','0%'],['#21685b','100% of scored components']];$('legend').replaceChildren();items.forEach(([color,t])=>{const e=document.createElement('span'),b=document.createElement('i');e.className='key';b.className='swatch';b.style.background=color;e.append(b,document.createTextNode(t));$('legend').append(e);});}
-function filter(){if(!D.pathways.some(p=>p.id===$('pathway').value))$('pathway').value=defaultSection;const section=$('pathway').value;if(section!==lastSection){vp.scrollLeft=0;vp.scrollTop=0;lastSection=section;}if($('section-title'))$('section-title').textContent=P.get(section)||section;if($('section-note'))$('section-note').textContent=$('view').value==='genes'?'Present / absent calls for core biosynthesis genes.':'Scored pathway completeness.';mode=$('view').value;size=mode==='genes'?Number($('size').value):Math.max(34,Number($('size').value));const q=$('query').value.trim().toLowerCase();
+function filter(){if($('pathway').value!==ALL_PATHWAYS&&!D.pathways.some(p=>p.id===$('pathway').value))$('pathway').value=defaultSection;const section=$('pathway').value;if(section!==lastSection){vp.scrollLeft=0;vp.scrollTop=0;lastSection=section;}if($('section-title'))$('section-title').textContent=P.get(section)||section;if($('section-note'))$('section-note').textContent=$('view').value==='genes'?'Present / absent calls for core biosynthesis genes.':'Scored pathway completeness.';mode=$('view').value;size=mode==='genes'?Number($('size').value):Math.max(34,Number($('size').value));const q=$('query').value.trim().toLowerCase();
 const matchingBins=D.bins.filter(r=>(!$('sample').value||r.sample===$('sample').value)&&(!$('symbiont').value||r.symbiont===$('symbiont').value));rows=matchingBins.filter(validBin);rows.sort((a,b)=>a.sample.localeCompare(b.sample)||a.symbiont.localeCompare(b.symbiont)||a.bin_id.localeCompare(b.bin_id));
-const matchingCols=(mode==='genes'?geneDefs:D.pathways.map(p=>({pathway:p.id,label:p.label}))).filter(c=>(mode==='genes'&&targetMode&&!coreMode?(c.pathways||[c.pathway]).includes(section):c.pathway===section)&&(!q||[c.component,c.label,c.pathway,...(c.model_accessions||[]),...[...(terms.get(c.component)||[]) ]].join(' ').toLowerCase().includes(q)));
+const matchingCols=(mode==='genes'?geneDefs:D.pathways.map(p=>({pathway:p.id,label:p.label}))).filter(c=>(section===ALL_PATHWAYS||(mode==='genes'&&targetMode&&!coreMode?(c.pathways||[c.pathway]).includes(section):c.pathway===section))&&(!q||[c.component,c.label,c.pathway,...(c.model_accessions||[]),...[...(terms.get(c.component)||[]) ]].join(' ').toLowerCase().includes(q)));
 // A missing assessment cannot be recoded as absence. Display only comparable calls.
 cols=matchingCols.filter(c=>(mode!=='genes'||targetMode||c.assay_scope==='targeted')&&rows.every(r=>state(r,c)!==null));
 const omittedBins=matchingBins.length-rows.length,omittedCols=matchingCols.length-cols.length;
