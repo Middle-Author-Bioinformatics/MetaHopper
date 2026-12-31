@@ -80,12 +80,13 @@ older expansion output with a different expansion algorithm.
 | Black: Present | A qualifying HMM sequence match |
 | White: Absent | No qualifying match in a completed search |
 
-The report opens on **tryptophan**, the first amino-acid section. Use the
-**Section** selector to switch between amino acids and B vitamins, or choose
-**All pathways** to view them together. Both the individual-sample report and
-the cross-sample summary support this option in gene presence and pathway
-completeness views. Each section shows only its principal scored biosynthesis
-components; All pathways retains these same core components across sections.
+The report opens on **All pathways**, with a small gap separating each pathway's
+columns. Use the **Section** selector to focus on an individual amino acid or B
+vitamin. Both the individual-sample report and the cross-sample summary use this
+default in gene presence and pathway completeness views. SVG exports preserve
+the gaps; TSV exports contain only data columns. Reset returns to All pathways.
+Each section shows only its principal scored biosynthesis components; All
+pathways retains these same core components across sections.
 
 Alternative-fusion labels, supporting domains, regulators, downstream activation
 and salvage targets are omitted as separate columns. Their HMM searches are

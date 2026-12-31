@@ -30,11 +30,11 @@ with tempfile.TemporaryDirectory() as tmp:
         browser=p.chromium.launch(**options);page=browser.new_page(viewport={'width':1400,'height':1000})
         errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(report.as_uri())
-        assert page.locator('#pathway').input_value()=='p1'
-        assert page.locator('#section-title').inner_text()=='Synthetic panel'
+        assert page.locator('#pathway').input_value()=='__all_pathways__'
+        assert page.locator('#section-title').inner_text()=='All pathways'
         assert page.locator('#pathway optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['Amino acids','B vitamins']
         assert '' not in page.locator('#pathway option').evaluate_all('(options)=>options.map(o=>o.value)')
-        assert page.locator('#shown').inner_text().startswith('4 bins × 2 genes')
+        assert page.locator('#shown').inner_text().startswith('4 bins × 3 genes')
         page.select_option('#pathway','b2')
         assert page.locator('#section-title').inner_text()=='Synthetic riboflavin'
         assert page.locator('#shown').inner_text().startswith('4 bins × 1 genes')
@@ -54,6 +54,16 @@ with tempfile.TemporaryDirectory() as tmp:
         with page.expect_download() as download:page.click('#download-svg')
         all_svg=root/'all.svg';download.value.save_as(all_svg)
         assert 'All pathways' in all_svg.read_text()
+        import xml.etree.ElementTree as ET
+        svg=ET.parse(all_svg).getroot()
+        first_row=[float(r.attrib['x']) for r in svg.findall('{http://www.w3.org/2000/svg}rect') if r.attrib.get('y')=='173']
+        assert first_row==[301.5,322.5,355.5],first_row
+        # The gap after the two p1 genes must not open gene evidence.
+        page.locator('#heatmap').click(position={'x':348,'y':180})
+        assert page.locator('#close-detail').is_hidden()
+        page.locator('#heatmap').click(position={'x':360,'y':180})
+        assert page.locator('#close-detail').is_visible()
+        assert core['label'] in page.locator('#detail').inner_text()
         page.select_option('#view','pathways')
         assert page.locator('#shown').inner_text().startswith('4 bins × 2 pathways')
         page.select_option('#view','genes')
@@ -77,8 +87,8 @@ with tempfile.TemporaryDirectory() as tmp:
         page.select_option('#view','pathways')
         assert page.locator('#shown').inner_text().startswith('1 bins × 1 pathways')
         page.click('#reset')
-        assert page.locator('#pathway').input_value()=='p1'
-        assert page.locator('#section-title').inner_text()=='Synthetic panel'
+        assert page.locator('#pathway').input_value()=='__all_pathways__'
+        assert page.locator('#section-title').inner_text()=='All pathways'
         assert 'Select a gene or pathway cell' in page.locator('#detail').inner_text()
         page.select_option('#symbiont','Failed')
         assert page.locator('#empty').is_visible()
@@ -90,4 +100,4 @@ with tempfile.TemporaryDirectory() as tmp:
         page.wait_for_timeout(100)
         assert not errors,errors
         browser.close()
-print('Offline pathway sections: amino-acid default, All pathways, grouped vitamin navigation, core evidence, TSV/SVG, reset and resize passed.')
+print('Offline pathway sections: All pathways default/reset, group gaps, cell selection, grouped vitamin navigation, core evidence, TSV/SVG and resize passed.')
