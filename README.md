@@ -90,6 +90,8 @@ each bin into a separate FASTA folder. Its default prioritizes contig reduction,
 allows at most 5% relative completeness loss and rejects contamination increases.
 Decisions are recorded in `selection.tsv`; see
 [selection rules](docs/helpers.md#collect-the-best-bin-versions).
+For contamination-independent ranking with completeness/sequence-loss checks,
+use `--rule contiguity-only`.
 
 Annotation runs Bakta and bundled PathwayGenie. Missing hits do not establish
 gene absence, and panel coverage does not measure pathway activity. Compare

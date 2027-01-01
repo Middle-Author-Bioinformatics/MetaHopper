@@ -94,11 +94,47 @@ completeness, and 2.47% to 1.23% contamination scores **+16.02**. Its relative
 completeness loss is **3.15%**, so the expansion passes the cutoff and is selected.
 The example Beta, Sulcia and Symbio bins retain their originals.
 
-Two explicit alternatives remain available: `--rule conservative` requires no
+Other rules include `--rule conservative`, which requires no
 completeness/contamination regression and uses contiguity to resolve equal marker
 estimates; `--rule quality-score` maximizes completeness minus five times
 contamination. These are ranking rules, not guarantees of biological accuracy.
 In particular, CheckM can underestimate completeness in reduced symbiont genomes.
+
+### Contiguity only, with sequence-loss quality control
+
+```bash
+metahopper_best_bins.py -i Sample01/expanded_bins \
+  -o Sample01/best_bins_contiguity_only --rule contiguity-only
+```
+
+This rule ignores contamination, including an unavailable contamination estimate.
+It chooses fewer contigs, using higher N50 when contig counts tie. Improved
+completeness or lower contamination alone does not select an expansion.
+
+Completeness is checked against assembly shrinkage using **relative** losses:
+
+```text
+sequence_loss = 100 × (before_length − after_length) / before_length
+completeness_loss = 100 × (before_completeness − after_completeness) / before_completeness
+```
+
+Gains are treated as zero loss. If completeness decreases, reject the expansion
+when that loss is at least **80% of sequence loss**. For example, losing 10% of sequence and 8% or
+more of relative completeness fails this check; losing 10% of sequence and 2%
+of relative completeness passes. If the assembly does not shrink, completeness
+must not fall. Missing completeness, valid lengths or contig counts retain the
+original. The cutoff scales with sequence loss; this rule uses no fixed 5% loss
+limit and does not rank completeness as a benefit.
+
+For the Sodalis example, sequence loss is 10.77% and relative completeness loss
+is 3.15%, a ratio of about 0.29. It passes the 0.80 cutoff and the expansion is
+selected for its 13 fewer contigs, regardless of contamination. The other three
+example bins retain their originals.
+
+The decision table includes the count-only `selection_score` (percentage fewer
+contigs), relative sequence and completeness losses, and their ratio. The
+contamination-weighted score is blank for this rule. The ratio is blank when
+the assembly does not shrink. Rule and cutoff are saved in `best_bins.json`.
 
 `best_bins/` contains one copied FASTA per bin, `selection.tsv` with the chosen
 version, before/after measurements, contiguity score, relative completeness loss
