@@ -65,7 +65,8 @@ Export your selections as a TSV from the HTML, then run:
 metahopper_export.py -i Sample01 --bins saved_bins.tsv -o Sample01/curated_bins
 metahopper_expand.py -i Sample01 --bins Sample01/curated_bins \
   -o Sample01/curated_bins_expanded -t 24 --memory 128
-metahopper_annotate.py -i Sample01/curated_bins_expanded/bins/curated \
+metahopper_best_bins.py -i Sample01/curated_bins_expanded -o Sample01/best_bins
+metahopper_annotate.py -i Sample01/best_bins \
   -o Sample01/annotated_bins -c /path/to/config.json -t 24 -j 3
 ```
 
@@ -83,6 +84,12 @@ separately with Unicycler in normal mode by default. Recruited depth is capped i
 time limit. Before/after quality results are in `bin_comparison.tsv`. A dedicated
 child output directory is supported; repeating the command continues compatible
 work while protecting original source files.
+
+`metahopper_best_bins.py` collects the preferred original or expanded version of
+each bin into a separate FASTA folder. Its conservative default accepts expansion
+only without a completeness/purity regression, using contiguity to resolve equal
+marker estimates. Decisions are recorded in `selection.tsv`; see
+[selection rules](docs/helpers.md#collect-the-best-bin-versions).
 
 Annotation runs Bakta and bundled PathwayGenie. Missing hits do not establish
 gene absence, and panel coverage does not measure pathway activity. Compare

@@ -1,11 +1,12 @@
 # Workshop helpers
 
-The public `helper_scripts/` directory contains four commands:
+Public downstream commands are in `helper_scripts/`:
 
 | Helper | Input | Result |
 | --- | --- | --- |
 | `metahopper_export.py` | Bin TSV or graph-path TSV plus its saved run | Bin FASTA directory or graph-path FASTA |
 | `metahopper_expand.py` | Completed run and selected bin FASTAs/TSV | Competitive recruitment, separate per-bin Unicycler assemblies, automatic QC and report |
+| `metahopper_best_bins.py` | Completed expansion output | Preferred original/expanded FASTAs and a decision table |
 | `metahopper_annotate.py` | Folder of bin FASTAs | Bakta, pathway HMM evidence, pseudogene-aware heatmap and tables |
 | `metahopper_summary.py` | Parent of pathway-analysis output folders | Master spreadsheet and interactive cross-sample heatmap |
 
@@ -51,6 +52,49 @@ and sequence checks remain unchanged. See [moved runs](troubleshooting.md#expans
 The optional main-workflow `--add-unicycler` step is separate: it recruits one pool
 with standard BWA sensitivity, then performs one pooled Unicycler assembly and fresh
 binning. Coverage mapping uses its own stringent settings.
+
+## Collect the best bin versions
+
+```bash
+metahopper_best_bins.py -i Sample01/expanded_bins -o Sample01/best_bins
+```
+
+The helper reads `bin_comparison.tsv`, the completed quality records and the
+original FASTA snapshots retained inside the expansion. It does not guess bin
+identities from exported filenames, rerun assembly or quality tools, or change
+the expansion report. Current and older output layouts are recognized.
+
+The default **conservative** rule selects the expansion when completeness is
+not lower and contamination is not higher, with an improvement in at least one.
+When both estimates are equal, the expansion must improve contig count or N50
+without worsening the other. Ties, mixed improvements/regressions and incomplete
+quality measurements retain the original. No minimum completeness threshold is
+applied; comparisons use versions of the same bin.
+
+For an explicit trade-off between completeness and contamination, choose
+`--rule quality-score`. This maximizes **completeness − 5 × contamination**;
+equal scores use contiguity only when the underlying marker estimates also tie.
+This is a ranking rule, not a guarantee of biological accuracy. In particular,
+CheckM can underestimate completeness in reduced symbiont genomes.
+
+For example, a bin changing from 98.15%/2.47% completeness/contamination to
+95.06%/1.23% retains the original under the conservative rule. The weighted
+rule chooses the expansion, whose score is 88.91 versus 85.80.
+
+`best_bins/` contains one copied FASTA per bin, `selection.tsv` with the chosen
+version, before/after measurements and reason, `best_bins.json` with source
+checksums, a copy of the comparison, and labels for downstream annotation.
+The helper checks that each source still matches its saved quality assessment.
+An identical rerun verifies and reuses the collection; changed settings, inputs
+or existing output files require a new output directory. If `-o` is omitted,
+`best_bins` is created beside the expansion directory.
+
+Annotate the collected FASTAs directly:
+
+```bash
+metahopper_annotate.py -i Sample01/best_bins -o Sample01/annotated_best \
+  -c /data/config.json -t 24 -j 3
+```
 
 ## Analyze pathways and compare samples
 

@@ -1213,6 +1213,13 @@ elif name=='comebin':
         report_bins=json.loads((out/'candidate_bins.json').read_text())['bins']
         self.assertEqual(len(report_bins),1);self.assertEqual(report_bins[0]['original_quality']['completeness_percent'],96)
         self.assertEqual(report_bins[0]['members'],[cid for cid,_ in final])
+        from bin._internal.metahopper_best_bins import collect
+        source_hashes={p: b.sha(p) for p in out.rglob('*') if p.is_file()}
+        best,decisions=collect(out)
+        self.assertEqual(decisions[0]['chosen_version'],'original')
+        self.assertEqual(decisions[0]['selected_completeness_percent'],96)
+        self.assertEqual(sum(len(s) for _,s in b.fasta(best/decisions[0]['file'])),60000)
+        self.assertEqual(source_hashes,{p: b.sha(p) for p in source_hashes})
 
     def test_expansion_without_recruited_reads_reports_the_bin_and_never_substitutes_the_original(self):
         registry=self.prepare_v2(['none']);source=self.selection_text(registry,self.root/'selection.tsv');out=self.root/'expanded_empty'

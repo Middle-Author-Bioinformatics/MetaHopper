@@ -14,4 +14,8 @@ Each bin's exclusive read pool is assembled separately with Unicycler, once in n
 
 Original and expanded bins receive CheckM/QUAST, with before/after values in `bin_comparison.tsv`. The output contains the expanded assemblies; quality scores do not automatically substitute an original seed. Annotation is a separate command.
 
+To collect the preferred version of each bin separately, use
+[`metahopper_best_bins.py`](helpers.md#collect-the-best-bin-versions). Its default
+retains the original when completeness and contamination trade off.
+
 The expansion output contains its own named HTML report and fresh coverage, composition/PCA and marker estimates for the chosen sequences. See [downstream commands](manual/downstream.md).
