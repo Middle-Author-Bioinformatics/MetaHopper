@@ -1,6 +1,6 @@
 # Commands and defaults
 
-`MetaHopper.py` is the single active pipeline. It stops for manual curation, with automatic candidate CheckM/QUAST. The four public downstream helpers are in `helper_scripts/`; internal commands are in `bin/`, retired entry points in `deprecated/`.
+`MetaHopper.py` is the single active pipeline. It stops for manual curation, with automatic candidate CheckM/QUAST. Public downstream helpers are in `helper_scripts/`; internal commands are in `bin/`, retired entry points in `deprecated/`.
 
 ## Main pipeline flags
 
@@ -64,6 +64,7 @@ Run `python MetaHopper.py --help_all` for the installed option reference. The ta
 | `helper_scripts/metahopper_export.py -i RUN --bins FILE.tsv -o OUT` | Exact bin FASTA directory |
 | `helper_scripts/metahopper_export.py -i RUN --path FILE.tsv -o OUT.fasta` | Graph-path sequence |
 | `helper_scripts/metahopper_expand.py -i RUN --bins FASTA_DIR -o OUT` | Per-bin Unicycler expansion, automatic QC and new report |
+| `helper_scripts/metahopper_best_bins.py -i EXPANSION -o OUT` | Collect preferred original/expanded bin FASTAs using saved quality |
 | `helper_scripts/metahopper_annotate.py -i FASTA_DIR -o OUT -c CONFIG` | Bakta, pathway evidence and interactive heatmap |
 | `helper_scripts/metahopper_summary.py -i PATHWAY_PARENT -o OUT` | Cross-sample workbook and interactive heatmap |
 | `MetaHopper.py --refresh-report RUN` | Refresh a completed candidate HTML without rerunning analysis |

@@ -1,11 +1,12 @@
 # Workshop helpers
 
-The public `helper_scripts/` directory contains four commands:
+Public downstream commands are in `helper_scripts/`:
 
 | Helper | Input | Result |
 | --- | --- | --- |
 | `metahopper_export.py` | Bin TSV or graph-path TSV plus its saved run | Bin FASTA directory or graph-path FASTA |
 | `metahopper_expand.py` | Completed run and selected bin FASTAs/TSV | Competitive recruitment, separate per-bin Unicycler assemblies, automatic QC and report |
+| `metahopper_best_bins.py` | Completed expansion output | Preferred original/expanded FASTAs and a decision table |
 | `metahopper_annotate.py` | Folder of bin FASTAs | Bakta, pathway HMM evidence, pseudogene-aware heatmap and tables |
 | `metahopper_summary.py` | Parent of pathway-analysis output folders | Master spreadsheet and interactive cross-sample heatmap |
 
@@ -51,6 +52,69 @@ and sequence checks remain unchanged. See [moved runs](troubleshooting.md#expans
 The optional main-workflow `--add-unicycler` step is separate: it recruits one pool
 with standard BWA sensitivity, then performs one pooled Unicycler assembly and fresh
 binning. Coverage mapping uses its own stringent settings.
+
+## Collect the best bin versions
+
+```bash
+metahopper_best_bins.py -i Sample01/expanded_bins -o Sample01/best_bins
+```
+
+The helper reads `bin_comparison.tsv`, the completed quality records and the
+original FASTA snapshots retained inside the expansion. It does not guess bin
+identities from exported filenames, rerun assembly or quality tools, or change
+the expansion report. Current and older output layouts are recognized.
+
+The default **contiguity** rule treats completeness as a quality-control limit,
+then ranks the expansion relative to the original's zero baseline:
+
+```text
+score = 100 × (before_contigs − after_contigs) / before_contigs
+        + 2 × (before_contamination − after_contamination)
+```
+
+The first term is the percentage decrease in contig count; contamination uses
+percentage points. Positive scores select the expansion, negative scores retain
+the original. Equal scores prefer higher N50, then higher completeness; exact
+ties retain the original. Assembly length is recorded but is not rewarded for
+shrinking.
+
+The expansion must pass both quality checks regardless of its score:
+
+- Relative completeness loss must be at most **5%** of the original estimate:
+  `100 × (before_completeness − after_completeness) / before_completeness`.
+  For example, 80% to 76% is exactly a 5% relative loss, or four percentage points.
+- Contamination must not increase.
+
+Missing completeness, contamination or contig counts retain the original.
+No minimum completeness threshold is applied; comparisons use versions of the
+same bin. Measured zero is distinguished from an unavailable estimate.
+
+For example, Sodalis changing from 96 to 83 contigs, 98.15% to 95.06%
+completeness, and 2.47% to 1.23% contamination scores **+16.02**. Its relative
+completeness loss is **3.15%**, so the expansion passes the cutoff and is selected.
+The example Beta, Sulcia and Symbio bins retain their originals.
+
+Two explicit alternatives remain available: `--rule conservative` requires no
+completeness/contamination regression and uses contiguity to resolve equal marker
+estimates; `--rule quality-score` maximizes completeness minus five times
+contamination. These are ranking rules, not guarantees of biological accuracy.
+In particular, CheckM can underestimate completeness in reduced symbiont genomes.
+
+`best_bins/` contains one copied FASTA per bin, `selection.tsv` with the chosen
+version, before/after measurements, contiguity score, relative completeness loss
+and reason, `best_bins.json` with the rule, weights, cutoff and source checksums,
+a copy of the comparison, and labels for downstream annotation.
+The helper checks that each source still matches its saved quality assessment.
+An identical rerun verifies and reuses the collection; changed settings, inputs
+or existing output files require a new output directory. If `-o` is omitted,
+`best_bins` is created beside the expansion directory.
+
+Annotate the collected FASTAs directly:
+
+```bash
+metahopper_annotate.py -i Sample01/best_bins -o Sample01/annotated_best \
+  -c /data/config.json -t 24 -j 3
+```
 
 ## Analyze pathways and compare samples
 
