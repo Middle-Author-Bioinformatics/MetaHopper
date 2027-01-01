@@ -16,6 +16,7 @@ Original and expanded bins receive CheckM/QUAST, with before/after values in `bi
 
 To collect the preferred version of each bin separately, use
 [`metahopper_best_bins.py`](helpers.md#collect-the-best-bin-versions). Its default
-retains the original when completeness and contamination trade off.
+prioritizes contig reduction, allowing up to 5% relative completeness loss while
+rejecting contamination increases.
 
 The expansion output contains its own named HTML report and fresh coverage, composition/PCA and marker estimates for the chosen sequences. See [downstream commands](manual/downstream.md).

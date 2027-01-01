@@ -64,26 +64,46 @@ original FASTA snapshots retained inside the expansion. It does not guess bin
 identities from exported filenames, rerun assembly or quality tools, or change
 the expansion report. Current and older output layouts are recognized.
 
-The default **conservative** rule selects the expansion when completeness is
-not lower and contamination is not higher, with an improvement in at least one.
-When both estimates are equal, the expansion must improve contig count or N50
-without worsening the other. Ties, mixed improvements/regressions and incomplete
-quality measurements retain the original. No minimum completeness threshold is
-applied; comparisons use versions of the same bin.
+The default **contiguity** rule treats completeness as a quality-control limit,
+then ranks the expansion relative to the original's zero baseline:
 
-For an explicit trade-off between completeness and contamination, choose
-`--rule quality-score`. This maximizes **completeness − 5 × contamination**;
-equal scores use contiguity only when the underlying marker estimates also tie.
-This is a ranking rule, not a guarantee of biological accuracy. In particular,
-CheckM can underestimate completeness in reduced symbiont genomes.
+```text
+score = 100 × (before_contigs − after_contigs) / before_contigs
+        + 2 × (before_contamination − after_contamination)
+```
 
-For example, a bin changing from 98.15%/2.47% completeness/contamination to
-95.06%/1.23% retains the original under the conservative rule. The weighted
-rule chooses the expansion, whose score is 88.91 versus 85.80.
+The first term is the percentage decrease in contig count; contamination uses
+percentage points. Positive scores select the expansion, negative scores retain
+the original. Equal scores prefer higher N50, then higher completeness; exact
+ties retain the original. Assembly length is recorded but is not rewarded for
+shrinking.
+
+The expansion must pass both quality checks regardless of its score:
+
+- Relative completeness loss must be at most **5%** of the original estimate:
+  `100 × (before_completeness − after_completeness) / before_completeness`.
+  For example, 80% to 76% is exactly a 5% relative loss, or four percentage points.
+- Contamination must not increase.
+
+Missing completeness, contamination or contig counts retain the original.
+No minimum completeness threshold is applied; comparisons use versions of the
+same bin. Measured zero is distinguished from an unavailable estimate.
+
+For example, Sodalis changing from 96 to 83 contigs, 98.15% to 95.06%
+completeness, and 2.47% to 1.23% contamination scores **+16.02**. Its relative
+completeness loss is **3.15%**, so the expansion passes the cutoff and is selected.
+The example Beta, Sulcia and Symbio bins retain their originals.
+
+Two explicit alternatives remain available: `--rule conservative` requires no
+completeness/contamination regression and uses contiguity to resolve equal marker
+estimates; `--rule quality-score` maximizes completeness minus five times
+contamination. These are ranking rules, not guarantees of biological accuracy.
+In particular, CheckM can underestimate completeness in reduced symbiont genomes.
 
 `best_bins/` contains one copied FASTA per bin, `selection.tsv` with the chosen
-version, before/after measurements and reason, `best_bins.json` with source
-checksums, a copy of the comparison, and labels for downstream annotation.
+version, before/after measurements, contiguity score, relative completeness loss
+and reason, `best_bins.json` with the rule, weights, cutoff and source checksums,
+a copy of the comparison, and labels for downstream annotation.
 The helper checks that each source still matches its saved quality assessment.
 An identical rerun verifies and reuses the collection; changed settings, inputs
 or existing output files require a new output directory. If `-o` is omitted,

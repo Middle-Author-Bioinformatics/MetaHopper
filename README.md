@@ -86,9 +86,9 @@ child output directory is supported; repeating the command continues compatible
 work while protecting original source files.
 
 `metahopper_best_bins.py` collects the preferred original or expanded version of
-each bin into a separate FASTA folder. Its conservative default accepts expansion
-only without a completeness/purity regression, using contiguity to resolve equal
-marker estimates. Decisions are recorded in `selection.tsv`; see
+each bin into a separate FASTA folder. Its default prioritizes contig reduction,
+allows at most 5% relative completeness loss and rejects contamination increases.
+Decisions are recorded in `selection.tsv`; see
 [selection rules](docs/helpers.md#collect-the-best-bin-versions).
 
 Annotation runs Bakta and bundled PathwayGenie. Missing hits do not establish

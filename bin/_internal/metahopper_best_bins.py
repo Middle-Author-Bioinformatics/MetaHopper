@@ -18,6 +18,8 @@ from bin._internal.metahopper_state import digest
 METRICS = ('total_length_bp', 'num_contigs', 'N50', 'L50',
            'completeness_percent', 'contamination_percent')
 SCHEMA = 'metahopper-best-bins-1'
+MAX_RELATIVE_COMPLETENESS_LOSS_PERCENT = 5.0
+CONTAMINATION_WEIGHT = 2.0
 
 
 def sha(path):
@@ -41,13 +43,47 @@ def equal(a, b):
     return a == b if a is None or b is None else math.isclose(a, b, rel_tol=0, abs_tol=1e-8)
 
 
-def choose(before, after, rule='conservative'):
+def completeness_loss(before, after):
+    """Relative loss, not percentage-point loss; genuine zero remains valid."""
+    old, new = (number(row.get('completeness_percent')) for row in (before, after))
+    if old is None or new is None:
+        return None
+    return 0.0 if new >= old else 100 * (old - new) / old
+
+
+def contiguity_score(before, after):
+    """Positive means an improvement relative to the original's zero baseline."""
+    old, new = (number(row.get('num_contigs')) for row in (before, after))
+    bx, ax = (number(row.get('contamination_percent')) for row in (before, after))
+    if None in (old, new, bx, ax) or old <= 0 or new <= 0:
+        return None
+    return 100 * (old - new) / old + CONTAMINATION_WEIGHT * (bx - ax)
+
+
+def choose(before, after, rule='contiguity'):
     """Missing quality never becomes zero; exact ties retain the original."""
     bc, bx = (number(before.get(k)) for k in METRICS[-2:])
     ac, ax = (number(after.get(k)) for k in METRICS[-2:])
     if None in (bc, bx, ac, ax):
         return 'original', 'Incomplete completeness/contamination measurements; retained original'
-    if rule == 'quality-score':
+    if rule == 'contiguity':
+        loss = completeness_loss(before, after)
+        if loss > MAX_RELATIVE_COMPLETENESS_LOSS_PERCENT and not equal(loss, MAX_RELATIVE_COMPLETENESS_LOSS_PERCENT):
+            return 'original', 'Relative completeness loss {:.3g}% exceeds the {:.3g}% limit'.format(loss, MAX_RELATIVE_COMPLETENESS_LOSS_PERCENT)
+        if ax > bx and not equal(ax, bx):
+            return 'original', 'Expanded contamination increased; failed quality control'
+        score = contiguity_score(before, after)
+        if score is None:
+            return 'original', 'Missing or invalid contig count; retained original'
+        if not equal(score, 0):
+            return ('expanded' if score > 0 else 'original'), 'Contiguity score {:+.6g}; relative completeness loss {:.3g}%'.format(score, loss)
+        old_n50, new_n50 = (number(row.get('N50')) for row in (before, after))
+        if None not in (old_n50, new_n50) and not equal(old_n50, new_n50):
+            return ('expanded' if new_n50 > old_n50 else 'original'), 'Equal contiguity score; higher N50 wins'
+        if ac > bc and not equal(ac, bc):
+            return 'expanded', 'Equal contiguity score; higher completeness wins'
+        return 'original', 'No improvement after contiguity scoring and quality checks'
+    elif rule == 'quality-score':
         old, new = bc - 5 * bx, ac - 5 * ax
         if not equal(old, new):
             version = 'expanded' if new > old else 'original'
@@ -137,7 +173,11 @@ def plan(root, rule):
             measurements[version] = values
         version, reason = choose(measurements['original'], measurements['expanded'], rule)
         selected = measurements[version]
+        score = contiguity_score(measurements['original'], measurements['expanded'])
+        loss = completeness_loss(measurements['original'], measurements['expanded'])
         result.append(dict(bin=seed['label'], file=filename, chosen_version=version, reason=reason,
+                           contiguity_score=round(score, 6) if score is not None else None,
+                           completeness_loss_relative_percent=round(loss, 6) if loss is not None else None,
                            source_path=paths[version].relative_to(root).as_posix(),
                            input_sha256=proof[paths[version].relative_to(root).as_posix()],
                            **{'before_' + k: v for k, v in measurements['original'].items()},
@@ -146,13 +186,18 @@ def plan(root, rule):
     return result, proof
 
 
-def collect(source, output=None, rule='conservative'):
+def collect(source, output=None, rule='contiguity'):
     root = Path(source).expanduser().resolve()
     out = Path(output).expanduser().resolve() if output is not None else root.parent / 'best_bins'
     if root == out or root.is_relative_to(out):
         raise ValueError('Output must not replace the expansion or a parent directory')
     rows, inputs = plan(root, rule)
-    settings = dict(schema=SCHEMA, expansion=str(root), rule=rule, inputs=inputs, bins=rows)
+    policy = (dict(formula='100 * (before_contigs - after_contigs) / before_contigs + contamination_weight * (before_contamination - after_contamination)',
+                   contamination_weight=CONTAMINATION_WEIGHT,
+                   maximum_relative_completeness_loss_percent=MAX_RELATIVE_COMPLETENESS_LOSS_PERCENT,
+                   maximum_contamination_increase_percentage_points=0,
+                   score_tiebreaks=['N50', 'completeness', 'original']) if rule == 'contiguity' else {})
+    settings = dict(schema=SCHEMA, expansion=str(root), rule=rule, policy=policy, inputs=inputs, bins=rows)
     if out.exists() and any(out.iterdir()):
         try:
             old = json.loads((out / 'best_bins.json').read_text())
@@ -192,8 +237,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('-i', '--input', type=Path, required=True, help='Completed expansion output containing bin_comparison.tsv')
     parser.add_argument('-o', '--output', type=Path, help='FASTA output folder (default: best_bins beside the expansion)')
-    parser.add_argument('--rule', choices=('conservative', 'quality-score'), default='conservative',
-                        help='Conservative: no completeness/purity regression; quality-score: completeness - 5 * contamination')
+    parser.add_argument('--rule', choices=('contiguity', 'conservative', 'quality-score'), default='contiguity',
+                        help='Default: contig reduction with a 5%% relative completeness-loss limit and no contamination increase; conservative: no quality regression; quality-score: completeness - 5 * contamination')
     args = parser.parse_args(argv)
     try:
         out, rows = collect(args.input, args.output, args.rule)

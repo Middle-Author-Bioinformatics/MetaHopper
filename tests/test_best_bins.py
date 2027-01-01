@@ -61,7 +61,7 @@ class BestBinsTests(unittest.TestCase):
     def test_supplied_example_preserves_all_originals_under_conservative_rule(self):
         root = self.fixture()
         before = {str(p): (best.sha(p), p.stat().st_mtime_ns) for p in root.rglob('*') if p.is_file()}
-        out, rows = best.collect(root)
+        out, rows = best.collect(root, rule='conservative')
         self.assertEqual(out, self.root / 'best_bins')
         self.assertEqual([(r['bin'], r['chosen_version']) for r in rows], [(r[0], 'original') for r in EXAMPLE])
         self.assertEqual(before, {str(p): (best.sha(p), p.stat().st_mtime_ns) for p in root.rglob('*') if p.is_file()})
@@ -77,6 +77,56 @@ class BestBinsTests(unittest.TestCase):
         self.assertIn('original=85.8, expanded=88.91', row['reason'])
         self.assertEqual(row['selected_completeness_percent'], 95.06)
 
+    def test_default_contiguity_rule_selects_sodalis_and_records_the_score(self):
+        out, rows = best.collect(self.fixture())
+        self.assertEqual([r['bin'] for r in rows if r['chosen_version'] == 'expanded'], ['sodalis'])
+        sodalis = next(r for r in rows if r['bin'] == 'sodalis')
+        self.assertAlmostEqual(sodalis['contiguity_score'], 13 / 96 * 100 + 2 * (2.47 - 1.23), places=6)
+        self.assertAlmostEqual(sodalis['completeness_loss_relative_percent'], 3.15, places=2)
+        self.assertEqual(best.sha(out / sodalis['file']), best.sha(self.root / 'expanded' / sodalis['source_path']))
+        policy = json.loads((out / 'best_bins.json').read_text())
+        self.assertEqual(policy['rule'], 'contiguity')
+        self.assertEqual(policy['policy']['maximum_relative_completeness_loss_percent'], 5)
+        self.assertEqual(policy['policy']['contamination_weight'], 2)
+
+    def test_contiguity_outweighs_a_modest_completeness_loss(self):
+        before = dict(completeness_percent=50, contamination_percent=1, num_contigs=100, N50=1000)
+        after = dict(before, completeness_percent=48, num_contigs=90)
+        self.assertEqual(best.choose(before, after)[0], 'expanded')
+        self.assertEqual(best.choose(before, after, 'conservative')[0], 'original')
+        self.assertEqual(best.choose(before, after, 'quality-score')[0], 'original')
+
+    def test_completeness_cutoff_is_relative_and_blocks_large_losses(self):
+        for completeness in (10, 50, 98):
+            before = dict(completeness_percent=completeness, contamination_percent=1, num_contigs=100, N50=1000)
+            after = dict(before, completeness_percent=completeness * .95, num_contigs=1)
+            with self.subTest(completeness=completeness):
+                self.assertEqual(best.choose(before, after)[0], 'expanded', 'exactly 5% relative loss is allowed')
+                after['completeness_percent'] = completeness * .949
+                choice, reason = best.choose(before, after)
+                self.assertEqual(choice, 'original')
+                self.assertIn('relative', reason.lower())
+        zero = dict(completeness_percent=0, contamination_percent=0, num_contigs=2, N50=100)
+        self.assertEqual(best.choose(zero, dict(zero, num_contigs=1))[0], 'expanded')
+
+    def test_contiguity_qc_rejects_contamination_increases_and_missing_counts(self):
+        before = dict(completeness_percent=90, contamination_percent=1, num_contigs=100, N50=1000)
+        after = dict(before, num_contigs=1, contamination_percent=1.01)
+        self.assertGreater(best.contiguity_score(before, after), 0)
+        choice, reason = best.choose(before, after)
+        self.assertEqual(choice, 'original'); self.assertIn('contamination increased', reason)
+        for value in (None, '', 0):
+            with self.subTest(value=value):
+                self.assertEqual(best.choose(before, dict(before, num_contigs=value))[0], 'original')
+
+    def test_contiguity_ties_use_n50_then_completeness_not_assembly_shrinkage(self):
+        before = dict(completeness_percent=90, contamination_percent=1, num_contigs=10, N50=1000, total_length_bp=10000)
+        self.assertEqual(best.choose(before, dict(before, N50=1100))[0], 'expanded')
+        self.assertEqual(best.choose(before, dict(before, N50=900))[0], 'original')
+        self.assertEqual(best.choose(before, dict(before, completeness_percent=91))[0], 'expanded')
+        self.assertEqual(best.choose(before, dict(before, total_length_bp=9000))[0], 'original')
+        self.assertEqual(best.choose(before, dict(before))[0], 'original')
+
     def test_real_improvements_and_ties(self):
         before = dict(completeness_percent=50, contamination_percent=1, num_contigs=5, N50=1000)
         cases = [({'completeness_percent': 60}, 'expanded'), ({'contamination_percent': 0}, 'expanded'),
@@ -87,7 +137,7 @@ class BestBinsTests(unittest.TestCase):
                  ({'num_contigs': 6, 'N50': 2000}, 'original')]
         for changes, expected in cases:
             with self.subTest(changes=changes):
-                self.assertEqual(best.choose(before, dict(before, **changes))[0], expected)
+                self.assertEqual(best.choose(before, dict(before, **changes), 'conservative')[0], expected)
         # Measured zero is valid; missing quality is not equivalent to zero.
         for value in (None, '', 'NA'):
             self.assertEqual(best.choose(dict(before, completeness_percent=value), before)[0], 'original')
@@ -99,7 +149,8 @@ class BestBinsTests(unittest.TestCase):
         moved = self.root / 'moved'; root.rename(moved)
         out, rows = best.collect(moved, moved / 'best_bins')
         self.assertTrue(all((out / r['file']).is_file() for r in rows))
-        self.assertTrue(all(r['source_path'].startswith('selection/bins/') for r in rows))
+        self.assertTrue(all(r['source_path'].startswith('selection/bins/') for r in rows if r['chosen_version'] == 'original'))
+        self.assertEqual(next(r['source_path'] for r in rows if r['bin'] == 'sodalis'), 'final/bins/curated/sodalis.fasta')
 
     def test_reuse_is_verified_and_does_not_rewrite_files(self):
         root = self.fixture()
@@ -176,6 +227,7 @@ class BestBinsTests(unittest.TestCase):
                                 capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Beta: original', result.stdout)
+        self.assertIn('sodalis: expanded', result.stdout)
         self.assertTrue((self.root / 'best_bins/selection.tsv').is_file())
 
 
