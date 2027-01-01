@@ -127,6 +127,84 @@ class BestBinsTests(unittest.TestCase):
         self.assertEqual(best.choose(before, dict(before, total_length_bp=9000))[0], 'original')
         self.assertEqual(best.choose(before, dict(before))[0], 'original')
 
+    def test_contiguity_only_ignores_all_contamination_changes_and_missing_values(self):
+        before = dict(completeness_percent=90, contamination_percent=1, num_contigs=100, N50=1000, total_length_bp=10000)
+        for bx, ax in ((1, 100), (100, 0), (None, None), (None, 100), (1, None)):
+            with self.subTest(before_contamination=bx, after_contamination=ax):
+                old = dict(before, contamination_percent=bx)
+                new = dict(before, contamination_percent=ax, num_contigs=90)
+                self.assertEqual(best.choose(old, new, 'contiguity-only')[0], 'expanded')
+        self.assertEqual(best.choose(before, dict(before, contamination_percent=0), 'contiguity-only')[0], 'original')
+
+    def test_contiguity_only_loss_similarity_cutoff_is_relative_and_inclusive(self):
+        before = dict(completeness_percent=50, contamination_percent=1, num_contigs=100, N50=1000, total_length_bp=10000)
+        for completion, expected in ((46.01, 'expanded'), (46, 'original'), (45.99, 'original'), (50, 'expanded')):
+            with self.subTest(completeness=completion):
+                after = dict(before, num_contigs=90, total_length_bp=9000, completeness_percent=completion)
+                self.assertEqual(best.choose(before, after, 'contiguity-only')[0], expected)
+        # Larger shrinkage can support a loss exceeding the other rule's 5% cutoff.
+        after = dict(before, num_contigs=90, total_length_bp=8000, completeness_percent=43)
+        self.assertEqual(best.choose(before, after, 'contiguity-only')[0], 'expanded')
+        self.assertEqual(best.choose(before, after)[0], 'original')
+
+    def test_contiguity_only_no_shrinkage_needs_no_completeness_loss(self):
+        before = dict(completeness_percent=90, num_contigs=100, N50=1000, total_length_bp=10000)
+        for length in (10000, 11000):
+            with self.subTest(length=length):
+                after = dict(before, num_contigs=90, total_length_bp=length, completeness_percent=89)
+                self.assertEqual(best.choose(before, after, 'contiguity-only')[0], 'original')
+                after['completeness_percent'] = 90
+                self.assertEqual(best.choose(before, after, 'contiguity-only')[0], 'expanded')
+        self.assertEqual(best.choose(before, dict(before, completeness_percent=95), 'contiguity-only')[0], 'original')
+
+    def test_contiguity_only_prioritizes_counts_and_uses_n50_for_ties(self):
+        before = dict(completeness_percent=90, num_contigs=10, N50=1000, total_length_bp=10000)
+        for changes, expected in (({'num_contigs': 9, 'N50': 500}, 'expanded'),
+                                  ({'num_contigs': 11, 'N50': 2000}, 'original'),
+                                  ({'N50': 1100}, 'expanded'), ({'N50': 900}, 'original'), ({}, 'original')):
+            with self.subTest(changes=changes):
+                self.assertEqual(best.choose(before, dict(before, **changes), 'contiguity-only')[0], expected)
+
+    def test_contiguity_only_missing_inputs_and_true_zero_are_distinct(self):
+        before = dict(completeness_percent=90, num_contigs=10, N50=1000, total_length_bp=10000)
+        after = dict(before, num_contigs=9)
+        for key in ('completeness_percent', 'num_contigs', 'total_length_bp'):
+            for value in (None, ''):
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(best.choose(before, dict(after, **{key: value}), 'contiguity-only')[0], 'original')
+        zero = dict(before, completeness_percent=0)
+        self.assertEqual(best.choose(zero, dict(zero, num_contigs=9, total_length_bp=9000), 'contiguity-only')[0], 'expanded')
+
+    def test_contiguity_only_collection_records_unweighted_scores_and_loss_ratio(self):
+        cases = [(label, (*before[:-1], None), (*after[:-1], None)) for label, before, after in EXAMPLE]
+        out, rows = best.collect(self.fixture(rows=cases), rule='contiguity-only')
+        self.assertEqual([r['bin'] for r in rows if r['chosen_version'] == 'expanded'], ['sodalis'])
+        sodalis = next(r for r in rows if r['bin'] == 'sodalis')
+        self.assertIsNone(sodalis['contiguity_score'])
+        self.assertAlmostEqual(sodalis['selection_score'], 13 / 96 * 100, places=6)
+        self.assertAlmostEqual(sodalis['sequence_loss_relative_percent'], 10.77, places=2)
+        self.assertLess(sodalis['completeness_to_sequence_loss_ratio'], .8)
+        self.assertIsNone(sodalis['after_contamination_percent'])
+        record = json.loads((out / 'best_bins.json').read_text())
+        self.assertTrue(record['policy']['contamination_ignored'])
+        self.assertEqual(record['policy']['reject_completeness_to_sequence_loss_ratio_at_least'], .8)
+        before = {p.name: (best.sha(p), p.stat().st_mtime_ns) for p in out.iterdir()}
+        best.collect(self.root / 'expanded', rule='contiguity-only')
+        self.assertEqual(before, {p.name: (best.sha(p), p.stat().st_mtime_ns) for p in out.iterdir()})
+
+    def test_contiguity_only_cli_selects_the_rule_and_records_its_policy(self):
+        root = self.fixture()
+        script = Path(__file__).resolve().parents[1] / 'helper_scripts/metahopper_best_bins.py'
+        out = self.root / 'best_bins_only'
+        result = subprocess.run([sys.executable, str(script), '-i', str(root), '-o', str(out), '--rule', 'contiguity-only'],
+                                cwd=self.root, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = json.loads((out / 'best_bins.json').read_text())
+        self.assertEqual(record['rule'], 'contiguity-only')
+        sodalis = next(row for row in record['bins'] if row['bin'] == 'sodalis')
+        self.assertEqual(sodalis['chosen_version'], 'expanded')
+        self.assertIsNone(sodalis['contiguity_score'])
+
     def test_real_improvements_and_ties(self):
         before = dict(completeness_percent=50, contamination_percent=1, num_contigs=5, N50=1000)
         cases = [({'completeness_percent': 60}, 'expanded'), ({'contamination_percent': 0}, 'expanded'),

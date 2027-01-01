@@ -20,6 +20,7 @@ METRICS = ('total_length_bp', 'num_contigs', 'N50', 'L50',
 SCHEMA = 'metahopper-best-bins-1'
 MAX_RELATIVE_COMPLETENESS_LOSS_PERCENT = 5.0
 CONTAMINATION_WEIGHT = 2.0
+SIMILAR_LOSS_RATIO = 0.8
 
 
 def sha(path):
@@ -60,8 +61,43 @@ def contiguity_score(before, after):
     return 100 * (old - new) / old + CONTAMINATION_WEIGHT * (bx - ax)
 
 
+def sequence_loss(before, after):
+    old, new = (number(row.get('total_length_bp')) for row in (before, after))
+    if old is None or new is None or old <= 0 or new <= 0:
+        return None
+    return max(0.0, 100 * (old - new) / old)
+
+
+def contig_reduction(before, after):
+    old, new = (number(row.get('num_contigs')) for row in (before, after))
+    if old is None or new is None or old <= 0 or new <= 0:
+        return None
+    return 100 * (old - new) / old
+
+
+def choose_contiguity_only(before, after):
+    """Rank contiguity; screen proportional sequence/marker loss, ignoring purity."""
+    closs, sloss, score = completeness_loss(before, after), sequence_loss(before, after), contig_reduction(before, after)
+    if None in (closs, sloss, score):
+        return 'original', 'Missing completeness, assembly length or valid contig counts; retained original'
+    if closs > 0 and not equal(closs, 0):
+        if equal(sloss, 0):
+            return 'original', 'Completeness fell without assembly shrinkage; failed sequence-loss quality control'
+        limit = SIMILAR_LOSS_RATIO * sloss
+        if closs > limit or equal(closs, limit):
+            return 'original', 'Relative completeness loss {:.3g}% is at least {:.3g}% of relative sequence loss {:.3g}%'.format(closs, 100 * SIMILAR_LOSS_RATIO, sloss)
+    if not equal(score, 0):
+        return ('expanded' if score > 0 else 'original'), 'Contig reduction {:+.6g}%; completeness loss {:.3g}%, sequence loss {:.3g}% (both relative); contamination ignored'.format(score, closs, sloss)
+    old_n50, new_n50 = (number(row.get('N50')) for row in (before, after))
+    if None not in (old_n50, new_n50) and new_n50 > old_n50 and not equal(new_n50, old_n50):
+        return 'expanded', 'Equal contig counts; higher N50 after sequence-loss quality control; contamination ignored'
+    return 'original', 'No contiguity improvement; retained original (contamination ignored)'
+
+
 def choose(before, after, rule='contiguity'):
     """Missing quality never becomes zero; exact ties retain the original."""
+    if rule == 'contiguity-only':
+        return choose_contiguity_only(before, after)
     bc, bx = (number(before.get(k)) for k in METRICS[-2:])
     ac, ax = (number(after.get(k)) for k in METRICS[-2:])
     if None in (bc, bx, ac, ax):
@@ -173,7 +209,7 @@ def plan(root, rule):
             measurements[version] = values
         version, reason = choose(measurements['original'], measurements['expanded'], rule)
         selected = measurements[version]
-        score = contiguity_score(measurements['original'], measurements['expanded'])
+        score = None if rule == 'contiguity-only' else contiguity_score(measurements['original'], measurements['expanded'])
         loss = completeness_loss(measurements['original'], measurements['expanded'])
         result.append(dict(bin=seed['label'], file=filename, chosen_version=version, reason=reason,
                            contiguity_score=round(score, 6) if score is not None else None,
@@ -183,6 +219,12 @@ def plan(root, rule):
                            **{'before_' + k: v for k, v in measurements['original'].items()},
                            **{'after_' + k: v for k, v in measurements['expanded'].items()},
                            **{'selected_' + k: v for k, v in selected.items()}))
+        if rule == 'contiguity-only':
+            sloss = sequence_loss(measurements['original'], measurements['expanded'])
+            gain = contig_reduction(measurements['original'], measurements['expanded'])
+            result[-1].update(selection_score=round(gain, 6) if gain is not None else None,
+                              sequence_loss_relative_percent=round(sloss, 6) if sloss is not None else None,
+                              completeness_to_sequence_loss_ratio=round(loss / sloss, 6) if loss is not None and sloss else None)
     return result, proof
 
 
@@ -197,6 +239,10 @@ def collect(source, output=None, rule='contiguity'):
                    maximum_relative_completeness_loss_percent=MAX_RELATIVE_COMPLETENESS_LOSS_PERCENT,
                    maximum_contamination_increase_percentage_points=0,
                    score_tiebreaks=['N50', 'completeness', 'original']) if rule == 'contiguity' else {})
+    if rule == 'contiguity-only':
+        policy = dict(formula='100 * (before_contigs - after_contigs) / before_contigs',
+                      contamination_ignored=True, reject_completeness_to_sequence_loss_ratio_at_least=SIMILAR_LOSS_RATIO,
+                      no_assembly_shrinkage='Completeness must not fall', score_tiebreaks=['N50', 'original'])
     settings = dict(schema=SCHEMA, expansion=str(root), rule=rule, policy=policy, inputs=inputs, bins=rows)
     if out.exists() and any(out.iterdir()):
         try:
@@ -237,8 +283,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('-i', '--input', type=Path, required=True, help='Completed expansion output containing bin_comparison.tsv')
     parser.add_argument('-o', '--output', type=Path, help='FASTA output folder (default: best_bins beside the expansion)')
-    parser.add_argument('--rule', choices=('contiguity', 'conservative', 'quality-score'), default='contiguity',
-                        help='Default: contig reduction with a 5%% relative completeness-loss limit and no contamination increase; conservative: no quality regression; quality-score: completeness - 5 * contamination')
+    parser.add_argument('--rule', choices=('contiguity', 'contiguity-only', 'conservative', 'quality-score'), default='contiguity',
+                        help='Default: contig reduction with a 5%% relative completeness-loss limit and no contamination increase; contiguity-only: ignore contamination and compare completeness/sequence loss; conservative: no quality regression; quality-score: completeness - 5 * contamination')
     args = parser.parse_args(argv)
     try:
         out, rows = collect(args.input, args.output, args.rule)
